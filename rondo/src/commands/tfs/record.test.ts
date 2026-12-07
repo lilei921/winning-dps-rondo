@@ -25,7 +25,8 @@ test("record tasks can omit commits; linked commits remain exclusive",()=>{
   assert.equal(noCommit.tasks[0].completed_hours,6);
   assert.throws(()=>normalizeRecordPlan({...input,tasks:[]},"P",available,[]));
   assert.throws(()=>normalizeRecordPlan({...input,tasks:[input.tasks[0],{...input.tasks[0],summary:"other"}]},"P",available,[]));
-  assert.deepEqual(normalizeRecordPlan({...input,type:"Bug",tasks:[]},"P",[],[]).tasks,[]);
+  assert.throws(()=>normalizeRecordPlan({...input,type:"Bug",tasks:[]},"P",[],[]),/仅支持 TFS 需求补录/);
+  assert.throws(()=>normalizeRecordPlan({...input,type:"Bug"},"P",available,[]),/仅支持 TFS 需求补录/);
   assert.equal(normalizeRecordPlan({...input,tasks:[{...input.tasks[0],completed_hours:3}]},"P",available,[]).tasks[0].completed_hours,3);
 });
 test("stable source tag excludes reverse sync without matching unrelated tags",()=>{
@@ -165,4 +166,16 @@ for(const kind of ["lost-parent","lost-task"] as const) test("未知创建："+k
   assert.equal(f.attempts,3);
   assert.equal(f.items.length,3);
   assert.equal(f.saved().pending_create,undefined);
+});
+
+test("record rejects Bug plans and existing Bug associations without external writes",async t=>{
+  const f=mockRecord(t);
+  await assert.rejects(executeRecord("i",false,{...recordInput,type:"Bug"}),/仅支持 TFS 需求补录/);
+  assert.deepEqual(f.issue.metadata,{});
+  f.issue.metadata!["tfs.record_plan"]=JSON.stringify({...recordInput,type:"Bug"});
+  await assert.rejects(executeRecord("i",false),/不是需求补录/);
+  await assert.rejects(executeRecord("i",true),/不是需求补录/);
+  f.issue.metadata!["tfs.type"]="Bug";
+  await assert.rejects(executeRecord("i",false,recordInput),/仅支持 TFS 需求补录/);
+  assert.equal(f.attempts,0);assert.equal(f.patches,0);
 });
