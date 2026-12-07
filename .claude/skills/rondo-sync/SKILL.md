@@ -323,3 +323,5 @@ node --test test/workspace-root-layout.test.mjs test/workspace-environment.test.
 ```
 
 这些回归使用临时目录与模拟 CLI，不访问真实平台。用户只要求维护同步能力时，先完成本地验证；实际发布按其指定的 workspace 范围执行。
+
+TFS Record Agent 创建父项需要目标 `TFS_PROJECT`。同步前在当前 shell 显式设置该环境变量，`provision_agent_tfs_env.py` 仅为该 Agent 补齐缺失键；已配置值保留，未指定则告警，不从 Multica Project Title 推断。

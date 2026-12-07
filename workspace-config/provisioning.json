@@ -1,8 +1,17 @@
 {
   "mcp_servers": [
-    { "name": "remote-codegraph", "template": "remote-codegraph.json" },
-    { "name": "remote-filesystem", "template": "remote-filesystem.json" },
-    { "name": "remote-ripgrep", "template": "remote-ripgrep.json" }
+    {
+      "name": "remote-codegraph",
+      "template": "remote-codegraph.json"
+    },
+    {
+      "name": "remote-filesystem",
+      "template": "remote-filesystem.json"
+    },
+    {
+      "name": "remote-ripgrep",
+      "template": "remote-ripgrep.json"
+    }
   ],
   "managed_skills": [
     "analysis-publish",
@@ -25,7 +34,11 @@
     {
       "dir": "wayfinder-agent",
       "name": "Wayfinder Agent",
-      "mcp_servers": ["remote-codegraph", "remote-filesystem", "remote-ripgrep"],
+      "mcp_servers": [
+        "remote-codegraph",
+        "remote-filesystem",
+        "remote-ripgrep"
+      ],
       "visibility": "workspace",
       "skills": [
         "codebase-explorer"
@@ -34,7 +47,11 @@
     {
       "dir": "bug-fix-agent",
       "name": "Bug Fix Agent",
-      "mcp_servers": ["remote-codegraph", "remote-filesystem", "remote-ripgrep"],
+      "mcp_servers": [
+        "remote-codegraph",
+        "remote-filesystem",
+        "remote-ripgrep"
+      ],
       "visibility": "workspace",
       "skills": [
         "codebase-explorer",
@@ -46,7 +63,11 @@
     {
       "dir": "workitem-analyst",
       "name": "Workitem Analyst",
-      "mcp_servers": ["remote-codegraph", "remote-filesystem", "remote-ripgrep"],
+      "mcp_servers": [
+        "remote-codegraph",
+        "remote-filesystem",
+        "remote-ripgrep"
+      ],
       "visibility": "workspace",
       "skills": [
         "codebase-explorer",
@@ -60,9 +81,16 @@
     {
       "dir": "engineer",
       "name": "Engineer",
-      "mcp_servers": ["remote-codegraph", "remote-filesystem", "remote-ripgrep"],
+      "mcp_servers": [
+        "remote-codegraph",
+        "remote-filesystem",
+        "remote-ripgrep"
+      ],
       "visibility": "workspace",
-      "skills": ["pull-request", "native-workspace"]
+      "skills": [
+        "pull-request",
+        "native-workspace"
+      ]
     },
     {
       "dir": "tfs-sync-agent",
@@ -85,6 +113,12 @@
       "skills": [],
       "tfs_env": false,
       "runtime_policy_key": "RONDO_RUNTIME_POLICY"
+    },
+    {
+      "dir": "tfs-record-agent",
+      "name": "TFS Record Agent",
+      "visibility": "workspace",
+      "skills": []
     }
   ],
   "squad": {
@@ -126,9 +160,21 @@
         "winning-lintao"
       ],
       "mcp_servers": [
-        { "name": "remote-codegraph", "template": "remote-codegraph.json", "connection_file": "remote-codegraph.local.json" },
-        { "name": "remote-filesystem", "template": "remote-filesystem.json", "connection_file": "remote-filesystem.local.json" },
-        { "name": "remote-ripgrep", "template": "remote-ripgrep.json", "connection_file": "remote-ripgrep.local.json" }
+        {
+          "name": "remote-codegraph",
+          "template": "remote-codegraph.json",
+          "connection_file": "remote-codegraph.local.json"
+        },
+        {
+          "name": "remote-filesystem",
+          "template": "remote-filesystem.json",
+          "connection_file": "remote-filesystem.local.json"
+        },
+        {
+          "name": "remote-ripgrep",
+          "template": "remote-ripgrep.json",
+          "connection_file": "remote-ripgrep.local.json"
+        }
       ]
     },
     "bi": {
@@ -151,9 +197,21 @@
         }
       ],
       "mcp_servers": [
-        { "name": "remote-codegraph", "template": "remote-codegraph.json", "connection_file": "bi-codegraph.local.json" },
-        { "name": "remote-filesystem", "template": "remote-filesystem.json", "connection_file": "bi-filesystem.local.json" },
-        { "name": "remote-ripgrep", "template": "remote-ripgrep.json", "connection_file": "bi-ripgrep.local.json" }
+        {
+          "name": "remote-codegraph",
+          "template": "remote-codegraph.json",
+          "connection_file": "bi-codegraph.local.json"
+        },
+        {
+          "name": "remote-filesystem",
+          "template": "remote-filesystem.json",
+          "connection_file": "bi-filesystem.local.json"
+        },
+        {
+          "name": "remote-ripgrep",
+          "template": "remote-ripgrep.json",
+          "connection_file": "bi-ripgrep.local.json"
+        }
       ]
     }
   },

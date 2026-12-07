@@ -1,7 +1,7 @@
 /**
  * workitem set-state --id <n> --state <s> [--complete-with-estimate] [--project <p>]
  * workitem comment  --id <n> --text-file <f> [--project <p>]
- * workitem create   --type <类型> --title <t> --parent <父id> [--description-file <f>] [--estimate <小时>] [--project <p>]
+ * workitem create   --type <类型> --title <t> [--parent <父id>] [--description-file <f>] [--estimate <小时>] [--project <p>]
  * workitem link-commits --id <n> --repo <name|id> --sha <sha,sha,...> [--project <p>]
  * workitem download-attachment --url <附件url> --out <目录> [--name <文件名>]
  *   （gzip 存储自动按 magic 解压；同名覆盖幂等）
@@ -149,18 +149,20 @@ const STATE_CHAINS: Record<string, string[]> = {
   '任务': ['已建议', '活动', '已解决', '已关闭'],
 };
 
-export async function cmdWorkItemSetState(opts: { id: number; state: string; project?: string; completeWithEstimate?: boolean }): Promise<unknown> {
+export async function cmdWorkItemSetState(opts: { id: number; state: string; project?: string; completeWithEstimate?: boolean; completedHours?: number }): Promise<unknown> {
   const client = new TfsClient();
   const current = await getWorkItemR(client, opts.id, null, 'All', opts.project);
   const previousState = current.fields?.['System.State'] ?? null;
   const wiType: string | null = current.fields?.['System.WorkItemType'] ?? null;
   const target = resolveState(opts.state);
 
+  if (opts.completedHours !== undefined && (opts.completeWithEstimate || !Number.isFinite(opts.completedHours) || opts.completedHours < 0 || !['任务','Task'].includes(wiType ?? '') || target !== '已关闭')) throw new FailError('实际工时仅用于关闭任务，须为非负数');
+  const complete = opts.completeWithEstimate || opts.completedHours !== undefined;
   // --complete-with-estimate：CompletedWork=OriginalEstimate、RemainingWork=0，与最终状态同一 PATCH 落库。
   // 幂等：状态已是目标态仍核对工时字段，不齐则补（CW 派生自当前 OE；OE 缺失 → 只写 RW=0 并标注 estimateMissing）。
   let doc: any[];
   if (previousState === target || previousState === opts.state) {
-    if (!opts.completeWithEstimate) {
+    if (!complete) {
       return { id: opts.id, state: previousState, changed: false };
     }
     doc = [];
@@ -169,12 +171,13 @@ export async function cmdWorkItemSetState(opts: { id: number; state: string; pro
   }
 
   let estimateMissing = false;
-  if (opts.completeWithEstimate) {
+  if (complete) {
     const oe = current.fields?.['Microsoft.VSTS.Scheduling.OriginalEstimate'];
     const rw = current.fields?.['Microsoft.VSTS.Scheduling.RemainingWork'];
     const cw = current.fields?.['Microsoft.VSTS.Scheduling.CompletedWork'];
-    if (typeof oe === 'number') {
-      if (cw !== oe) doc.push({ op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.CompletedWork', value: oe });
+    const completed = opts.completedHours ?? oe;
+    if (typeof completed === 'number') {
+      if (cw !== completed) doc.push({ op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.CompletedWork', value: completed });
     } else {
       estimateMissing = true;
     }
@@ -408,19 +411,27 @@ export async function cmdWorkItemDownloadAttachment(opts: { url: string; out: st
  * workitem create：在 --parent 下创建子工作项（Hierarchy-Reverse 父子链接）。
  * 用于 delivery-flow materialize-tfs-tasks（docs/tfs-task-materialization-plan.md §4.1）。
  */
+/** Explicit TFS rejection: no Work Item was created. */
+export class WorkItemCreateRejected extends UnknownError {}
+
 export async function cmdWorkItemCreate(opts: {
   type: string;
   title: string;
-  parent: number;
+  parent?: number;
   descriptionFile?: string;
   estimate?: number;
   project?: string;
+  assignedTo?: string;
+  tags?: string;
 }): Promise<unknown> {
   const client = new TfsClient();
   const project = opts.project || client.config.project;
   if (!project) throw new FailError('创建需要团队项目上下文（--project 或 TFS_PROJECT）');
 
   // 创建前只读核对父项：存在性 + 类型（本流程父项为需求/Bug）
+  if (opts.parent === undefined && opts.type !== '需求' && opts.type !== 'Bug') throw new FailError('无父项时仅允许创建需求或 Bug');
+  if (opts.parent === undefined && opts.estimate !== undefined) throw new FailError('父项不写任务估时');
+  if (opts.parent !== undefined) {
   const parentWi = await getWorkItemR(client, opts.parent, null, 'All', project);
   if (!parentWi?.id) {
     throw new FailError(JSON.stringify({ created: false, reason: `父工作项 ${opts.parent} 不存在或不可读` }));
@@ -432,7 +443,10 @@ export async function cmdWorkItemCreate(opts: {
     );
   }
 
+  }
   const doc: any[] = [{ op: 'add', path: '/fields/System.Title', value: opts.title }];
+  if (opts.assignedTo) doc.push({ op: 'add', path: '/fields/System.AssignedTo', value: opts.assignedTo });
+  if (opts.tags) doc.push({ op: 'add', path: '/fields/System.Tags', value: opts.tags });
   if (opts.descriptionFile) {
     const html = await toHtml(fs.readFileSync(opts.descriptionFile, 'utf-8'));
     doc.push({ op: 'add', path: '/fields/System.Description', value: html });
@@ -443,7 +457,7 @@ export async function cmdWorkItemCreate(opts: {
     doc.push({ op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.OriginalEstimate', value: opts.estimate });
     doc.push({ op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.RemainingWork', value: opts.estimate });
   }
-  doc.push({
+  if (opts.parent !== undefined) doc.push({
     op: 'add',
     path: '/relations/-',
     value: {
@@ -475,7 +489,8 @@ export async function cmdWorkItemCreate(opts: {
       res = await post(doc);
     }
   }
-  if (res.statusCode !== 200) {
+  if ([400,401,403,404,422].includes(res.statusCode)) throw new WorkItemCreateRejected(`TFS 明确拒绝创建: HTTP ${res.statusCode}: ${res.body.slice(0,500)}`);
+  if (res.statusCode !== 200 && res.statusCode !== 201) {
     throw new UnknownError(`创建工作项失败（结果未知，勿盲目重建）: HTTP ${res.statusCode}: ${res.body.slice(0, 500)}`);
   }
   const created = JSON.parse(res.body);

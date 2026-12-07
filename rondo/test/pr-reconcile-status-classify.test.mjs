@@ -58,7 +58,7 @@ function fixture(status, metadata = {}) {
     identifier: "DF-1",
     status,
     assignee_id: "engineer",
-    metadata: { pr: JSON.stringify([pr]), ...metadata },
+    metadata: { source:"tfs", "tfs.id":"99", pr: JSON.stringify([pr]), ...metadata },
   };
   return { calls, multica, pr, issue };
 }
@@ -244,4 +244,12 @@ test("partial registration still detects abandoned PRs before Closeout completen
   assert.deepEqual(f.calls.map(c=>c[0]),["metadata","status"]);
   assert.equal(f.calls[0][2],"pr.abandoned");
   assert.deepEqual(f.calls[1],["status","issue-id","blocked"]);
+});
+
+test("Issue 来源和无 TFS 关联的 PR 不进入标准 Finalize",async()=>{
+  for(const metadata of [{source:"issue"},{"source":undefined,"tfs.id":undefined}]){
+    const f=fixture("in_review",metadata);
+    assert.equal(await processIssue(f.multica,f.issue,{attempts:0,successes:0},()=>{throw Error("unexpected lookup")}),null);
+    assert.deepEqual(f.calls,[]);
+  }
 });

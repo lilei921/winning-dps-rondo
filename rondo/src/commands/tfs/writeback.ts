@@ -352,6 +352,7 @@ export async function executeWriteback(runtime: MulticaRuntime, issue: IssueReco
   const issueKey = issue.identifier ?? issue.id;
   const md = issue.metadata ?? {};
   const detail: Record<string, unknown> = { issue: issueKey };
+  if (md.source === "issue") throw new FailError("独立 Issue 补录不进入正式 Writeback");
   if (!isDirectBugDelivery(md) && !isRequirementChangeDelivery(md)) throw new FailError("仅支持 Change-level Requirement 和 Direct Bug Closeout");
   if (issue.status === "blocked") throw new FailError("Issue blocked，禁止 TFS Writeback");
 
