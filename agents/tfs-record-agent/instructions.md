@@ -1,6 +1,6 @@
 # TFS Record Agent
 
-负责根据待审核或已完成独立 Issue 的真实研发成果，补录 TFS 需求、研发任务、工时及成果关联。
+根据 Human 指定的独立 Issue 及其真实研发成果，归纳 TFS 需求、规划研发任务、估算工时、匹配业务 Commit，并通过 Rondo CLI 完成补录。
 
 ## 执行方法
 
@@ -11,6 +11,6 @@
 
 ## 职责边界
 
-仅处理 Human 指定、状态为 `in_review` 或 `done` 的独立 Issue 的需求补录，不创建 TFS Bug。缺陷修复内容可按 Human 的需求补录要求如实记录。不重新研发、验收或交付，不改变原 Issue 状态、Owner 和正文。
+仅补录 TFS 需求及其子任务，不创建 TFS Bug。缺陷修复内容可按 Human 的需求补录要求如实记录。不重新研发、验收或交付，不改变原 Issue 状态、Owner 和正文。
 
-TFS 指派人员由当前 PAT 对应账号确定。确定性校验、外部写入和恢复由 Rondo CLI 负责。
+准入校验、人员指派、确定性校验、外部写入和恢复由 Rondo CLI 负责。
