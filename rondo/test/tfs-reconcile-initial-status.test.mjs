@@ -122,3 +122,21 @@ test("补录项不占用 50 项同步额度",t=>{
   f.setRows(rows);
   const r=f.run(); assert.equal(r.exit,0,r.stderr);assert.equal(r.result.skipped.length,50);assert.equal(r.result.created.length,1);
 });
+
+test("Workspace 内其他 Project 的已关联独立 Issue 以 source 为准，不创建或覆盖",t=>{
+  const f=fixture(t,"todo");
+  f.setState({...f.state(),issues:{"I-1":{id:"independent",identifier:"I-1",project_id:"other-project",status:"done",description:"原始独立 Issue",metadata:{source:"issue","tfs.id":"265137"}}}});
+  f.setFields({"System.Description":"人工修改后的 TFS 描述"});
+  const r=f.run();
+  assert.equal(r.exit,0,r.stderr);assert.equal(r.result.skipped.length,1);assert.equal(r.result.created.length,0);assert.equal(r.result.updated.length,0);
+  assert.equal(issueOf(f).description,"原始独立 Issue");
+  assert.ok(r.calls.filter(a=>a[0]==="issue"&&a[1]==="list").every(a=>!a.includes("--project")));
+});
+test("已关联的 TFS 来源优先于正文中的补录身份",t=>{
+  const f=fixture(t,"backlog");
+  assert.equal(f.run().exit,0);
+  f.setFields({"System.Description":"Multica Issue ID: i\nMultica-Record-"+"a".repeat(64)});
+  const r=f.run();
+  assert.equal(r.exit,0,r.stderr);assert.equal(r.result.updated.length,1);assert.equal(r.result.created.length,0);
+  assert.equal(issueOf(f).metadata.source,"tfs");
+});

@@ -3,6 +3,7 @@ import { readFileSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Command } from "commander";
+import { isDeepStrictEqual } from "node:util";
 import { FailError, UnknownError } from "../../cli/errors.js";
 import { markLeafExecuted } from "../../cli/output.js";
 import { resolveIssueRef } from "../../clients/native-checkout.js";
@@ -83,9 +84,23 @@ async function findParent(identity: string, project: string): Promise<WorkItem |
   if (parent && (parent.project !== project || parent.parentId !== null || parent.type !== "需求")) throw new FailError("已有补录父项类型、项目或层级冲突");
   return parent;
 }
-function assertParent(parent: WorkItem, plan: RecordPlan, tag: string): void {
+function assertParent(parent: WorkItem, plan: RecordPlan, identity: string, linked: boolean): void {
   if (parent.type !== plan.type || parent.title !== plan.title || parent.project !== plan.project ||
-      parent.parentId !== null || !recordIdentities(parent.fields).includes(tag)) throw new FailError("已有补录父项与已登记计划冲突");
+      parent.parentId !== null || (!linked && !recordIdentities(parent.fields).includes(identity))) throw new FailError("已有补录父项与已登记计划冲突");
+}
+
+// Verify explicit business fields on the existing creation readback; TFS can normalize values.
+function assertCreateFields(item: WorkItem, expected?: CreateFields): void {
+  for (const [key, value] of Object.entries(expected ?? {})) {
+    const actual = Object.entries(item.fields ?? {}).find(([k]) => k.toLowerCase() === key.toLowerCase())?.[1];
+    const tags = (v: string) => [...new Set(v.split(";").map(s => s.trim().toLowerCase()).filter(Boolean))].sort();
+    if (actual === value ||
+        (typeof actual === "number" && typeof value === "string" && value.trim() !== "" && Number(value) === actual) ||
+        (typeof actual === "string" && typeof value === "number" && actual.trim() !== "" && Number(actual) === value) ||
+        (key.toLowerCase() === "system.tags" && typeof actual === "string" && typeof value === "string" && isDeepStrictEqual(tags(actual), tags(value))) ||
+        (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && typeof actual === "string" && actual.startsWith(value + "T"))) continue;
+    throw new UnknownError("TFS 工作项 " + item.id + " 创建字段未确认: " + key);
+  }
 }
 function readPlan(raw?: string): unknown {
   if (!raw) return undefined;
@@ -193,8 +208,10 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
   const tag = recordIdentity(runtime.multica_server_url!, runtime.workspace_id!, issue.id);
   const linkedId = md["tfs.id"];
   if (linkedId && (!/^\d+$/.test(linkedId) || !Number.isSafeInteger(Number(linkedId)) || Number(linkedId) <= 0)) throw new FailError("Issue TFS 关联 ID 非法");
+  const linked = Boolean(linkedId && md.source === "issue" && saved);
+  if (linkedId && !linked) throw new FailError("Issue TFS 关联未确认独立来源");
   let parent = linkedId ? await byId(Number(linkedId), project) : await findParent(tag, project);
-  if (parent && (parent.project !== project || parent.parentId !== null || parent.type !== "需求" || !recordIdentities(parent.fields).includes(tag))) throw new FailError("Issue TFS 关联与补录父项冲突");
+  if (parent && (parent.project !== project || parent.parentId !== null || parent.type !== "需求" || (!linked && !recordIdentities(parent.fields).includes(tag)))) throw new FailError("Issue TFS 关联与补录父项冲突");
   const fixed = Boolean(savedPlan && (parent || pending !== undefined || md["tfs.id"]));
   if (inspect && fixed && (extraUrls?.length || extraCommits?.length)) throw new FailError("已有固定补录计划，不再追加 PR 或 Commit");
   const sourcePlan = inspect ? (fixed ? savedPlan! : {...savedPlan, pr_urls:extraUrls ?? savedPlan?.pr_urls, commit_urls:extraCommits ?? savedPlan?.commit_urls}) : object(submitted);
@@ -206,7 +223,14 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
     commits: await Promise.all(available.map(async c => ({...c, owners:await commitTaskOwners(api,c.repo,c.sha)})))};
   const plan = completeRecordPlan(sourcePlan,fields!,available,urls,directUrls);
   const serialized = JSON.stringify(plan);
-  if (savedPlan && JSON.stringify(savedPlan) !== serialized && (parent || pending !== undefined || md["tfs.id"])) throw new FailError("已登记且存在写入的补录计划不同，不自动覆盖");
+  if (savedPlan && !isDeepStrictEqual(savedPlan, plan) && (parent || pending !== undefined || md["tfs.id"])) {
+    // Only shared task business fields may be corrected before the first child exists, with no unknown POST.
+    const withoutTaskFields = (value: Record<string, unknown>) => Object.fromEntries(Object.entries(value).filter(([k]) => k !== "task_fields"));
+    if (!linked || pending !== undefined || !Array.isArray(parent?.childIds) || parent.childIds.length !== 0 ||
+        !isDeepStrictEqual(withoutTaskFields(savedPlan), withoutTaskFields({...plan}))) {
+      throw new FailError("已登记且存在写入的补录计划不同，不自动覆盖");
+    }
+  }
   if (parent && !saved) throw new FailError("发现补录父项但本 Issue 无已登记计划，需人工核对");
   if (!parent && pending !== undefined) throw new UnknownError("存在未确认创建请求，未查到父项；人工核实前禁止再次创建");
   const assertFresh = () => {
@@ -241,12 +265,13 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
   }
   if (pending !== undefined) {
     if (pending === 0 ? !parent : !priorIds[pending-1]) throw new UnknownError("存在未确认创建请求，稳定身份尚未回读；禁止重复 POST");
-    if (parent) assertParent(parent,plan,tag);
+    if (parent) assertParent(parent,plan,tag,linked);
   }
   // Resolve the current PAT account only when a new work item will be created.
   if (!parent || priorIds.some(id=>id===null)) assignedTo = await currentPatAccount(api);
   assertFresh();
-  if (pending !== undefined || md[RECORD_PLAN] !== serialized) savePlan();
+  // Keep the parent pending until its complete association has been persisted.
+  if (pending !== undefined || md[RECORD_PLAN] !== serialized) savePlan(pending === 0 ? 0 : undefined);
   if (!parent) {
     const dir = mkdtempSync(join(tmpdir(),"rondo-record-"));
     try {
@@ -258,11 +283,11 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
       catch(error) { if (error instanceof WorkItemCreateRejected || error instanceof FailError) savePlan(); throw error; }
       if (!Number.isSafeInteger(created.id) || created.id! <= 0) throw new UnknownError("父项创建响应未返回有效 ID");
       parent = await byId(created.id!,project);
-      assertParent(parent,plan,tag);
-      savePlan();
+      assertParent(parent,plan,tag,false);
     } finally { rmSync(dir,{recursive:true,force:true}); }
   }
-  assertParent(parent,plan,tag);
+  assertParent(parent,plan,tag,linked);
+  if (!linked || pending === 0) assertCreateFields(parent,plan.fields);
   // Register the confirmed origin and relationship; never change the delivery flags.
   const association={source:"issue","tfs.id":String(parent.id),"tfs.type":plan.type,"tfs.url":parent.url ?? ""};
   for (const [key,value] of Object.entries(association)) {
@@ -274,6 +299,7 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
     if (md[key] !== value) { multica.setMetadata(issue.id,key,value); md[key] = value; }
   }
   assertFresh();
+  if (pending === 0) savePlan();
   const materialized = await ensurePlannedDeliveryTasks(adapter,tag,null,parent.id,plan,{beforeCreate:i=>savePlan(i+1),afterCreate:()=>savePlan(),rejected:()=>savePlan()});
   for (let i=0;i<materialized.ids.length;i++) {
     const id = materialized.ids[i], task = plan.tasks[i], commits=selected[i];
@@ -283,6 +309,7 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
         (before.completedWork != null && before.completedWork !== 0 && before.completedWork !== hours) ||
         (before.remainingWork != null && before.remainingWork !== 0 && before.remainingWork !== task.estimate_hours) ||
         (before.state === "已关闭" && (before.completedWork !== hours || before.remainingWork !== 0))) throw new FailError("已有任务工时或父项冲突: "+id);
+    if (before.state !== "已关闭") assertCreateFields(before,plan.task_fields);
     const expected = new Set(commits.map(c=>commitKey({...c.repo,sha:c.sha})));
     for (const url of before.artifactLinks) {
       const link = parseCommitArtifact(url);

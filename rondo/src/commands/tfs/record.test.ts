@@ -69,13 +69,14 @@ function mockRecord(t: TestContext) {
   const items:FakeItem[]=[];
   const hidden=new Set<number>();
   const staleReverse=new Set<string>();
-  let attempts=0, patches=0, queries=0, identityReads=0, failure:"before-parent"|"lost-parent"|"lost-task"|"reject-parent"|undefined;
+  let attempts=0, patches=0, queries=0, identityReads=0, failure:"before-parent"|"lost-parent"|"lost-task"|"reject-parent"|"reject-task"|"before-association"|"normalize-fields"|"wrong-field"|undefined;
   t.mock.method(MulticaClient.prototype,"getIssue",()=>structuredClone(issue));
   t.mock.method(MulticaClient.prototype,"listComments",()=>[]);
   t.mock.method(MulticaClient.prototype,"setMetadata",(_id:string,k:string,v:string)=>{
     if(k==="tfs.record_plan" && failure==="before-parent" && JSON.parse(v).pending_create===0){
       failure=undefined; throw new UnknownError("中断于创建标记写入前");
     }
+    if (k==="tfs.id" && failure==="before-association") { failure=undefined; throw new UnknownError("中断于关联写入前"); }
     issue.metadata![k]=v;
   });
   const visible=()=>items.filter(x=>!hidden.has(x.id));
@@ -115,11 +116,21 @@ function mockRecord(t: TestContext) {
     if(method==="POST"){
       attempts++;
       const type=decodeURIComponent(path.split("$").at(-1)!);
-      if(failure==="reject-parent"&&type==="需求"){failure=undefined;return {statusCode:400,body:"invalid required field"};}
+      if((failure==="reject-parent"&&type==="需求")||(failure==="reject-task"&&type==="任务")){failure=undefined;return {statusCode:400,body:"invalid required field"};}
       const item:FakeItem={id:100+items.length,fields:{"System.WorkItemType":type,"System.TeamProject":"P","System.State":"已建议"},relations:[]};
       for(const op of doc){
         if(op.path.startsWith("/fields/"))item.fields[op.path.slice(8)]=op.value;
         else if(op.path==="/relations/-")item.relations.push(op.value);
+      }
+      if (failure==="normalize-fields" && type==="需求") {
+        failure=undefined;
+        item.fields["Microsoft.VSTS.Common.Priority"]=1;
+        item.fields["Microsoft.VSTS.Scheduling.FinishDate"]="2026-12-08T00:00:00Z";
+        item.fields["System.Tags"]="Ai处理; AI-ANALYSIS";
+      }
+      if (failure==="wrong-field" && type==="需求") {
+        failure=undefined;
+        item.fields["RaD.Center"]="其他中心";
       }
       items.push(item);
       const parentId=Number(item.relations[0]?.url.split("/").at(-1));
@@ -352,10 +363,53 @@ test("record passes business fields to the parent and every task; preserves fixe
 });
 test("record rejects managed fields before writes",async t=>{
   const f=mockRecord(t);
-  for(const [key,value] of [["fields",{"System.AssignedTo":"other"}],["task_fields",{"Microsoft.VSTS.Scheduling.OriginalEstimate":9}],["fields",{"System.Description":"other"}]]) {
+  for(const [key,value] of [["fields",{"System.AssignedTo":"other"}],["task_fields",{"Microsoft.VSTS.Scheduling.OriginalEstimate":9}],["fields",{"System.Description":"other"}]] as const) {
     await assert.rejects(executeRecord("i",false,{...recordInput,[key]:value}),/CLI 管理/);
   }
   assert.equal(f.attempts,0);
   assert.equal(f.patches,0);
   assert.deepEqual(f.issue.metadata,{});
+});
+
+test("confirmed association is authoritative after the business description changes",async t=>{
+  const f=mockRecord(t);
+  await executeRecord("i",false,recordInput);
+  f.items[0].fields["System.Description"]="人工更新需求描述";
+  assert.equal((await executeRecord("i",false)).result,"PASS");
+  assert.equal(f.attempts,3);
+});
+test("parent pending remains until association is persisted",async t=>{
+  const f=mockRecord(t);f.fail("before-association");
+  await assert.rejects(executeRecord("i",false,recordInput),/中断于关联/);
+  assert.equal(f.saved().pending_create,0);
+  assert.equal(f.issue.metadata!["tfs.id"],undefined);
+  assert.equal(f.attempts,1);
+  assert.equal((await executeRecord("i",false)).result,"PASS");
+  assert.equal(f.attempts,3);
+  assert.equal(f.saved().pending_create,undefined);
+});
+test("rejected first task permits only task_fields correction before any child exists",async t=>{
+  const f=mockRecord(t);f.fail("reject-task");
+  await assert.rejects(executeRecord("i",false,{...recordInput,task_fields:{"System.Tags":"old"}}),/明确拒绝/);
+  assert.equal(f.items.length,1);assert.equal(f.saved().pending_create,undefined);
+  const attempts=f.attempts;
+  await assert.rejects(executeRecord("i",false,{...recordInput,title:"other",task_fields:{"System.Tags":"new"}}),/计划不同/);
+  assert.equal(f.attempts,attempts);
+  assert.equal((await executeRecord("i",false,{...recordInput,task_fields:{"System.Tags":"new"}})).result,"PASS");
+  assert.equal(f.items[1].fields["System.Tags"],"new");
+  assert.equal(f.items[2].fields["System.Tags"],"new");
+  await assert.rejects(executeRecord("i",false,{...recordInput,task_fields:{"System.Tags":"changed"}}),/计划不同/);
+});
+test("explicit fields readback accepts TFS normalization but rejects actual mismatch",async t=>{
+  const f=mockRecord(t);f.fail("normalize-fields");
+  assert.equal((await executeRecord("i",false,{...recordInput,fields:{"Microsoft.VSTS.Common.Priority":"1","Microsoft.VSTS.Scheduling.FinishDate":"2026-12-08","System.Tags":"AI-ANALYSIS; Ai处理"}})).result,"PASS");
+});
+test("field mismatch retains pending parent and prevents child creation",async t=>{
+  const f=mockRecord(t);f.fail("wrong-field");
+  await assert.rejects(executeRecord("i",false,{...recordInput,fields:{"RaD.Center":"医院平台-数据平台"}}),/创建字段未确认/);
+  assert.equal(f.saved().pending_create,0);
+  assert.equal(f.attempts,1);
+  assert.equal(f.issue.metadata!["tfs.id"],undefined);
+  await assert.rejects(executeRecord("i",false),/创建字段未确认/);
+  assert.equal(f.attempts,1);
 });

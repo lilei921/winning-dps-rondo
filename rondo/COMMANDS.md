@@ -145,7 +145,7 @@ rondo workitem record [--issue <key-or-id>]
 
 `workitem approve` 使用当前 Multica Runtime，要求 Gate 已通过，并核对真实成员批准评论、获批 Commit 及明确的独立验收决定；`--waive-tasks` 记录 Human 明确批准的完整任务豁免集合，并按固定批准版 Tasks 核验编号。同一评论可幂等重试，不允许改写已登记决定。成功回读后将审核中的 Issue 转入 `in_progress`，不发 Mention、不启动 Run，也不要求 Registry、Agent 或 Run 身份参数。
 
-`workitem record` 接受 `in_review` 或 `done` 的独立 Issue，不改变 Issue 状态。首次计划含 `title`、`description`、`tasks`，按需提供 `pr_urls`、`commit_urls`；CLI 固定创建需求，无需传入 `type`，显式非需求类型拒绝。任务含 `summary`、`description`、`estimate_hours`，必填 `commits`（`repo_key`、`sha`），可选 `completed_hours`。目标 `TFS_PROJECT` 显式配置，新建工作项指派当前 PAT 对应账号。可选 `fields`（需求）与 `task_fields`（所有任务）传递 TFS Reference Name 对应的 JSON 标量字段，支持业务 Tags、研发中心、产品、Area/Iteration、日期等；不覆盖 CLI 管理字段，不写技术性 Tag。每项任务至少关联一个真实独占 Commit，任务数不得超过可用 Commit 数，无可用 Commit 不创建工作项。无 `--inspect` 或 `--plan` 时恢复已登记计划；已有外部写入或未确认创建时仅使用固定计划内的 PR/Commit 范围。
+`workitem record` 接受 `in_review` 或 `done` 的独立 Issue，不改变 Issue 状态。首次计划含 `title`、`description`、`tasks`，按需提供 `pr_urls`、`commit_urls`；CLI 固定创建需求，无需传入 `type`，显式非需求类型拒绝。任务含 `summary`、`description`、`estimate_hours`，必填 `commits`（`repo_key`、`sha`），可选 `completed_hours`。目标 `TFS_PROJECT` 显式配置，新建工作项指派当前 PAT 对应账号。可选 `fields`（需求）与 `task_fields`（所有任务）传递 TFS Reference Name 对应的 JSON 标量字段，支持业务 Tags、研发中心、产品、Area/Iteration、日期等；不覆盖 CLI 管理字段，不写技术性 Tag。父项已关联、尚无任何子项且无未确认创建时，仅允许修正 task_fields。每项任务至少关联一个真实独占 Commit，任务数不得超过可用 Commit 数，无可用 Commit 不创建工作项。无 `--inspect` 或 `--plan` 时恢复已登记计划；已有外部写入或未确认创建时仅使用固定计划内的 PR/Commit 范围。
 
 `workitem apply-decision` 的映射规则：
 
