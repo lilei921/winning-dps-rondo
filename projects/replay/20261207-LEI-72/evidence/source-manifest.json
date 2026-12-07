@@ -1,0 +1,190 @@
+{
+  "collected_at": "2026-12-07T16:00:24+08:00",
+  "profile": "",
+  "server_url": "http://172.17.1.97:8080",
+  "workspace_id": "a9469044-700c-4206-80d2-b39bad65de56",
+  "issue_id": "01a24f67-ddb0-7664-b965-dfcc7432d6b1",
+  "read_only_commands": [
+    [
+      "multica",
+      "--workspace-id",
+      "a9469044-700c-4206-80d2-b39bad65de56",
+      "--server-url",
+      "http://172.17.1.97:8080",
+      "issue",
+      "get",
+      "LEI-72",
+      "--output",
+      "json"
+    ],
+    [
+      "multica",
+      "--workspace-id",
+      "a9469044-700c-4206-80d2-b39bad65de56",
+      "--server-url",
+      "http://172.17.1.97:8080",
+      "issue",
+      "runs",
+      "01a24f67-ddb0-7664-b965-dfcc7432d6b1",
+      "--output",
+      "json"
+    ],
+    [
+      "multica",
+      "--workspace-id",
+      "a9469044-700c-4206-80d2-b39bad65de56",
+      "--server-url",
+      "http://172.17.1.97:8080",
+      "agent",
+      "get",
+      "7b28f09d-9862-4bf2-bfc4-0468a7be501a",
+      "--output",
+      "json"
+    ],
+    [
+      "multica",
+      "--workspace-id",
+      "a9469044-700c-4206-80d2-b39bad65de56",
+      "--server-url",
+      "http://172.17.1.97:8080",
+      "agent",
+      "get",
+      "f84574aa-33f2-49db-8b71-7d1500a55f31",
+      "--output",
+      "json"
+    ],
+    [
+      "multica",
+      "--workspace-id",
+      "a9469044-700c-4206-80d2-b39bad65de56",
+      "--server-url",
+      "http://172.17.1.97:8080",
+      "agent",
+      "get",
+      "fe882f65-d2fc-454d-9477-445e6c29395d",
+      "--output",
+      "json"
+    ]
+  ],
+  "sessions": [
+    {
+      "session_id": "01a24f67-d9e5-7511-a1e3-46453b78aeb0",
+      "verification_schema": "item_completed",
+      "source_public_tool_count": 6,
+      "exported_tool_count": 6,
+      "source_user_messages": 1,
+      "source_assistant_messages": 3,
+      "messages_match": true,
+      "missing_tool_ids": [],
+      "extra_tool_ids": [],
+      "tool_order_matches": true,
+      "invalid_jsonl_lines": 0,
+      "unsupported_events": {},
+      "task_boundaries": [
+        {
+          "timestamp": "2026-12-07T07:28:58.044Z",
+          "type": "task_started"
+        },
+        {
+          "timestamp": "2026-12-07T07:29:36.407Z",
+          "type": "task_complete"
+        }
+      ],
+      "subagents": [],
+      "coverage_granularity": "item_completed (exec envelopes and injected response context excluded)",
+      "response_exec_envelopes": 6,
+      "unmatched_response_items": [],
+      "legacy_only_files": [],
+      "complete": true,
+      "provider": "codex",
+      "sources": [
+        {
+          "path": "C:\\Users\\lilei\\.codex\\multica-sessions\\default\\fe882f65-d2fc-454d-9477-445e6c29395d\\01a24f67-ddb0-7664-b965-dfcc7432d6b1\\2026\\12\\07\\rollout-2026-12-07T15-28-57-01a24f67-d9e5-7511-a1e3-46453b78aeb0.jsonl",
+          "size_bytes": 242579,
+          "sha256": "6dbe00eeef49aeab78093b939b17083cd002d9483d8e84a057d268fe9f0a9b91"
+        }
+      ],
+      "run_coverage": {
+        "complete": true,
+        "run_intervals": {
+          "01a24f67-ddff-76b5-882e-f13d6a4560a8": [
+            {
+              "started_at": "2026-12-07T07:28:58.044000+00:00",
+              "completed_at": "2026-12-07T07:29:36.407000+00:00"
+            }
+          ]
+        },
+        "uncovered_run_ids": [],
+        "ambiguous_intervals": [],
+        "invalid_boundaries": false,
+        "open_task": false
+      },
+      "sources_stable": true
+    },
+    {
+      "verification_schema": "claude_public_messages",
+      "coverage_granularity": "public text + tool_use/tool_result",
+      "invalid_jsonl_lines": 0,
+      "identity_mismatch_files": [],
+      "conflicting_uuids": [],
+      "source_public_tool_count": 177,
+      "exported_tool_count": 177,
+      "source_user_messages": 4,
+      "source_assistant_messages": 5,
+      "messages_match": true,
+      "missing_tool_ids": [],
+      "extra_tool_ids": [],
+      "tool_order_matches": true,
+      "tool_results_match": true,
+      "missing_tool_results": [],
+      "orphan_tool_results": [],
+      "duplicate_tool_ids": [],
+      "duplicate_tool_results": [],
+      "unsupported_events": {
+        "api-request-route": 1
+      },
+      "complete": false,
+      "session_id": "96adcd01-dcb0-4e21-959f-791cfbb33fdf",
+      "subagents": [],
+      "inline_sidechain_records": 0,
+      "missing_subagent_ids": [],
+      "provider": "claude",
+      "sources": [
+        {
+          "path": "C:\\Users\\lilei\\.claude\\projects\\D--UserProgram-winning-dps-haven\\96adcd01-dcb0-4e21-959f-791cfbb33fdf.jsonl",
+          "size_bytes": 2416079,
+          "sha256": "30b7f9ba0787a95a93814794ba472d0f9995bb71fbd74d9787c373b74c2d9084"
+        }
+      ],
+      "run_coverage": {
+        "method": "claude_public_request_and_completion",
+        "run_intervals": {
+          "01a24f6a-9368-76eb-b7b4-774d47165f2a": [
+            {
+              "started_at": "2026-12-07T07:31:54.730Z",
+              "completed_at": "2026-12-07T07:44:40.877Z",
+              "message_id": "569f2d11-1d57-47ba-85cf-33a97c0e8daf",
+              "matched_by": "platform_final_output"
+            }
+          ],
+          "01a24f7e-e60b-7c9c-a0a0-19be00784a0d": [
+            {
+              "started_at": "2026-12-07T07:54:08.004Z",
+              "completed_at": "2026-12-07T07:55:16.965Z",
+              "message_id": "cf82bb15-6f02-48e6-9e56-1227afc486d7",
+              "matched_by": "platform_final_output"
+            }
+          ],
+          "01a24f81-5faa-70c5-a531-ddd779a29f46": []
+        },
+        "uncovered_run_ids": [
+          "01a24f81-5faa-70c5-a531-ddd779a29f46"
+        ],
+        "complete": false
+      },
+      "sources_stable": true
+    }
+  ],
+  "coverage": "partial",
+  "verified_at": "2026-12-07T16:00:25+08:00"
+}

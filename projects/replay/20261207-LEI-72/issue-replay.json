@@ -1,0 +1,79 @@
+{
+  "schema": "multica-issue-replay/v2",
+  "profile": "",
+  "server_url": "http://172.17.1.97:8080",
+  "workspace_id": "a9469044-700c-4206-80d2-b39bad65de56",
+  "issue_id": "01a24f67-ddb0-7664-b965-dfcc7432d6b1",
+  "identifier": "LEI-72",
+  "collected_at": "2026-12-07T16:00:24+08:00",
+  "coverage": "partial",
+  "sessions": [
+    {
+      "session_id": "01a24f67-d9e5-7511-a1e3-46453b78aeb0",
+      "provider": "codex",
+      "run_ids": [
+        "01a24f67-ddff-76b5-882e-f13d6a4560a8"
+      ],
+      "agent_ids": [
+        "fe882f65-d2fc-454d-9477-445e6c29395d"
+      ],
+      "started_at": "2026-12-07T15:28:57+08:00",
+      "completed_at": "2026-12-07T15:29:38+08:00",
+      "tool_calls_total": 6,
+      "replay": "yaki/20261207-1529-01a24f67/replay.json",
+      "timeline": "yaki/20261207-1529-01a24f67/timeline.md",
+      "verification": "PASS"
+    },
+    {
+      "session_id": "96adcd01-dcb0-4e21-959f-791cfbb33fdf",
+      "provider": "claude",
+      "run_ids": [
+        "01a24f6a-9368-76eb-b7b4-774d47165f2a",
+        "01a24f7e-e60b-7c9c-a0a0-19be00784a0d",
+        "01a24f81-5faa-70c5-a531-ddd779a29f46"
+      ],
+      "agent_ids": [
+        "7b28f09d-9862-4bf2-bfc4-0468a7be501a"
+      ],
+      "started_at": "2026-12-07T15:31:54+08:00",
+      "completed_at": "2026-12-07T15:58:06+08:00",
+      "tool_calls_total": 177,
+      "replay": "mika/20261207-1530-96adcd01/replay.json",
+      "timeline": "mika/20261207-1530-96adcd01/timeline.md",
+      "verification": "PARTIAL"
+    }
+  ],
+  "agents": [
+    {
+      "id": "7b28f09d-9862-4bf2-bfc4-0468a7be501a",
+      "name": "Mika"
+    },
+    {
+      "id": "f84574aa-33f2-49db-8b71-7d1500a55f31",
+      "name": "TFS Record Agent"
+    },
+    {
+      "id": "fe882f65-d2fc-454d-9477-445e6c29395d",
+      "name": "Yaki"
+    }
+  ],
+  "agent_warnings": [],
+  "agent_directories": {
+    "7b28f09d-9862-4bf2-bfc4-0468a7be501a": "mika",
+    "f84574aa-33f2-49db-8b71-7d1500a55f31": "tfs-record",
+    "fe882f65-d2fc-454d-9477-445e6c29395d": "yaki"
+  },
+  "session_directories": {
+    "01a24f67-d9e5-7511-a1e3-46453b78aeb0": "yaki/20261207-1529-01a24f67",
+    "96adcd01-dcb0-4e21-959f-791cfbb33fdf": "mika/20261207-1530-96adcd01"
+  },
+  "run_count": 7,
+  "active_run_count": 0,
+  "tool_calls_total": 183,
+  "subagent_tool_calls_total": 0,
+  "gaps": [
+    "Run 01a24f69-4ece-7c6f-bc28-aa2ffee1eda5 的 work_dir 关联到多个会话，未自动选择：96adcd01-dcb0-4e21-959f-791cfbb33fdf, e93109b0-4f69-4176-b6e2-64ae238a4d50",
+    "session 96adcd01-dcb0-4e21-959f-791cfbb33fdf 完整性核验未通过，详见 source-manifest.json",
+    "session b4216852-b652-4808-b588-e2432217e230 导出失败：未找到声明的 claude 日志，可补充 --claude-home"
+  ]
+}

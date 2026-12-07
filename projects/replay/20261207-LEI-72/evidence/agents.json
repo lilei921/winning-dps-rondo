@@ -1,0 +1,18 @@
+{
+  "collected_at": "2026-12-07T16:00:24+08:00",
+  "agents": [
+    {
+      "id": "7b28f09d-9862-4bf2-bfc4-0468a7be501a",
+      "name": "Mika"
+    },
+    {
+      "id": "f84574aa-33f2-49db-8b71-7d1500a55f31",
+      "name": "TFS Record Agent"
+    },
+    {
+      "id": "fe882f65-d2fc-454d-9477-445e6c29395d",
+      "name": "Yaki"
+    }
+  ],
+  "warnings": []
+}
