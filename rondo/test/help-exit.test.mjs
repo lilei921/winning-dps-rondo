@@ -33,3 +33,16 @@ for (const c of CASES) {
     assert.match(r.stderr, /用法|usage|required option/i);
   });
 }
+
+test("workitem record --help 提供完整补录计划格式，无需 Runtime 或 TFS 连接", () => {
+  const r = run(["workitem", "record", "--help"]);
+  assert.equal(r.status, 0, r.stderr);
+  const json = r.stdout.match(/补录计划 JSON 示例[^\n]*\n(\{[\s\S]*?\n\})/);
+  assert.ok(json, r.stdout);
+  const plan = JSON.parse(json[1]);
+  assert.deepEqual(Object.keys(plan), ["title", "description", "pr_urls", "commit_urls", "tasks"]);
+  assert.deepEqual(Object.keys(plan.tasks[0]), ["summary", "description", "estimate_hours", "commits"]);
+  assert.match(plan.tasks[0].commits[0].sha, /^[0-9a-f]{40}$/);
+  assert.ok(plan.commit_urls[0].endsWith(plan.tasks[0].commits[0].sha));
+  for (const key of ["--inspect", "--plan", "repo_key", "owners", "completed_hours"]) assert.ok(r.stdout.includes(key), key);
+});

@@ -236,15 +236,14 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
     const owners = await commitTaskOwners(api,c.repo,c.sha);
     if (owners.some(id => id !== priorIds[i]) || owners.length > 1) throw new FailError("Commit 已归属其他 TFS Task: " + c.sha);
   }
-  // Only resolve the account when a new work item will actually be created.
-  if (pending === undefined && (!parent || priorIds.some(id=>id===null))) assignedTo = await currentPatAccount(api);
-  assertFresh();
   if (pending !== undefined) {
     if (pending === 0 ? !parent : !priorIds[pending-1]) throw new UnknownError("存在未确认创建请求，稳定身份尚未回读；禁止重复 POST");
     if (parent) assertParent(parent,plan,tag);
-    if (priorIds.some(id=>id===null)) assignedTo = await currentPatAccount(api);
-    savePlan();
-  } else if (md[RECORD_PLAN] !== serialized) savePlan();
+  }
+  // Resolve the current PAT account only when a new work item will be created.
+  if (!parent || priorIds.some(id=>id===null)) assignedTo = await currentPatAccount(api);
+  assertFresh();
+  if (pending !== undefined || md[RECORD_PLAN] !== serialized) savePlan();
   if (!parent) {
     const dir = mkdtempSync(join(tmpdir(),"rondo-record-"));
     try {
@@ -316,6 +315,36 @@ export function registerTfsRecord(group:Command): void {
     .option("--pr-url <url>","补充待核验 PR URL（可重复）",(v:string,prev:string[])=>[...prev,v],[])
     .option("--commit-url <url>","补充直接交付 Commit URL（可重复）",(v:string,prev:string[])=>[...prev,v],[])
     .option("--plan <path>","补录计划 JSON")
+    .addHelpText("after", `
+补录计划 JSON 示例（替换为实际研发成果）：
+{
+  "title": "需求标题",
+  "description": "真实研发成果",
+  "pr_urls": [],
+  "commit_urls": [
+    "http://tfs.example/tfs/Collection/Project/_git/Repo/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  ],
+  "tasks": [
+    {
+      "summary": "研发任务总结",
+      "description": "实际工作内容",
+      "estimate_hours": 2,
+      "commits": [
+        {
+          "repo_key": "Repo",
+          "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ]
+    }
+  ]
+}
+
+首次执行 --inspect，使用返回的 pr_urls / commit_urls 及 commits 中的 repo_key、完整 sha 生成计划。
+新建计划仅使用 owners 为空的业务 Commit，每项任务至少关联一个 Commit，同一 Commit 不重复分配。
+pr_urls、commit_urls 按需提供；已登记 PR 自动纳入首次计划。
+estimate_hours 为正数；completed_hours 可选，有明确实际工时时填写，否则按估算回填。
+无参数执行恢复已有计划；不需要提供 type、project 或人员账号。
+`)
     .action(async (args:{issue?:string;inspect?:boolean;plan?:string;prUrl:string[];commitUrl:string[]})=>{
       markLeafExecuted();
       try {
