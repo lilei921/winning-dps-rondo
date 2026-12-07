@@ -256,6 +256,30 @@ def resolve_runtime(root: Path, workspace_id: str, fixed: str | None) -> tuple[s
     return random.choice(pool)["id"], sorted(bound), stale
 
 
+def runtime_skill_exclusions(root: Path) -> dict[str, list[str]]:
+    """读取 manifest 的 runtime_skill_exclusions（Agent -> [Skill]）。
+
+    这些 Skill 不参与禁用：workspace 自有 Agent 需要保留的 runtime Skill
+    （如 ego-browser）在 manifest 中显式声明，按 Agent 名称或 ID 精确匹配。
+    """
+    manifest = root / MANIFEST_REL
+    try:
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise SystemExit(f"无法读取 {manifest}：{exc}") from exc
+    raw = data.get("runtime_skill_exclusions") or {}
+    if not isinstance(raw, dict):
+        raise SystemExit("runtime_skill_exclusions 必须是 {Agent: [Skill]} 对象")
+    exclusions: dict[str, list[str]] = {}
+    for agent, skills in raw.items():
+        if not isinstance(skills, list) or not all(
+            isinstance(skill, str) and skill.strip() for skill in skills
+        ):
+            raise SystemExit(f"runtime_skill_exclusions.{agent} 必须是非空字符串列表")
+        exclusions[str(agent)] = list(skills)
+    return exclusions
+
+
 def should_disable_runtime_skills(
     root: Path, workspace_id: str, bound_runtime_ids: list[str],
 ) -> tuple[bool, str]:
@@ -347,6 +371,10 @@ def sync_workspace(
         sys.executable, str(disable_script), "--workspace-id", workspace_id,
         "--discovery-timeout", str(discovery_timeout),
     ]
+    # manifest 声明的 runtime Skill 不参与禁用（如 Mika / Yaki / Mika-wsl 保留 ego-browser）。
+    for agent, skills in runtime_skill_exclusions(root).items():
+        for skill in skills:
+            disable_base += ["--exclude", f"{agent}:{skill}"]
     if not disable_runtime_skills:
         # 有 Agent 绑定 workspace 内 runtime 时统一禁用，包括同事机器上的 runtime。
         print(f"[SKIP] 禁用 runtime skills：{disable_skip_reason}", flush=True)

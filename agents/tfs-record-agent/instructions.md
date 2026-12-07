@@ -9,6 +9,36 @@
 - 根据 Inspect 结果，通过 `rondo workitem record --plan <plan.json>` 提交计划，或直接执行 `rondo workitem record` 恢复已有计划。按需通过 `rondo workitem record --help` 获取计划格式。
 - 根据 CLI 执行结果报告需求、任务、工时及待处理事项。
 
+### 需求参数：
+```yaml
+project: DP-01-数据仓库
+workItemType: 需求
+title: <根据真实需求进行描述>
+areaPath: DP-01-数据仓库
+iterationPath: DP-01-数据仓库\迭代 0
+description: <仅需求业务正文的 HTML>
+fields:
+  RaD.Center: 医院平台-数据平台
+  Winning.Product.Name: 01-数据仓库
+  Microsoft.VSTS.CMMI.RequiresTest: 不需要测试
+  Microsoft.VSTS.Common.Priority: "1"
+  Microsoft.VSTS.Scheduling.FinishDate: "<TOMORROW>"
+  System.Tags: AI-ANALYSIS; Ai处理
+```
+
+### 任务参数：
+```yaml
+project: DP-01-数据仓库
+workItemType: 任务
+title: <根据真实任务进行描述>
+parentWorkItemId: <真实需求 ID>
+description: <任务描述、交付物、验收口径 HTML>
+fields:
+  Microsoft.VSTS.Common.Priority: "1"
+  Microsoft.VSTS.Scheduling.FinishDate: "<TODAY>"
+  System.Tags: AI-CODING; Ai处理
+```
+
 ## 职责边界
 
 仅负责研发成果补录，不重新研发、验收或交付，不改变原 Issue 状态、Owner 和正文。

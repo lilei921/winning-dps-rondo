@@ -1,0 +1,201 @@
+{
+  "collected_at": "2026-12-07T17:20:35+08:00",
+  "profile": "",
+  "server_url": null,
+  "workspace_id": "a9469044-700c-4206-80d2-b39bad65de56",
+  "issue_id": "01a24f15-35e6-72d8-be50-581bb4805a01",
+  "read_only_commands": [
+    [
+      "multica",
+      "--workspace-id",
+      "a9469044-700c-4206-80d2-b39bad65de56",
+      "issue",
+      "get",
+      "LEI-71",
+      "--output",
+      "json"
+    ],
+    [
+      "multica",
+      "--workspace-id",
+      "a9469044-700c-4206-80d2-b39bad65de56",
+      "issue",
+      "runs",
+      "01a24f15-35e6-72d8-be50-581bb4805a01",
+      "--output",
+      "json"
+    ],
+    [
+      "multica",
+      "--workspace-id",
+      "a9469044-700c-4206-80d2-b39bad65de56",
+      "agent",
+      "get",
+      "7b28f09d-9862-4bf2-bfc4-0468a7be501a",
+      "--output",
+      "json"
+    ],
+    [
+      "multica",
+      "--workspace-id",
+      "a9469044-700c-4206-80d2-b39bad65de56",
+      "agent",
+      "get",
+      "f84574aa-33f2-49db-8b71-7d1500a55f31",
+      "--output",
+      "json"
+    ],
+    [
+      "multica",
+      "--workspace-id",
+      "a9469044-700c-4206-80d2-b39bad65de56",
+      "agent",
+      "get",
+      "fe882f65-d2fc-454d-9477-445e6c29395d",
+      "--output",
+      "json"
+    ]
+  ],
+  "sessions": [
+    {
+      "session_id": "01a24f15-337a-79b2-a9aa-aad63d94b473",
+      "verification_schema": "item_completed",
+      "source_public_tool_count": 13,
+      "exported_tool_count": 13,
+      "source_user_messages": 1,
+      "source_assistant_messages": 4,
+      "messages_match": true,
+      "missing_tool_ids": [],
+      "extra_tool_ids": [],
+      "tool_order_matches": true,
+      "invalid_jsonl_lines": 0,
+      "unsupported_events": {},
+      "task_boundaries": [
+        {
+          "timestamp": "2026-12-07T05:58:42.376Z",
+          "type": "task_started"
+        },
+        {
+          "timestamp": "2026-12-07T06:00:33.008Z",
+          "type": "task_complete"
+        }
+      ],
+      "subagents": [],
+      "coverage_granularity": "item_completed (exec envelopes and injected response context excluded)",
+      "response_exec_envelopes": 10,
+      "unmatched_response_items": [],
+      "legacy_only_files": [],
+      "complete": true,
+      "provider": "codex",
+      "sources": [
+        {
+          "path": "C:\\Users\\lilei\\.codex\\multica-sessions\\default\\fe882f65-d2fc-454d-9477-445e6c29395d\\01a24f15-35e6-72d8-be50-581bb4805a01\\2026\\12\\07\\rollout-2026-12-07T13-58-41-01a24f15-337a-79b2-a9aa-aad63d94b473.jsonl",
+          "size_bytes": 351571,
+          "sha256": "b99bb7997e545507032ee167e8cad75bbd0dc554e7fd29b2e898bdf0544d63e8"
+        }
+      ],
+      "run_coverage": {
+        "complete": true,
+        "run_intervals": {
+          "01a24f15-35f9-766b-895d-32749477dfe9": [
+            {
+              "started_at": "2026-12-07T05:58:42.376000+00:00",
+              "completed_at": "2026-12-07T06:00:33.008000+00:00"
+            }
+          ]
+        },
+        "uncovered_run_ids": [],
+        "ambiguous_intervals": [],
+        "invalid_boundaries": false,
+        "open_task": false
+      },
+      "sources_stable": true
+    },
+    {
+      "verification_schema": "claude_public_messages",
+      "coverage_granularity": "public text + tool_use/tool_result",
+      "invalid_jsonl_lines": 0,
+      "identity_mismatch_files": [],
+      "conflicting_uuids": [],
+      "source_public_tool_count": 143,
+      "exported_tool_count": 143,
+      "source_user_messages": 5,
+      "source_assistant_messages": 6,
+      "messages_match": true,
+      "missing_tool_ids": [],
+      "extra_tool_ids": [],
+      "tool_order_matches": true,
+      "tool_results_match": true,
+      "missing_tool_results": [],
+      "orphan_tool_results": [],
+      "duplicate_tool_ids": [],
+      "duplicate_tool_results": [],
+      "unsupported_events": {
+        "api-request-route": 1
+      },
+      "complete": false,
+      "session_id": "51efb134-07fb-4e0a-b842-67eaaa62fd72",
+      "subagents": [],
+      "inline_sidechain_records": 0,
+      "missing_subagent_ids": [],
+      "provider": "claude",
+      "sources": [
+        {
+          "path": "C:\\Users\\lilei\\.claude\\projects\\D--ai-project-winning-dps-haven\\51efb134-07fb-4e0a-b842-67eaaa62fd72.jsonl",
+          "size_bytes": 2796444,
+          "sha256": "2fea11970ea023c95f8afa86af1555911c4d1602947f9bf1b803aaadf18af4be"
+        }
+      ],
+      "run_coverage": {
+        "method": "claude_public_request_and_completion",
+        "run_intervals": {
+          "01a24f17-a895-7256-9e36-2dde2304e108": [
+            {
+              "started_at": "2026-12-07T06:01:20.839Z",
+              "completed_at": "2026-12-07T06:11:11.282Z",
+              "message_id": "cc86f842-eeb0-46ee-94f5-5056a207c2a6",
+              "matched_by": "platform_final_output"
+            }
+          ],
+          "01a24f24-308b-7c4f-9e6a-0a3be4afbe22": [
+            {
+              "started_at": "2026-12-07T06:15:03.021Z",
+              "completed_at": "2026-12-07T06:15:52.887Z",
+              "message_id": "1723179a-cf45-402f-8906-54a6262070e9",
+              "matched_by": "platform_final_output"
+            }
+          ],
+          "01a24f3d-d892-75e5-8a0d-2dda4b80a6ab": [
+            {
+              "started_at": "2026-12-07T06:43:03.840Z",
+              "completed_at": "2026-12-07T06:44:23.713Z",
+              "message_id": "dba986d5-8c33-4635-9812-6c9fe3b7aef5",
+              "matched_by": "platform_final_output"
+            }
+          ],
+          "01a24fcb-88b6-7b57-a9aa-8ef5a0145afd": [
+            {
+              "started_at": "2026-12-07T09:17:48.947Z",
+              "completed_at": "2026-12-07T09:18:48.448Z",
+              "message_id": "589c8724-5122-4d2f-ab5e-c4f880715c79",
+              "matched_by": "platform_final_output"
+            }
+          ],
+          "01a24fcc-e8ba-7f35-972b-aac6b353acc3": [
+            {
+              "started_at": "2026-12-07T09:19:42.229Z",
+              "completed_at": "2026-12-07T09:20:26.175Z",
+              "message_id": "32442486-9fca-4944-9a51-dd7533193533",
+              "matched_by": "platform_final_output"
+            }
+          ]
+        },
+        "uncovered_run_ids": [],
+        "complete": true
+      },
+      "sources_stable": true
+    }
+  ],
+  "coverage": "partial",
+  "verified_at": "2026-12-07T17:20:36+08:00"
+}

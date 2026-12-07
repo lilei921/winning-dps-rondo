@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import check_workspaces as check
+import disable_runtime_skills as disable
 import provision_workspace_repos as repos
 import sync_workspace as sync
 
@@ -201,6 +202,49 @@ class WorkspaceSyncTests(unittest.TestCase):
                 self.root, "ws", ["r-stale", "r-live"],
             )
             self.assertTrue(allowed, reason)
+
+    def test_excluded_runtime_skill_is_skipped_per_agent(self):
+        exclusions = disable.parse_exclusions(["Mika:ego-browser", "Yaki:ego-browser"])
+        self.assertEqual(
+            exclusions, {"Mika": {"ego-browser"}, "Yaki": {"ego-browser"}},
+        )
+        # Agent 名称与 ID 均可匹配
+        self.assertEqual(
+            disable.excluded_keys({"id": "mika-id", "name": "Mika"}, exclusions),
+            {"ego-browser"},
+        )
+        self.assertEqual(
+            disable.excluded_keys({"id": "x", "name": "Engineer"}, exclusions), set(),
+        )
+        matched = {"key": "ego-browser", "name": "ego-browser", "root": "provider"}
+        other = {"key": "codegraph", "name": "codegraph", "root": "provider"}
+        self.assertTrue(disable.is_excluded(matched, {"ego-browser"}))
+        self.assertFalse(disable.is_excluded(other, {"ego-browser"}))
+        self.assertFalse(disable.is_excluded(matched, set()))
+
+    def test_exclude_rejects_malformed_spec(self):
+        with self.assertRaisesRegex(ValueError, "AGENT:SKILL"):
+            disable.parse_exclusions(["Mika"])
+
+    def test_manifest_exclusions_are_forwarded_to_disable_script(self):
+        manifest = json.loads(self.manifest.read_text(encoding="utf-8"))
+        manifest["runtime_skill_exclusions"] = {
+            "Mika": ["ego-browser"],
+            "Yaki": ["ego-browser"],
+            "Mika-wsl": ["ego-browser"],
+        }
+        self.manifest.write_text(json.dumps(manifest), encoding="utf-8")
+        self.assertEqual(
+            sync.runtime_skill_exclusions(self.root),
+            manifest["runtime_skill_exclusions"],
+        )
+        code, calls = self.run_pipeline(disable_runtime_skills=True)
+        self.assertEqual(code, 0)
+        # 预览与落盘两次调用都带上排除参数
+        for command in (calls[2], calls[3]):
+            self.assertIn("--exclude", command)
+            for agent in ("Mika", "Yaki", "Mika-wsl"):
+                self.assertIn(f"{agent}:ego-browser", command)
 
     def run_pipeline(self, dry_run=False, fail=False, disable_runtime_skills=False, skip_labels=True):
         before = self.manifest.read_bytes()

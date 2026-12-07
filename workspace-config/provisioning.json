@@ -121,6 +121,17 @@
       "skills": []
     }
   ],
+  "runtime_skill_exclusions": {
+    "Mika": [
+      "ego-browser"
+    ],
+    "Yaki": [
+      "ego-browser"
+    ],
+    "Mika-wsl": [
+      "ego-browser"
+    ]
+  },
   "squad": {
     "name": "Delivery Squad",
     "leader": "Delivery Lead",
