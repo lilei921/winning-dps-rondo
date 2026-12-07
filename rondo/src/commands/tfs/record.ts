@@ -26,7 +26,7 @@ interface WorkItem {
 }
 interface RecordPlan extends RequirementTaskPlan {
   type: "需求"; title: string; description: string;
-  assigned_to: string; project: string; pr_urls: string[]; commit_urls: string[];
+  project: string; pr_urls: string[]; commit_urls: string[];
 }
 interface Available { repo_key: string; sha: string; repo: VerifiedRepo; message: string; changed_paths: string[] }
 function object(value: unknown): Record<string, unknown> {
@@ -51,9 +51,7 @@ function recordFields(p: Record<string, unknown>, project: string) {
   const title = str(p.title, "title");
   if (/[\r\n]/.test(title)) throw new FailError("标题不得换行");
   const description = str(p.description, "description", 20000);
-  const assigned_to = str(p.assigned_to, "assigned_to");
-  if (/[\r\n]/.test(assigned_to)) throw new FailError("人员身份非法");
-  return {type:"需求" as const, title, description, assigned_to, project};
+  return {type:"需求" as const, title, description, project};
 }
 function completeRecordPlan(p: Record<string, unknown>, fields: ReturnType<typeof recordFields>, available: Available[], knownUrls: string[], directUrls: string[]): RecordPlan {
   const tasks = validateRequirementTaskPlan(p, null, available).tasks;
@@ -83,15 +81,9 @@ async function findParent(tag: string, project: string): Promise<WorkItem | unde
   if (parent && (parent.project !== project || parent.parentId !== null || parent.type !== "需求")) throw new FailError("已有补录父项类型、项目或层级冲突");
   return parent;
 }
-function assignedMatches(fields: Record<string, unknown> | undefined, identity: string): boolean {
-  const value=fields?.["System.AssignedTo"];
-  const raw=typeof value==="object" && value ? value as Record<string,unknown> : {};
-  return [value,raw.uniqueName,raw.displayName,raw.id].some(v=>typeof v==="string" &&
-    (v.trim().toLowerCase()===identity.toLowerCase() || v.match(/<([^<>]+)>$/)?.[1].trim().toLowerCase()===identity.toLowerCase()));
-}
 function assertParent(parent: WorkItem, plan: RecordPlan, tag: string): void {
   if (parent.type !== plan.type || parent.title !== plan.title || parent.project !== plan.project ||
-      parent.parentId !== null || !assignedMatches(parent.fields,plan.assigned_to) || !recordTags(parent.fields).includes(tag.toLowerCase()) ||
+      parent.parentId !== null || !recordTags(parent.fields).includes(tag.toLowerCase()) ||
       !String(parent.fields?.["System.Description"] ?? "").includes(tag)) throw new FailError("已有补录父项与已登记计划冲突");
 }
 function readPlan(raw?: string): unknown {
@@ -153,6 +145,34 @@ async function inspectCommits(api: TfsClient, urls: string[], directUrls: string
   }
   return out;
 }
+/** Read the current PAT account from TFS; do not infer or validate personnel mappings. */
+async function currentPatAccount(api: TfsClient): Promise<string> {
+  const res = await api.rawRequest(api.config.serverUrl + "/_apis/connectionData", "GET");
+  if (res.statusCode !== 200) throw new UnknownError("无法读取当前 TFS PAT 账号: HTTP " + res.statusCode);
+  const user = JSON.parse(res.body).authenticatedUser;
+  const accountOf = (identity: any): string | undefined => {
+    if (typeof identity?.uniqueName === "string" && identity.uniqueName.trim()) return identity.uniqueName;
+    const account = identity?.properties?.Account?.$value;
+    const domain = identity?.properties?.Domain?.$value;
+    if (typeof account === "string" && account.trim()) {
+      if (account.includes("\\") || account.includes("@")) return account;
+      if (typeof domain === "string" && domain.trim()) return domain + "\\" + account;
+    }
+    return undefined;
+  };
+  const account = accountOf(user);
+  if (account) return account;
+  if (typeof user?.id === "string" && user.id) {
+    const url = api.config.serverUrl + "/_apis/identities?identityIds=" + encodeURIComponent(user.id) + "&api-version=4.1";
+    const detail = await api.rawRequest(url, "GET");
+    if (detail.statusCode === 200) {
+      const resolved = accountOf(JSON.parse(detail.body).value?.[0]);
+      if (resolved) return resolved;
+    }
+  }
+  throw new UnknownError("TFS 未返回当前 PAT 对应的账号，无法指派");
+}
+
 export async function executeRecord(issueRef: string, inspect: boolean, input?: unknown, extraUrls?: string[], extraCommits?: string[]) {
   const runtime = resolveMulticaRuntime(), multica = new MulticaClient(runtime), api = new TfsClient();
   const project = api.config.project;
@@ -199,11 +219,12 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
     assertFresh();
   };
   const selected = plan.tasks.map(t => t.commits.map(c => available.find(a => a.repo_key === c.repo_key && a.sha === c.sha)!));
+  let assignedTo: string | undefined;
   const adapter = {
     tfsQuery: (wiql:string, _what:string) => query(wiql, project),
     tfsCreateTask: async (o:{title:string;parent:number;project?:string|null;descriptionFile:string;estimate?:number}) => {
       assertFresh();
-      return await cmdWorkItemCreate({...o,project:o.project ?? project,type:"任务",assignedTo:plan.assigned_to}) as WorkItem;
+      return await cmdWorkItemCreate({...o,project:o.project ?? project,type:"任务",assignedTo}) as WorkItem;
     },
   };
   const priorIds = parent ? await findExistingPlannedTasks(adapter,tag,null,parent.id,plan) : plan.tasks.map(()=>null);
@@ -212,10 +233,13 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
     const owners = await commitTaskOwners(api,c.repo,c.sha);
     if (owners.some(id => id !== priorIds[i]) || owners.length > 1) throw new FailError("Commit 已归属其他 TFS Task: " + c.sha);
   }
+  // Only resolve the account when a new work item will actually be created.
+  if (pending === undefined && (!parent || priorIds.some(id=>id===null))) assignedTo = await currentPatAccount(api);
   assertFresh();
   if (pending !== undefined) {
     if (pending === 0 ? !parent : !priorIds[pending-1]) throw new UnknownError("存在未确认创建请求，稳定身份尚未回读；禁止重复 POST");
     if (parent) assertParent(parent,plan,tag);
+    if (priorIds.some(id=>id===null)) assignedTo = await currentPatAccount(api);
     savePlan();
   } else if (md[RECORD_PLAN] !== serialized) savePlan();
   if (!parent) {
@@ -225,7 +249,7 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
       writeFileSync(file,plan.description+"\n\nMultica Issue: "+(issue.identifier ?? issueRef)+"\n\nMultica Issue ID: "+issue.id+"\n\n"+tag+"\n\n"+[...plan.pr_urls,...plan.commit_urls].join("\n\n"),"utf8");
       savePlan(0);
       let created: {id?:number};
-      try { created = await cmdWorkItemCreate({type:plan.type,title:plan.title,project,descriptionFile:file,assignedTo:plan.assigned_to,tags:RECORD_TAG+"; "+tag}) as {id?:number}; }
+      try { created = await cmdWorkItemCreate({type:plan.type,title:plan.title,project,descriptionFile:file,assignedTo,tags:RECORD_TAG+"; "+tag}) as {id?:number}; }
       catch(error) { if (error instanceof WorkItemCreateRejected || error instanceof FailError) savePlan(); throw error; }
       parent = await findParent(tag,project);
       if (!parent || parent.id !== created.id) throw new UnknownError("父项创建响应未回读确认");
@@ -250,7 +274,7 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
     const id = materialized.ids[i], task = plan.tasks[i], commits=selected[i];
     const hours=task.completed_hours ?? task.estimate_hours;
     const before = await byId(id,project);
-    if (before.parentId !== parent.id || !assignedMatches(before.fields,plan.assigned_to) || !["已建议","活动","已解决","已关闭"].includes(before.state ?? "") || before.originalEstimate !== task.estimate_hours || !Array.isArray(before.artifactLinks) ||
+    if (before.parentId !== parent.id || !["已建议","活动","已解决","已关闭"].includes(before.state ?? "") || before.originalEstimate !== task.estimate_hours || !Array.isArray(before.artifactLinks) ||
         (before.completedWork != null && before.completedWork !== 0 && before.completedWork !== hours) ||
         (before.remainingWork != null && before.remainingWork !== 0 && before.remainingWork !== task.estimate_hours) ||
         (before.state === "已关闭" && (before.completedWork !== hours || before.remainingWork !== 0))) throw new FailError("已有任务工时或父项冲突: "+id);

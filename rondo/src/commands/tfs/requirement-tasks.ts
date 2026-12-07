@@ -42,11 +42,11 @@ export function validateRequirementTaskPlan(
   const input = value as { tasks?: unknown };
   if (!input || typeof input !== "object" || Array.isArray(input) ||
       !Array.isArray(input.tasks) || input.tasks.length < 1 ||
-      (approvedTasks !== null && (input.tasks.length > 5 || input.tasks.length > available.length))) {
-    throw new FailError(approvedTasks === null ? "补录计划必须至少包含一项任务" : "TFS 任务计划必须包含 1–5 项且不得超过真实可用 Commit 数量");
+      input.tasks.length > available.length || (approvedTasks !== null && input.tasks.length > 5)) {
+    throw new FailError(approvedTasks === null ? "补录计划必须至少包含一项任务且不得超过真实可用 Commit 数量" : "TFS 任务计划必须包含 1–5 项且不得超过真实可用 Commit 数量");
   }
   const availableKeys = new Set(available.map(c => c.repo_key + "/" + c.sha.toLowerCase()));
-  if ((approvedTasks !== null && !availableKeys.size) || availableKeys.size !== available.length) throw new UnknownError("可用业务 Commit 清单无效或重复");
+  if (!availableKeys.size || availableKeys.size !== available.length) throw new UnknownError("可用业务 Commit 清单无效或重复");
   const titles = new Set<string>(); const used = new Set<string>();
   const tasks: PlannedTask[] = input.tasks.map((raw: unknown, index: number) => {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new FailError(`TFS 任务 ${index + 1} 的结构非法`);
@@ -66,8 +66,8 @@ export function validateRequirementTaskPlan(
         (approvedTasks === null && refs.length > 0)) {
       throw new FailError(`TFS 任务 ${index + 1} source_refs 与当前来源契约不一致`);
     }
-    const refsToCommits = approvedTasks === null ? task.commits ?? [] : task.commits;
-    if (!Array.isArray(refsToCommits) || (approvedTasks !== null && !refsToCommits.length) || refsToCommits.length > available.length) {
+    const refsToCommits = task.commits;
+    if (!Array.isArray(refsToCommits) || !refsToCommits.length || refsToCommits.length > available.length) {
       throw new FailError(`TFS 任务 ${index + 1} 缺少独占业务 Commit`);
     }
     const commits = refsToCommits.map(c => {

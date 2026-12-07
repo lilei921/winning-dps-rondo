@@ -5,9 +5,10 @@ import { MulticaClient, type IssueRecord } from "../../clients/multica.js";
 import { TfsClient } from "../../tfs/client.js";
 import { UnknownError } from "../../cli/errors.js";
 import { recordIdentity, isRecordedTfsItem } from "./record-identity.js";
-const sha="a".repeat(40), repo={project:"P",repo:"R",projectId:"p",repoId:"r"};
+const sha="a".repeat(40), sha2="b".repeat(40), repo={project:"P",repo:"R",projectId:"11111111-1111-1111-1111-111111111111",repoId:"22222222-2222-2222-2222-222222222222"};
+const commitUrl=(id:string)=>"http://tfs.test/tfs/C/P/_git/R/commit/"+id;
 const available=[{repo_key:"R",sha,repo,message:"",changed_paths:["a.ts"]}];
-const input={type:"需求",title:"优化",description:"已实现",assigned_to:"developer",tasks:[{summary:"实现",description:"真实研发内容",estimate_hours:2,commits:[{repo_key:"R",sha}]}]};
+const input={type:"需求",title:"优化",description:"已实现",tasks:[{summary:"实现",description:"真实研发内容",estimate_hours:2,commits:[{repo_key:"R",sha}]}]};
 test("record requires done independent issue",()=>{
   assert.doesNotThrow(()=>assertRecordIssue({id:"i",status:"done",metadata:{}}));
   assert.doesNotThrow(()=>assertRecordIssue({id:"i",status:"done",metadata:{source:"issue"}}));
@@ -15,16 +16,17 @@ test("record requires done independent issue",()=>{
   for(const metadata of [{source:"tfs"},{"finalize.pending":"{}"},{"delivery.tfs_written":"true"},{"tfs.id":"42"}] as Record<string,string>[]) assert.throws(()=>assertRecordIssue({id:"i",status:"done",metadata}));
   assert.throws(()=>assertRecordIssue({id:"i",status:"in_progress",metadata:{}}));
 });
-test("record tasks can omit commits; linked commits remain exclusive",()=>{
+test("record tasks require real exclusive commits without mandatory OpenSpec or a 4h cap",()=>{
   const plan=normalizeRecordPlan(input,"P",available,[]);
   assert.equal(plan.tasks[0].estimate_hours,2);
   const {type: _type,...withoutType}=input;
   assert.deepEqual(normalizeRecordPlan(withoutType,"P",available,[]),plan);
   assert.deepEqual(plan.tasks[0].source_refs,[]);
   assert.throws(()=>normalizeRecordPlan(input,"P",[],[]));
-  const noCommit=normalizeRecordPlan({...input,tasks:[{summary:"调查",description:"核实数据",estimate_hours:8,completed_hours:6}]},"P",[],[]);
-  assert.deepEqual(noCommit.tasks[0].commits,[]);
-  assert.equal(noCommit.tasks[0].completed_hours,6);
+  assert.throws(()=>normalizeRecordPlan({...input,tasks:[{summary:"调查",description:"核实数据",estimate_hours:8,completed_hours:6}]},"P",available,[]),/独占业务 Commit/);
+  assert.equal(normalizeRecordPlan({...input,tasks:[{...input.tasks[0],estimate_hours:8,completed_hours:6}]},"P",available,[]).tasks[0].completed_hours,6);
+  assert.throws(()=>normalizeRecordPlan({...input,tasks:[input.tasks[0],{...input.tasks[0],summary:"other"}]},"P",[...available,{...available[0],sha:sha2}],[]),/重复分配/);
+  assert.equal("assigned_to" in normalizeRecordPlan({...input,assigned_to:"wrong"},"P",available,[]),false);
   assert.throws(()=>normalizeRecordPlan({...input,tasks:[]},"P",available,[]));
   assert.throws(()=>normalizeRecordPlan({...input,tasks:[input.tasks[0],{...input.tasks[0],summary:"other"}]},"P",available,[]));
   assert.throws(()=>normalizeRecordPlan({...input,type:"Bug",tasks:[]},"P",[],[]),/仅支持 TFS 需求补录/);
@@ -47,9 +49,9 @@ test("direct commit URL requires exact collection and full SHA",()=>{
   assert.equal(parseDirectCommitUrl("http://other/P/_git/R/commit/"+sha,base),null);
 });
 
-const recordInput={title:"数据排查",description:"排查现场数据问题",assigned_to:"developer",
-  tasks:[{summary:"核查数据",description:"比对原始记录",estimate_hours:8,completed_hours:6},
-         {summary:"验证结果",description:"复核口径",estimate_hours:2}]};
+const recordInput={title:"数据排查",description:"排查现场数据问题",commit_urls:[commitUrl(sha),commitUrl(sha2)],
+  tasks:[{summary:"核查数据",description:"比对原始记录",estimate_hours:8,completed_hours:6,commits:[{repo_key:"R",sha}]},
+         {summary:"验证结果",description:"复核口径",estimate_hours:2,commits:[{repo_key:"R",sha:sha2}]}]};
 const estimateKey="Microsoft.VSTS.Scheduling.OriginalEstimate";
 const remainingKey="Microsoft.VSTS.Scheduling.RemainingWork";
 const completedKey="Microsoft.VSTS.Scheduling.CompletedWork";
@@ -63,7 +65,7 @@ function mockRecord(t: TestContext) {
   type FakeItem={id:number;fields:Record<string,any>;relations:Array<{rel:string;url:string}>};
   const items:FakeItem[]=[];
   const hidden=new Set<number>();
-  let attempts=0, patches=0, queries=0, failure:"before-parent"|"lost-parent"|"lost-task"|"reject-parent"|undefined;
+  let attempts=0, patches=0, queries=0, identityReads=0, failure:"before-parent"|"lost-parent"|"lost-task"|"reject-parent"|undefined;
   t.mock.method(MulticaClient.prototype,"getIssue",()=>structuredClone(issue));
   t.mock.method(MulticaClient.prototype,"listComments",()=>[]);
   t.mock.method(MulticaClient.prototype,"setMetadata",(_id:string,k:string,v:string)=>{
@@ -83,8 +85,24 @@ function mockRecord(t: TestContext) {
     },
     getWorkItem:async(id:number)=>structuredClone(items.find(x=>x.id===id)),
   }));
+  t.mock.method(TfsClient.prototype,"getGitApi",async()=>({getRepository:async()=>({name:repo.repo,id:repo.repoId,project:{name:repo.project,id:repo.projectId}})}));
   t.mock.method(TfsClient.prototype,"rawRequest",async(raw:string,method:string,body:string|null=null)=>{
     const u=new URL(raw), path=u.pathname;
+    if(method==="GET" && path.endsWith("/_apis/connectionData")){
+      identityReads++;
+      return {statusCode:200,body:JSON.stringify({authenticatedUser:{properties:{Domain:{$value:"WINNING"},Account:{$value:"li_lei"}}}})};
+    }
+    if(method==="GET" && path.includes("/_apis/git/repositories/")){
+      const commit=path.match(/\/commits\/([a-f0-9]{40})/)?.[1];
+      if(path.endsWith("/changes")) return {statusCode:200,body:JSON.stringify({changes:[{item:{path:"/a.ts"}}]})};
+      if(commit) return {statusCode:200,body:JSON.stringify({commitId:commit,comment:"delivery"})};
+      const requested=u.searchParams.get("searchCriteria.fromCommitId");
+      const owners=items.filter(x=>x.relations.some(r=>r.rel==="ArtifactLink"&&r.url.endsWith("/"+requested)||r.rel==="ArtifactLink"&&r.url.endsWith("%2F"+requested))).map(x=>({id:x.id}));
+      return {statusCode:200,body:JSON.stringify({value:[{commitId:requested,workItems:owners}]})};
+    }
+    if(method==="GET" && /\/_apis\/wit\/workitems\/\d+$/.test(path)){
+      return {statusCode:200,body:JSON.stringify(items.find(x=>x.id===Number(path.split("/").at(-1))))};
+    }
     if(method==="GET" && u.searchParams.has("ids")){
       const ids=u.searchParams.get("ids")!.split(",").map(Number);
       return {statusCode:200,body:JSON.stringify({value:visible().filter(x=>ids.includes(x.id)).map(x=>({...x,relations:x.relations.filter(rel=>!hidden.has(Number(rel.url.split("/").at(-1))))}))})};
@@ -111,16 +129,19 @@ function mockRecord(t: TestContext) {
     if(method==="PATCH"){
       patches++;
       const item=items.find(x=>x.id===Number(path.split("/").at(-1)))!;
-      for(const op of doc)if(op.path.startsWith("/fields/"))item.fields[op.path.slice(8)]=op.value;
+      for(const op of doc){
+        if(op.path.startsWith("/fields/"))item.fields[op.path.slice(8)]=op.value;
+        else if(op.path==="/relations/-")item.relations.push(op.value);
+      }
       return {statusCode:200,body:JSON.stringify(item)};
     }
     throw new Error("unexpected "+method+" "+raw);
   });
-  return {issue,items,hidden,get attempts(){return attempts},get patches(){return patches},get queries(){return queries},fail:(value:typeof failure)=>{failure=value;},saved:()=>JSON.parse(issue.metadata!["tfs.record_plan"])};
+  return {issue,items,hidden,get attempts(){return attempts},get patches(){return patches},get queries(){return queries},get identityReads(){return identityReads},fail:(value:typeof failure)=>{failure=value;},saved:()=>JSON.parse(issue.metadata!["tfs.record_plan"])};
 }
-test("真实 record 执行闭环：无 Commit、任务描述、实际/估算工时及重复执行",async t=>{
+test("真实 record 执行闭环：PAT 指派、Commit 独占、实际/估算工时及重复执行",async t=>{
   const f=mockRecord(t);
-  const result=await executeRecord("i",false,recordInput);
+  const result=await executeRecord("i",false,{...recordInput,assigned_to:"WINNING\\lilei"});
   assert.equal(result.result,"PASS");
   assert.equal(f.issue.metadata!.source,"issue");
   assert.equal(f.issue.metadata!["tfs.id"],"100");
@@ -129,6 +150,11 @@ test("真实 record 执行闭环：无 Commit、任务描述、实际/估算工�
   assert.equal(f.issue.status,"done");
   assert.equal(f.issue.assignee_id,"engineer");
   assert.equal(f.items.length,3);
+  assert.ok(f.items.every(x=>x.fields["System.AssignedTo"]==="WINNING\\li_lei"));
+  assert.equal(f.identityReads,1);
+  assert.equal("assigned_to" in f.saved(),false);
+  assert.equal(f.items[1].relations.filter(x=>x.rel==="ArtifactLink").length,1);
+  assert.equal(f.items[2].relations.filter(x=>x.rel==="ArtifactLink").length,1);
   assert.equal(f.items[0].fields["System.State"],"已解决");
   assert.equal(f.items[1].fields[estimateKey],8);
   assert.equal(f.items[1].fields[completedKey],6);
@@ -140,6 +166,7 @@ test("真实 record 执行闭环：无 Commit、任务描述、实际/估算工�
   await executeRecord("i",false);
   assert.equal(f.attempts,3);
   assert.equal(f.patches,patches);
+  assert.equal(f.identityReads,1);
   f.items[1].fields[completedKey]=7;
   await assert.rejects(executeRecord("i",false),/工时/);
   assert.equal(f.items[1].fields[completedKey],7);
@@ -192,5 +219,16 @@ test("record rejects an existing tagged Bug parent without creating a requiremen
   f.items.push({id:100,fields:{"System.WorkItemType":"Bug","System.TeamProject":"P","System.Tags":"Multica-Record; "+tag},relations:[]});
   await assert.rejects(executeRecord("i",false,recordInput),/已有补录父项类型、项目或层级冲突/);
   assert.equal(f.attempts,0);assert.equal(f.patches,0);
+  assert.deepEqual(f.issue.metadata,{});
+});
+
+test("缺少 Commit 或 Task 数量超出 Commit 时不创建工作项、不登记计划",async t=>{
+  const f=mockRecord(t);
+  await assert.rejects(executeRecord("i",false,{...recordInput,commit_urls:[]}),/Commit 数量/);
+  await assert.rejects(executeRecord("i",false,{...recordInput,commit_urls:[commitUrl(sha)]}),/Commit 数量/);
+  await assert.rejects(executeRecord("i",false,{...recordInput,tasks:[{...recordInput.tasks[0],commits:[]}]}),/独占业务 Commit/);
+  assert.equal(f.attempts,0);
+  assert.equal(f.patches,0);
+  assert.equal(f.identityReads,0);
   assert.deepEqual(f.issue.metadata,{});
 });

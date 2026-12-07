@@ -145,7 +145,7 @@ rondo workitem record [--issue <key-or-id>]
 
 `workitem approve` 使用当前 Multica Runtime，要求 Gate 已通过，并核对真实成员批准评论、获批 Commit 及明确的独立验收决定；`--waive-tasks` 记录 Human 明确批准的完整任务豁免集合，并按固定批准版 Tasks 核验编号。同一评论可幂等重试，不允许改写已登记决定。成功回读后将审核中的 Issue 转入 `in_progress`，不发 Mention、不启动 Run，也不要求 Registry、Agent 或 Run 身份参数。
 
-`workitem record` 首次计划含 `title`、`description`、`assigned_to`、`tasks`，按需提供 `pr_urls`、`commit_urls`；CLI 固定创建需求，无需传入 `type`，显式非需求类型拒绝。任务含 `summary`、`description`、`estimate_hours`，可选 `completed_hours`、`commits`（`repo_key`、`sha`）。目标 `TFS_PROJECT` 显式配置。Commit 存在时核验独占，非代码任务不强制 Commit。无 `--inspect` 或 `--plan` 时恢复已登记计划。
+`workitem record` 首次计划含 `title`、`description`、`tasks`，按需提供 `pr_urls`、`commit_urls`；CLI 固定创建需求，无需传入 `type`，显式非需求类型拒绝。任务含 `summary`、`description`、`estimate_hours`，必填 `commits`（`repo_key`、`sha`），可选 `completed_hours`。目标 `TFS_PROJECT` 显式配置，新建工作项指派当前 PAT 对应账号。每项任务至少关联一个真实独占 Commit，任务数不得超过可用 Commit 数，无可用 Commit 不创建工作项。无 `--inspect` 或 `--plan` 时恢复已登记计划。
 
 `workitem apply-decision` 的映射规则：
 
