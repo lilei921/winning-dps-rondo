@@ -5,6 +5,7 @@ import { MulticaClient, type IssueRecord } from "../../clients/multica.js";
 import { TfsClient } from "../../tfs/client.js";
 import { UnknownError } from "../../cli/errors.js";
 import { recordIdentity, isRecordedTfsItem } from "./record-identity.js";
+import { commitArtifactUrl } from "../../tfs/api/commit-identity.js";
 const sha="a".repeat(40), sha2="b".repeat(40), repo={project:"P",repo:"R",projectId:"11111111-1111-1111-1111-111111111111",repoId:"22222222-2222-2222-2222-222222222222"};
 const commitUrl=(id:string)=>"http://tfs.test/tfs/C/P/_git/R/commit/"+id;
 const available=[{repo_key:"R",sha,repo,message:"",changed_paths:["a.ts"]}];
@@ -66,6 +67,7 @@ function mockRecord(t: TestContext) {
   type FakeItem={id:number;fields:Record<string,any>;relations:Array<{rel:string;url:string}>};
   const items:FakeItem[]=[];
   const hidden=new Set<number>();
+  const staleReverse=new Set<string>();
   let attempts=0, patches=0, queries=0, identityReads=0, failure:"before-parent"|"lost-parent"|"lost-task"|"reject-parent"|undefined;
   t.mock.method(MulticaClient.prototype,"getIssue",()=>structuredClone(issue));
   t.mock.method(MulticaClient.prototype,"listComments",()=>[]);
@@ -98,7 +100,7 @@ function mockRecord(t: TestContext) {
       if(path.endsWith("/changes")) return {statusCode:200,body:JSON.stringify({changes:[{item:{path:"/a.ts"}}]})};
       if(commit) return {statusCode:200,body:JSON.stringify({commitId:commit,comment:"delivery"})};
       const requested=u.searchParams.get("searchCriteria.fromCommitId");
-      const owners=items.filter(x=>x.relations.some(r=>r.rel==="ArtifactLink"&&r.url.endsWith("%2F"+requested))).map(x=>({id:x.id}));
+      const owners=staleReverse.has(requested ?? "") ? [] : items.filter(x=>x.relations.some(r=>r.rel==="ArtifactLink"&&r.url.endsWith("%2F"+requested))).map(x=>({id:x.id}));
       return {statusCode:200,body:JSON.stringify({value:[{commitId:requested,workItems:owners}]})};
     }
     if(method==="GET" && /\/_apis\/wit\/workitems\/\d+$/.test(path)){
@@ -138,7 +140,7 @@ function mockRecord(t: TestContext) {
     }
     throw new Error("unexpected "+method+" "+raw);
   });
-  return {issue,items,hidden,get attempts(){return attempts},get patches(){return patches},get queries(){return queries},get identityReads(){return identityReads},fail:(value:typeof failure)=>{failure=value;},saved:()=>JSON.parse(issue.metadata!["tfs.record_plan"])};
+  return {issue,items,hidden,staleReverse,get attempts(){return attempts},get patches(){return patches},get queries(){return queries},get identityReads(){return identityReads},fail:(value:typeof failure)=>{failure=value;},saved:()=>JSON.parse(issue.metadata!["tfs.record_plan"])};
 }
 test("真实 record 执行闭环：PAT 指派、Commit 独占、实际/估算工时及重复执行",async t=>{
   const f=mockRecord(t);
@@ -263,6 +265,72 @@ test("in_review Issue 可补录并恢复，CLI 返回实际状态且不推进 Is
   f.issue.status="done";
   const recovered=await executeRecord("i",false);
   assert.equal(recovered.issue_status,"done");
+  assert.equal(f.attempts,3);
+  assert.equal(f.patches,patches);
+});
+
+test("Commit 正向写入成功但反向归属未确认：恢复不得绕过 link-commits",async t=>{
+  const f=mockRecord(t);
+  f.staleReverse.add(sha);
+  const plan={...recordInput,commit_urls:[commitUrl(sha)],tasks:[recordInput.tasks[0]]};
+  await assert.rejects(executeRecord("i",false,plan),UnknownError);
+  assert.equal(f.items.length,2);
+  assert.equal(f.items[1].relations.filter(r=>r.rel==="ArtifactLink").length,1);
+  assert.notEqual(f.items[1].fields["System.State"],"已关闭");
+  assert.notEqual(f.items[0].fields["System.State"],"已解决");
+  const patches=f.patches;
+  await assert.rejects(executeRecord("i",false),UnknownError);
+  assert.equal(f.patches,patches);
+  assert.notEqual(f.items[1].fields["System.State"],"已关闭");
+  assert.notEqual(f.items[0].fields["System.State"],"已解决");
+  f.staleReverse.clear();
+  assert.equal((await executeRecord("i",false)).result,"PASS");
+  assert.equal(f.items[1].relations.filter(r=>r.rel==="ArtifactLink").length,1);
+  assert.equal(f.items[1].fields["System.State"],"已关闭");
+  assert.equal(f.items[0].fields["System.State"],"已解决");
+  assert.equal(f.attempts,2);
+});
+
+test("已有合法计划仅含旧 assigned_to 字段可恢复，空 Commit 计划仍拒绝",async t=>{
+  const f=mockRecord(t);
+  await executeRecord("i",false,recordInput);
+  f.issue.metadata!["tfs.record_plan"]=JSON.stringify({...f.saved(),assigned_to:"obsolete"});
+  const patches=f.patches;
+  assert.equal((await executeRecord("i",false)).result,"PASS");
+  assert.equal("assigned_to" in f.saved(),false);
+  assert.equal(f.attempts,3);
+  assert.equal(f.patches,patches);
+  const old=f.saved();
+  old.tasks[0].commits=[];
+  f.issue.metadata!["tfs.record_plan"]=JSON.stringify({...old,assigned_to:"obsolete"});
+  await assert.rejects(executeRecord("i",false),/独占业务 Commit/);
+  assert.equal(f.attempts,3);
+  assert.equal(f.patches,patches);
+});
+
+test("Commit 已归属其他 Task 时无补录写入",async t=>{
+  const f=mockRecord(t);
+  f.items.push({id:999,fields:{"System.WorkItemType":"任务","System.TeamProject":"P"},relations:[{rel:"ArtifactLink",url:commitArtifactUrl({...repo,sha})}]});
+  await assert.rejects(executeRecord("i",false,recordInput),/其他 TFS Task/);
+  assert.equal(f.attempts,0);
+  assert.equal(f.patches,0);
+  assert.equal(f.identityReads,0);
+  assert.deepEqual(f.issue.metadata,{});
+});
+
+test("固定计划恢复不自动纳入后来登记的 PR，也不允许追加成果",async t=>{
+  const f=mockRecord(t);
+  f.issue.status="in_review";
+  await executeRecord("i",false,recordInput);
+  const saved=f.saved(), patches=f.patches;
+  const newPr="http://tfs.test/tfs/C/P/_git/R/pullrequest/123";
+  f.issue.metadata!.pr=JSON.stringify([{repo_key:"R",pr_id:123,pr_url:newPr}]);
+  const inspected=await executeRecord("i",true);
+  assert.deepEqual(inspected.pr_urls,[]);
+  assert.deepEqual(inspected.commit_urls,saved.commit_urls);
+  await assert.rejects(executeRecord("i",true,undefined,[newPr]),/固定补录计划/);
+  assert.equal((await executeRecord("i",false)).result,"PASS");
+  assert.deepEqual(f.saved(),saved);
   assert.equal(f.attempts,3);
   assert.equal(f.patches,patches);
 });

@@ -90,10 +90,10 @@ function readPlan(raw?: string): unknown {
   if (!raw) return undefined;
   try { return JSON.parse(raw); } catch { throw new UnknownError("已登记补录计划不可读"); }
 }
-function readUrls(p: Record<string, unknown>, issue: IssueRecord): string[] {
+function readUrls(p: Record<string, unknown>, registered: string[]): string[] {
   const urls = p.pr_urls ?? [];
   if (!Array.isArray(urls) || urls.length > 20 || urls.some(u => typeof u !== "string" || !u.trim())) throw new FailError("pr_urls 必须为 PR URL 数组");
-  return [...new Set([...registeredPrs(issue.metadata?.pr).map(p => p.pr_url), ...urls as string[]])].sort();
+  return [...new Set([...registered, ...urls as string[]])].sort();
 }
 function readDirectUrls(value: unknown): string[] {
   const urls = value ?? [];
@@ -185,16 +185,18 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
   if (saved && saved.type !== "需求") throw new FailError("已登记计划不是需求补录，不自动修改");
   let pending = saved?.pending_create as number | undefined;
   if (pending !== undefined && (!Number.isSafeInteger(pending) || pending < 0 || !Array.isArray(saved?.tasks) || pending > saved.tasks.length)) throw new UnknownError("补录创建恢复标记非法");
-  const savedPlan = saved ? Object.fromEntries(Object.entries(saved).filter(([k])=>k!=="pending_create")) : undefined;
+  const savedPlan = saved ? Object.fromEntries(Object.entries(saved).filter(([k])=>k!=="pending_create" && k!=="assigned_to")) : undefined;
   const submitted = input === undefined ? savedPlan : input;
   if (!inspect && submitted === undefined) throw new FailError("首次补录需要 --plan <path>");
-  const sourcePlan = inspect ? {...savedPlan, pr_urls:extraUrls ?? savedPlan?.pr_urls, commit_urls:extraCommits ?? savedPlan?.commit_urls} : object(submitted);
-  const urls = readUrls(sourcePlan, issue);
-  const directUrls=readDirectUrls(sourcePlan.commit_urls);
-  const fields=inspect ? undefined : recordFields(sourcePlan,project);
+  const fields=inspect ? undefined : recordFields(object(submitted),project);
   const tag = recordIdentity(runtime.multica_server_url!, runtime.workspace_id!, issue.id);
   let parent = await findParent(tag, project);
   if (md["tfs.id"] && (!parent || String(parent.id) !== md["tfs.id"])) throw new FailError("Issue TFS 关联与补录父项冲突");
+  const fixed = Boolean(savedPlan && (parent || pending !== undefined || md["tfs.id"]));
+  if (inspect && fixed && (extraUrls?.length || extraCommits?.length)) throw new FailError("已有固定补录计划，不再追加 PR 或 Commit");
+  const sourcePlan = inspect ? (fixed ? savedPlan! : {...savedPlan, pr_urls:extraUrls ?? savedPlan?.pr_urls, commit_urls:extraCommits ?? savedPlan?.commit_urls}) : object(submitted);
+  const urls = readUrls(sourcePlan, fixed ? [] : registeredPrs(issue.metadata?.pr).map(p => p.pr_url));
+  const directUrls=readDirectUrls(sourcePlan.commit_urls);
   const available = await inspectCommits(api, urls, directUrls);
   if (inspect) return {result:"PASS", issue, comments:multica.listComments(issue.id), project,
     parent:parent ?? null, saved_plan:savedPlan ?? null, pending_create:pending ?? null, pr_urls:urls, commit_urls:directUrls,
@@ -207,7 +209,7 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
   const assertFresh = () => {
     const latest = multica.getIssue(issue.id);
     assertRecordIssue(latest);
-    if (latest.id !== issue.id || latest.metadata?.source !== md.source || latest.metadata?.pr !== md.pr ||
+    if (latest.id !== issue.id || latest.metadata?.source !== md.source || (!fixed && latest.metadata?.pr !== md.pr) ||
         (latest.metadata?.[RECORD_PLAN] ?? "") !== (md[RECORD_PLAN] ?? "") ||
         ["tfs.id","tfs.type","tfs.url"].some(key=>latest.metadata?.[key] !== md[key])) throw new UnknownError("补录期间 Issue 身份或关联变化");
     return latest;
@@ -286,8 +288,7 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
     }
     for (const c of commits) {
       assertFresh();
-      const identity={...c.repo,sha:c.sha};
-      if (!hasExactArtifactLink(before.artifactLinks,identity)) await cmdWorkItemLinkCommits({id,repo:c.repo.repoId,project:c.repo.project,shas:[c.sha]});
+      await cmdWorkItemLinkCommits({id,repo:c.repo.repoId,project:c.repo.project,shas:[c.sha]});
     }
     assertFresh();
     if (before.state !== "已关闭") await cmdWorkItemSetState({id,state:"已关闭",...(task.completed_hours === undefined ? {completeWithEstimate:true} : {completedHours:hours}),project});
