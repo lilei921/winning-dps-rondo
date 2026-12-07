@@ -17,7 +17,7 @@ import {
   checkAcceptanceContract,
   checkChange,
   checkIdentity,
-} from "../dist/commands/analysis/validate.js";
+} from "../dist/commands/openspec/validate.js";
 
 function fixture(schema = "corrective-change") {
   const home = mkdtempSync(join(tmpdir(), "rondo-change-schema-"));
@@ -35,11 +35,11 @@ test("Issue change_kind 持久化且与 Change Schema 校验一致，不再输�
   const f = fixture();
   try {
     assert.equal(readChangeSchema(f.dir), "corrective-change");
-    const entries = analysisMetadataEntries("fixture-123", readChangeSchema(f.dir));
+    const entries = analysisMetadataEntries(readChangeSchema(f.dir));
     assert.equal(entries["analysis.change_kind"], "corrective");
     assert.equal(Object.hasOwn(entries, "analysis.route"), false);
-    assert.equal(entries["analysis.change_ref"], "fixture-123");
-    const checked = checkChange(f.root, { "analysis.change_ref": "fixture-123" });
+    assert.equal(entries["analysis.change_ref"], undefined);
+    const checked = checkChange(f.root, "fixture-123");
     assert.equal(checked.check.result, "PASS");
     assert.equal(checked.schema, "corrective-change");
   } finally {
@@ -102,7 +102,7 @@ test("Analysis Acceptance Contract 在批准前阻断缺失、非法或重复 Re
 });
 
 test("Identity 核对实际 Change ID 与当前 TFS ID 的独立末尾段", () => {
-  const metadata = { "tfs.id": "123", "tfs.type": "Requirement", "analysis.change_ref": "stale-999" };
+  const metadata = { "tfs.id": "123", "tfs.type": "Requirement" };
   assert.equal(checkIdentity(metadata, "corrective-change", "fixture-123").result, "PASS");
   for (const ref of ["fixture-9123", "fixture-1234", "fixture-123-extra", "fixture"]) {
     const result = checkIdentity(metadata, "corrective-change", ref);
@@ -118,32 +118,21 @@ test("Identity 核对实际 Change ID 与当前 TFS ID 的独立末尾段", () =
   }
 });
 
-test("Repository Scope 仅接受当前根仓已登记仓库，权威映射不可核实时 UNKNOWN", () => {
+test("Repository Scope preview validates only format without a repository mapping", () => {
   const f = fixture();
   try {
     writeFileSync(join(f.dir, "proposal.md"), "Restore behavior");
     const metadata = join(f.dir, ".openspec.yaml");
-    writeFileSync(metadata, "schema: corrective-change\nx-repositories: [frame, frame-web]\n");
     const check = () => checkAcceptanceContract("corrective-change", f.dir, f.root);
-    assert.equal(check().result, "PASS");
-    writeFileSync(f.mapping, "repos:\n  - repo_id: root\n    repo_type: root-workspace\n  - repo_id: frame\n  - repo_id: frame-web\n  - repo_id: unrelated_legacy\n  - repo_id: 123\n  - null\n");
-    assert.equal(check().result, "PASS");
-    for (const scope of ["root", "frame, root"]) {
-      writeFileSync(metadata, `schema: corrective-change\nx-repositories: [${scope}]\n`);
-      const result = check();
-      assert.equal(result.result, "FAIL");
-      assert.match(result.reasons.join(" "), /不能包含工程契约根仓 root/);
-    }
-    writeFileSync(metadata, "schema: corrective-change\nx-repositories: [frame, unknown-repo]\n");
-    assert.equal(check().result, "FAIL");
-    assert.match(check().reasons.join(" "), /未登记的 repo_id: unknown-repo/);
-    writeFileSync(metadata, "schema: corrective-change\nx-repositories: [frame]\n");
-    for (const invalid of ["repos: [", "repos: {}", "repos: [{repo_id: 123}]"]) {
-      writeFileSync(f.mapping, invalid);
-      assert.equal(check().result, "UNKNOWN");
-    }
+    writeFileSync(metadata, "schema: corrective-change\nx-repositories: [winning-dps-df-frame, winning-dps-df-frame-web]\n");
     rmSync(f.mapping);
-    assert.equal(check().result, "UNKNOWN");
+    assert.equal(check().result, "PASS");
+    writeFileSync(metadata, "schema: corrective-change\nx-repositories: [frame, unknown-repo]\n");
+    assert.equal(check().result, "PASS");
+    for (const scope of ["[]", "[frame, frame]", "[../bad]", "{repo_id: frame}"]) {
+      writeFileSync(metadata, `schema: corrective-change\nx-repositories: ${scope}\n`);
+      assert.equal(check().result, "FAIL");
+    }
   } finally {
     f.dispose();
   }
@@ -192,9 +181,9 @@ test("未知 Schema 与不安全 Change ID 均安全停止", () => {
   const f = fixture("sdd");
   try {
     assert.throws(() => readChangeSchema(f.dir), /不属于已支持/);
-    assert.equal(checkChange(f.root, { "analysis.change_ref": "fixture-123" }).check.result, "FAIL");
+    assert.equal(checkChange(f.root, "fixture-123").check.result, "FAIL");
     assert.throws(() => assertStableChangeRef("../fixture-123"), /非法/);
-    assert.equal(checkChange(f.root, { "analysis.change_ref": "../fixture-123" }).check.result, "FAIL");
+    assert.equal(checkChange(f.root, "../fixture-123").check.result, "FAIL");
   } finally {
     f.dispose();
   }

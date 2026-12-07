@@ -4,6 +4,9 @@ import { dirname, isAbsolute, join, resolve, win32 } from "node:path";
 import { FailError, UnknownError } from "../cli/errors.js";
 import { runCommand } from "./spawn.js";
 import { validateRootRepo } from "./runtime-paths.js";
+import type { MulticaClient } from "./multica.js";
+import { repositoryName } from "../commands/analysis/source.js";
+import { canonicalRepositoryIdentity } from "../commands/delivery/evidence-repository.js";
 
 /** 由 Git 确认工作树根目录，兼容普通 checkout 与 linked worktree，不依赖平台目录布局。 */
 export function validateNativeCheckout(root: string): { rootRepo: string } {
@@ -73,6 +76,24 @@ export function readDaemonTaskContext(workdir: string): DaemonTaskContext | null
   } catch {
     return null;
   }
+}
+
+/** 单 Issue 命令默认读取当前 Multica Task 的原生 Issue ID；显式 Key / ID 优先。 */
+export function resolveIssueRef(explicit?: string, env: NodeJS.ProcessEnv = process.env): string {
+  if (explicit !== undefined) {
+    if (!explicit.trim() || explicit.startsWith("--")) throw new UnknownError("--issue 必须提供有效 Key 或 ID");
+    return explicit;
+  }
+  const configRoot = env.MULTICA_TASK_CONFIG_ROOT?.trim();
+  if (!configRoot || !isAbsolute(configRoot)) {
+    throw new UnknownError("无法确认当前 Multica Task 配置目录，请检查 MULTICA_TASK_CONFIG_ROOT 或显式提供 --issue");
+  }
+  // Multica Task 的 multica-config 与 workdir 是同级目录；不依赖调用方 cwd。
+  const context = readDaemonTaskContext(join(dirname(configRoot), "workdir"));
+  const agentId = env.MULTICA_AGENT_ID?.trim();
+  if (agentId && context?.managed_by === "multica-daemon-task" && context.agent_id === agentId &&
+      typeof context.issue_id === "string" && context.issue_id.trim()) return context.issue_id;
+  throw new UnknownError("无法确认当前 Issue，请显式提供 --issue <key-or-id>");
 }
 
 /** Native intent must not silently fall back to a legacy Git workflow when identity is incomplete. */
@@ -156,24 +177,21 @@ export function readPlatformCheckoutManifest(gitDir: string): PlatformCheckoutId
   return evidence;
 }
 
-/**
- * 弱方案四条件中可离线交叉验证的三项：isolated 模式、Task/Workspace 绑定、平台分支尾号。
- * 第四项 `issue runs --active` 依赖平台 API，由准备根仓的调用方在主流程中核实。
- */
-export function assertPlatformCheckoutIdentity(evidence: PlatformCheckoutIdentity, live: LivePlatformContext): void {
-  if (evidence.checkout_mode.toLowerCase() !== "isolated" || (live.mode ?? "").toLowerCase() !== "isolated") {
+/** 校验实际 Checkout 分支；存在平台 manifest 时核对其独立身份事实。 */
+export function assertPlatformCheckoutIdentity(evidence: PlatformCheckoutIdentity | null, live: LivePlatformContext, branch = evidence?.checkout_branch ?? ""): void {
+  if ((evidence && evidence.checkout_mode.toLowerCase() !== "isolated") || (live.mode ?? "").toLowerCase() !== "isolated") {
     throw new UnknownError("当前不是 Multica isolated checkout 任务，禁止使用收口根仓");
   }
   if (!live.taskId || !live.workspaceId) {
     throw new UnknownError("缺少 MULTICA_TASK_ID / MULTICA_WORKSPACE_ID，不能校验收口 checkout 身份");
   }
-  if (evidence.task_id !== live.taskId || evidence.workspace_id !== live.workspaceId) {
+  if (evidence && (evidence.task_id !== live.taskId || evidence.workspace_id !== live.workspaceId)) {
     throw new FailError("平台 checkout 的 Task/Workspace 与当前 Run 不一致，拒绝使用该根仓");
   }
   const suffix = platformTaskSuffix(live.taskId);
   // 平台在分支名冲突时为同一 Task 追加 `-<时间戳>`，仍属本 Task 的 checkout。
-  if (!evidence.checkout_branch.startsWith("agent/")) throw new FailError("平台 Checkout 分支身份不一致");
-  const tail = evidence.checkout_branch.split("/").at(-1) ?? "";
+  if (!branch.startsWith("agent/") || (evidence && evidence.checkout_branch !== branch)) throw new FailError("平台 Checkout 分支身份不一致");
+  const tail = branch.split("/").at(-1) ?? "";
   if (tail !== suffix && !new RegExp("^" + suffix + "-\\d+$").test(tail)) {
     throw new FailError("平台 checkout 分支尾号与当前 Task 不一致，拒绝使用该根仓");
   }
@@ -201,10 +219,10 @@ const samePath = (a: string, b: string): boolean => process.platform === "win32"
 
 /** Check a daemon-managed Native Checkout; Multica owns its creation and reuse. */
 export function assertNativeTaskCheckout(path: string, workdir: string, reportedBranch?: string, issueId?: string): string {
-  const taskId = process.env.MULTICA_TASK_ID, workspaceId = process.env.MULTICA_WORKSPACE_ID;
+  const workspaceId = process.env.MULTICA_WORKSPACE_ID;
   const agentId = process.env.MULTICA_AGENT_ID;
   const context = readDaemonTaskContext(workdir);
-  if (!taskId || !workspaceId || !agentId || context?.managed_by !== "multica-daemon-task" || context.agent_id !== agentId)
+  if (!workspaceId || !agentId || context?.managed_by !== "multica-daemon-task" || context.agent_id !== agentId)
     throw new UnknownError("无法确认当前 daemon Task 上下文");
   if (issueId && context.issue_id !== issueId) throw new FailError("当前 daemon Task 不属于此 Issue");
   const canonical = realpathSync(path), parent = realpathSync(workdir);
@@ -231,4 +249,54 @@ export function assertNativeTaskCheckout(path: string, workdir: string, reported
   if (manifest && manifest.workspace_id !== workspaceId) throw new FailError("Native Checkout manifest Workspace 不一致");
   if (manifest && manifest.checkout_branch !== branch) throw new FailError("Native Checkout manifest 分支不一致");
   return branch;
+}
+
+/** Native Project Resource is the only configuration input for repository selection. */
+export interface ProjectResource {
+  resource_type?: unknown;
+  label?: unknown;
+  resource_ref?: { url?: unknown; ref?: unknown };
+}
+export function readProjectResources(workdir: string, projectId: unknown,
+  client?: Pick<MulticaClient, "run" | "ws">): ProjectResource[] {
+  if (typeof projectId !== "string" || !projectId) throw new UnknownError("当前 Issue 缺少 Project 身份");
+  const path = join(workdir, ".multica", "project", "resources.json");
+  if (existsSync(path)) {
+    let project;
+    try { project = JSON.parse(readFileSync(path, "utf8")); }
+    catch { throw new UnknownError("无法读取当前 Task 的 Project Resource"); }
+    if (project?.project_id !== projectId || !Array.isArray(project.resources))
+      throw new UnknownError("Project Resource 与当前 Issue 的 Project 身份不一致");
+    return project.resources;
+  }
+  if (!client) throw new UnknownError("当前 Task 缺少 Project Resource");
+  const resources = client.run(["project", "resource", "list", projectId, ...client.ws(), "--output", "json"],
+    "查询当前 Project Resource", { transient: true });
+  if (!Array.isArray(resources)) throw new UnknownError("当前 Project Resource 列表无法确认");
+  return resources;
+}
+
+type RepoResource = { url: string; ref?: unknown };
+function selectResource(resources: ProjectResource[], matches: (url: string) => boolean, what: string): RepoResource {
+  const rows = resources.filter(row => {
+    if (row?.resource_type !== "github_repo" || typeof row.resource_ref?.url !== "string") return false;
+    try { return matches(row.resource_ref.url); } catch { return false; }
+  });
+  if (rows.length !== 1) throw new FailError(what + " 对应的 Project Resource 缺失或不唯一");
+  return rows[0].resource_ref as RepoResource;
+}
+export function projectRepository(resources: ProjectResource[], name: string): RepoResource {
+  return selectResource(resources, url => repositoryName(url) === name, "repo_id " + name);
+}
+/** Resolve only a selected business member, excluding the actual engineering root. */
+export function projectBusinessRepository(resources: ProjectResource[], name: string, rootUrl: string): RepoResource {
+  if (name === repositoryName(rootUrl)) throw new FailError("业务仓范围不能包含工程契约根仓 " + name);
+  const selected = projectRepository(resources, name);
+  if (canonicalRepositoryIdentity(selected.url) === canonicalRepositoryIdentity(rootUrl))
+    throw new FailError("业务仓范围不能包含工程契约根仓 " + name);
+  return selected;
+}
+export function projectRootResource(resources: ProjectResource[], rootUrl: string): RepoResource {
+  const identity = canonicalRepositoryIdentity(rootUrl);
+  return selectResource(resources, url => canonicalRepositoryIdentity(url) === identity, "根仓 URL");
 }

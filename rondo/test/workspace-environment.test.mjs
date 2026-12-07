@@ -19,16 +19,21 @@ function fixture(t, scenario = "normal", extraEnv = {}) {
   const shared = "workspace-config/";
   const overlay = write(shared + "workspaces/pilot.json", { workspace_id: "ws-1" });
   const branchScenario = ["branch", "group", "native-branch"].includes(scenario);
-  const preparation = scenario === "native-branch" ? "native-workspace" : "workspace-preparation";
+  const preparation = "native-workspace";
   const agents = [{ dir: "analyst", name: "Workitem Analyst", skills: ["spec-preparation", ...(branchScenario ? [preparation] : [])] }];
   if (["branch", "native-branch"].includes(scenario)) agents.push(
     { dir: "engineer", name: "Engineer", skills: [preparation] },
     { dir: "delivery-lead", name: "Delivery Lead", skills: [] },
   );
+  if (scenario === "sync-project") {
+    agents.push({ dir: "tfs-sync-agent", name: "TFS Sync Agent", skills: [] });
+    write("agents/tfs-sync-agent/instructions.md", "instructions");
+    write("agents/tfs-sync-agent/description.md", "description");
+  }
   write(shared + "provisioning.json", {
     managed_skills: ["spec-preparation", ...(branchScenario ? [preparation] : [])], agents,
     squad: { name: "Delivery", leader: "Workitem Analyst", members: [] }, project: { title: "Project", workspace_branch: branchScenario ? "release" : undefined, description: ["project-create", "project-description"].includes(scenario) ? "项目描述" : undefined }, autopilots: [],
-    workspace_groups: { bi: { workspaces: ["pilot"], project: scenario === "group" ? { title: "BI Project" } : {} } },
+    workspace_groups: { bi: { workspaces: ["pilot"], project: ["group", "sync-project"].includes(scenario) ? { title: "BI Project" } : {} } },
     workflow: { statuses: [{ key: "analysis_review", name: "Analysis Review", category: "started" }] },
   });
   write("skills/spec-preparation/SKILL.md", "---\nname: spec-preparation\ndescription: fixture\n---\n");
@@ -57,7 +62,7 @@ if(key==='workspace list') out=[];
 else if(key==='workspace create') out={id:'new-ws'};
 else if(key==='workflow get') out=['bad','new-bad'].includes(process.env.MC_SCENARIO)?{}:{steps:[{status_key:'todo'},{status_key:'analysis_review'},{status_key:'done'}]};
 else if(key==='runtime list') out=process.env.MC_SCENARIO==='no-runtime'?[]:[{id:'runtime-1'}];
-else if(key==='skill list') out=process.env.MC_SCENARIO==='skill-create'?[]:[{id:'skill-1',name:'spec-preparation'}, ...(['branch','group','native-branch'].includes(process.env.MC_SCENARIO)?[{id:'skill-2',name:process.env.MC_SCENARIO==='native-branch'?'native-workspace':'workspace-preparation'}]:[])];
+else if(key==='skill list') out=process.env.MC_SCENARIO==='skill-create'?[]:[{id:'skill-1',name:'spec-preparation'}, ...(['branch','group','native-branch'].includes(process.env.MC_SCENARIO)?[{id:'skill-2',name:'native-workspace'}]:[])];
 else if(key==='skill create') {
   if(!args.includes('--content-stdin')) throw new Error('expected UTF-8 stdin');
   fs.writeFileSync(process.env.MC_TRACE+'.skill',fs.readFileSync(0)); out={id:'skill-1'};
@@ -93,8 +98,9 @@ else if(key==='skill files') {
   } else throw new Error('unexpected skill files operation');
 }
 else if(key==='agent list') {
-  const preparation=['branch','group','native-branch'].includes(process.env.MC_SCENARIO)?[{name:process.env.MC_SCENARIO==='native-branch'?'native-workspace':'workspace-preparation'}]:[];
+  const preparation=['branch','group','native-branch'].includes(process.env.MC_SCENARIO)?[{name:'native-workspace'}]:[];
   out=[{id:'agent-1',name:'Workitem Analyst',instructions:'instructions',description:'description',visibility:'workspace',skills:[{name:'spec-preparation'},...preparation]}];
+  if(process.env.MC_SCENARIO==='sync-project') out.push({...out[0],id:'sync-agent',name:'TFS Sync Agent',skills:[]});
   if(fs.existsSync(process.env.MC_TRACE+'.agent-2')) out.push({...out[0],id:'agent-2',name:'Engineer',skills:preparation});
   if(['branch','native-branch'].includes(process.env.MC_SCENARIO)) out.push({...out[0],id:'agent-3',name:'Delivery Lead',skills:[]});
 }
@@ -108,16 +114,15 @@ else if(key==='agent env') {
   const env=fs.existsSync(path)?JSON.parse(fs.readFileSync(path)): {RONDO_WORKSPACE_BRANCH:'dev',OTHER:'fixture-private-value'};
   if(args[2]==='set') {
     const submitted=JSON.parse(fs.readFileSync(0,'utf8'));
-    if(submitted.OTHER!=='****') throw new Error('missing preserve marker');
-    for(const k of Object.keys(env)) if(!(k in submitted)) delete env[k];
-    for(const [k,v] of Object.entries(submitted)) if(v!=='****') env[k]=v;
-    fs.writeFileSync(path,JSON.stringify(env));
+    for(const k of Object.keys(env)) if(submitted[k]!==env[k]) throw new Error('existing environment changed');
+    fs.writeFileSync(path,JSON.stringify(submitted));
+    out={agent_id:id,custom_env:submitted};
   }
   out={agent_id:id,custom_env:env};
 }
 else if(key==='squad list') out=[{id:'squad-1',name:'Delivery',leader_id:'agent-1',instructions:'instructions'}];
 else if(key==='squad member') out=[];
-else if(key==='project list') out=process.env.MC_SCENARIO==='project-create'?[]:[{id:'project-1',title:process.env.MC_SCENARIO==='group'?'BI Project':'Project',description:process.env.MC_SCENARIO==='project-description'?'旧描述':'项目描述'}];
+else if(key==='project list') out=process.env.MC_SCENARIO==='project-create'?[]:[{id:'project-1',title:['group','sync-project'].includes(process.env.MC_SCENARIO)?'BI Project':'Project',description:process.env.MC_SCENARIO==='project-description'?'旧描述':'项目描述'}];
 else if(key==='project create') out={id:'project-1'};
 else if(key==='project update') out={id:'project-1'};
 else if(key==='autopilot list') out=[];
@@ -140,7 +145,7 @@ console.log(JSON.stringify(out));
   return { overlay, run, calls, write, shared, trace };
 }
 
-test("根目录供给按分组选择 Project、继承默认分支且不改写 manifest", t => {
+test("根目录供给按分组选择 Project 且不改写 manifest", t => {
   const f = fixture(t, "group");
   const manifest = join(dirname(f.overlay), "..", "provisioning.json");
   const before = readFileSync(manifest, "utf8");
@@ -150,7 +155,7 @@ test("根目录供给按分组选择 Project、继承默认分支且不改写 ma
     assert.ok(r.body.unchanged.includes("project/BI Project"));
     assert.equal(readFileSync(manifest, "utf8"), before);
   }
-  assert.equal(JSON.parse(readFileSync(f.trace + ".agent-1", "utf8")).RONDO_WORKSPACE_BRANCH, "release");
+  assert.ok(!f.calls().some(args => args.includes("env") || args.some(arg => arg.includes("RONDO_WORKSPACE_BRANCH"))));
 });
 
 test("创建 Project 时下发 manifest 中的 description", t => {
@@ -179,28 +184,6 @@ test("已有 Project 的描述漂移支持预检和更新", t => {
   assert.ok(update);
   assert.ok(update.includes("project-1"));
   assert.equal(update[update.indexOf("--description") + 1], "项目描述");
-});
-
-test("项目分支仅下发至 Analyst / Engineer，保留其他变量且再次供给无写入", t => {
-  const f = fixture(t, "branch");
-  const provision = (...flags) => f.run("workspace", "provision", "--workspace", "pilot", "--skip-workflow", ...flags);
-  const preview = provision("--dry-run");
-  assert.equal(preview.code, 0, preview.stderr);
-  assert.ok(preview.body.updated.includes("agent/Workitem Analyst (RONDO_WORKSPACE_BRANCH)"));
-  assert.ok(!f.calls().some(args => args.includes("set") || args.includes("create")));
-  const first = provision();
-  assert.equal(first.code, 0, first.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(f.trace + ".agent-1")), { RONDO_WORKSPACE_BRANCH: "release", OTHER: "fixture-private-value" });
-  assert.deepEqual(JSON.parse(readFileSync(f.trace + ".agent-2")), { RONDO_WORKSPACE_BRANCH: "release" });
-  // Delivery Lead 不是根仓 Agent：不读不写其 env，也不因新建参数携带分支。
-  assert.equal(existsSync(f.trace + ".agent-3"), false);
-  assert.ok(!f.calls().some(args => args.includes("env") && args.includes("agent-3")));
-  assert.doesNotMatch(first.stderr + JSON.stringify(first.body) + readFileSync(f.trace, "utf8"), /fixture-private-value/);
-  const before = f.calls().length;
-  const again = provision();
-  assert.equal(again.code, 0, again.stderr);
-  assert.deepEqual(again.body.updated, []);
-  assert.ok(!f.calls().slice(before).some(args => args.includes("set") || args.includes("create")));
 });
 
 for (const scenario of ["old", "bad", "unsupported"]) test(`供给前拒绝 ${scenario} workflow，平台和 overlay 零写入`, t => {
@@ -250,44 +233,29 @@ test("provision 保存环境；重复执行继承环境且拒绝跨 profile 覆�
   assert.equal(r.code, 0, r.stderr);
   const overlay = JSON.parse(readFileSync(f.overlay, "utf8"));
   assert.equal(overlay.multica_profile, "private"); assert.equal(overlay.multica_server_url, "https://private.example");
-  assert.match(r.body.next, /--profile private/);
+  assert.match(r.body.next, /^rondo workspace sync-skills --workspace pilot --profile private$/);
   assert.equal(f.run("workspace", "provision", "--workspace", "pilot").code, 0);
   const before = readFileSync(f.overlay, "utf8"); const count = f.calls().length;
   assert.equal(f.run("workspace", "provision", "--workspace", "pilot", "--profile", "cloud").code, 3);
   assert.equal(f.calls().length, count); assert.equal(readFileSync(f.overlay, "utf8"), before);
 });
 
-test("sync renders Registry without a static Squad ID", t => {
-  // Use Node as an isolated repo-context fixture interpreter; no live Multica or Python dependency.
-  const f = fixture(t, "normal", { RONDO_WORKSPACE_PYTHON: process.execPath });
+test("analysis-publish sync no longer renders a Repository Registry", t => {
+  const f = fixture(t, "normal");
   f.write(f.shared + "workspaces/pilot.json", {
     workspace_id: "ws-1", skills: { "analysis-publish": "skill-1" },
   });
   f.write("skills/analysis-publish/SKILL.md", "---\nname: analysis-publish\ndescription: fixture\n---\n");
-  f.write(f.shared + "repo-registry.base.json", {
-    runtime: { multica_cli: "multica", rondo: "rondo" }, delivery: {},
-  });
-  f.write("docs/config/repo-context.yaml", "fixture\n");
-  f.write("tools/repo_registry.py", `console.log(JSON.stringify({
-    contract_version: "repo-registry-result/v1", operation: "list", status: "ok",
-    repos: [{
-      repo_id: "child", repo_type: "child", repo_path: "child",
-      responsibility: "fixture", keywords: [], not_responsible_for: [],
-    }], errors: [],
-  }));\n`);
-  const registryPath = f.write("skills/analysis-publish/config/repo-registry.json", "{}\n");
-  const result = f.run("workspace", "sync", "--workspace", "pilot", "--skill", "analysis-publish", "--local-only");
+  const result = f.run("workspace", "sync-skills", "--workspace", "pilot", "--skill", "analysis-publish", "--dry-run");
   assert.equal(result.code, 0, JSON.stringify(result.body));
-  const rendered = JSON.parse(readFileSync(registryPath, "utf8"));
-  assert.equal(rendered.runtime.workspace_id, "ws-1");
-  assert.equal(rendered.runtime.multica_cli, "multica");
-  assert.equal(Object.hasOwn(rendered.runtime, "delivery_squad_id"), false);
+  assert.equal(result.body.mode, "dry-run");
+  assert.equal(existsSync(join(dirname(f.overlay), "..", "..", "skills", "analysis-publish", "config", "repo-registry.json")), false);
 });
 
 test("旧 Analyst overlay 同步必须先完成供给，不能静默跳过新 Skills", t => {
   const f = fixture(t);
   f.write(f.shared + "workspaces/pilot.json", { workspace_id: "ws-1", skills: { "workitem-analysis": "old" }, provisioning_required: ["spec-preparation"] });
-  const r = f.run("workspace", "sync", "--workspace", "pilot", "--local-only");
+  const r = f.run("workspace", "sync-skills", "--workspace", "pilot", "--dry-run");
   assert.equal(r.code, 3); assert.match(r.body.reason, /provision/); assert.equal(f.calls().length, 0);
 });
 
@@ -296,10 +264,10 @@ test("sync dry-run 报告缺失引用且不上传；正式同步在上传前阻�
   f.write(f.shared + "provisioning.json", { managed_skills: ["demo"] });
   f.write(f.shared + "workspaces/pilot.json", { workspace_id: "ws-1", skills: { "demo": "skill-1" } });
   f.write("skills/demo/SKILL.md", "缺页：`references/missing.md`\n");
-  const preview = f.run("workspace", "sync", "--workspace", "pilot", "--dry-run");
+  const preview = f.run("workspace", "sync-skills", "--workspace", "pilot", "--dry-run");
   assert.equal(preview.code, 0, preview.stderr);
   assert.match(preview.stderr, /references 引用问题.*1/);
-  const actual = f.run("workspace", "sync", "--workspace", "pilot");
+  const actual = f.run("workspace", "sync-skills", "--workspace", "pilot");
   assert.equal(actual.code, 3, actual.stderr);
   assert.match(actual.body.reason, /references 引用缺页/);
   assert.ok(f.calls().every(a => !a.includes("skill")), "引用不完整时不访问远端 Skill");
@@ -324,7 +292,7 @@ test("同步上传和校验统一使用无 BOM 的 UTF-8 LF，切换检出格式
   const asWindows = (text) => "\uFEFF" + text.replaceAll("\n", "\r\n");
   const skillPath = f.write("skills/demo/SKILL.md", asWindows(skill));
   const notePath = f.write("skills/demo/references/note.md", asWindows(note));
-  const sync = (...args) => f.run("workspace", "sync", "--workspace", "pilot", ...args);
+  const sync = (...args) => f.run("workspace", "sync-skills", "--workspace", "pilot", ...args);
   const first = sync();
   assert.equal(first.code, 0, first.stderr);
   assert.equal(readFileSync(f.trace + ".skill", "utf8"), skill);
@@ -356,7 +324,7 @@ test("对象供给中断后保留恢复标志，sync 不得发布半成品绑定
   assert.equal(r.code, 3);
   const overlay = JSON.parse(readFileSync(f.overlay, "utf8"));
   assert.deepEqual(overlay.provisioning_required, ["spec-preparation"]);
-  assert.equal(f.run("workspace", "sync", "--workspace", "pilot", "--local-only").code, 3);
+  assert.equal(f.run("workspace", "sync-skills", "--workspace", "pilot", "--dry-run").code, 3);
 });
 
 for (const scenario of ["no-runtime", "new-bad"]) test(`新建工作区在 ${scenario} 中断时保留环境与恢复 ID`, t => {
@@ -370,7 +338,7 @@ for (const scenario of ["no-runtime", "new-bad"]) test(`新建工作区在 ${sce
   assert.equal(overlay.multica_server_url, "https://private.example");
   assert.deepEqual(overlay.provisioning_required, ["spec-preparation"]);
   assert.equal(r.body.overlay_written, true);
-  assert.equal(f.run("workspace", "sync", "--workspace", "pilot", "--local-only").code, 3);
+  assert.equal(f.run("workspace", "sync-skills", "--workspace", "pilot", "--dry-run").code, 3);
 });
 
 test("已绑定工作区不因错误 slug 创建额外对象", t => {
@@ -400,9 +368,9 @@ test("spec-preparation no longer renders Repository Registry", t => {
     workspace_id: "ws-1", skills: { "spec-preparation": "skill-1" },
   });
   f.write("skills/spec-preparation/SKILL.md", "---\nname: spec-preparation\ndescription: fixture\n---\n");
-  const result = f.run("workspace", "sync", "--workspace", "pilot", "--skill", "spec-preparation", "--local-only");
+  const result = f.run("workspace", "sync-skills", "--workspace", "pilot", "--skill", "spec-preparation", "--dry-run");
   assert.equal(result.code, 0, JSON.stringify(result.body));
-  assert.deepEqual(result.body.rendered, []);
+  assert.equal(result.body.mode, "dry-run");
   assert.equal(existsSync(join(dirname(f.overlay), "..", "..", "skills", "spec-preparation", "config", "repo-registry.json")), false);
 });
 
@@ -415,14 +383,14 @@ test("spec-preparation sync deletes a stale remote Repository Registry attachmen
   const localRegistry = join(dirname(f.overlay), "..", "..", "skills", "spec-preparation", "config", "repo-registry.json");
   assert.equal(existsSync(localRegistry), false);
 
-  const result = f.run("workspace", "sync", "--workspace", "pilot", "--skill", "spec-preparation");
+  const result = f.run("workspace", "sync-skills", "--workspace", "pilot", "--skill", "spec-preparation");
   assert.equal(result.code, 0, JSON.stringify(result.body));
   assert.deepEqual(result.body.deleted_remote, ["spec-preparation/config/repo-registry.json"]);
   assert.ok(f.calls().some(args =>
     args.includes("skill") && args[args.indexOf("skill") + 1] === "files" && args[args.indexOf("skill") + 2] === "delete" && args.at(-1) === "stale-registry"));
   assert.equal(existsSync(f.trace + ".stale"), false);
 
-  const check = f.run("workspace", "sync", "--workspace", "pilot", "--skill", "spec-preparation", "--check");
+  const check = f.run("workspace", "sync-skills", "--workspace", "pilot", "--skill", "spec-preparation", "--check");
   assert.equal(check.code, 0, JSON.stringify(check.body));
   assert.equal(check.body.result, "PASS");
 });
@@ -432,9 +400,9 @@ test("pr-status-sync no longer renders Repository Registry", t => {
     workspace_id: "ws-1", skills: { "pr-status-sync": "skill-1" },
   });
   f.write("skills/pr-status-sync/SKILL.md", "---\nname: pr-status-sync\ndescription: fixture\n---\n");
-  const result = f.run("workspace", "sync", "--workspace", "pilot", "--skill", "pr-status-sync", "--local-only");
+  const result = f.run("workspace", "sync-skills", "--workspace", "pilot", "--skill", "pr-status-sync", "--dry-run");
   assert.equal(result.code, 0, JSON.stringify(result.body));
-  assert.deepEqual(result.body.rendered, []);
+  assert.equal(result.body.mode, "dry-run");
   assert.equal(existsSync(join(dirname(f.overlay), "..", "..", "skills", "pr-status-sync", "config", "repo-registry.json")), false);
 });
 
@@ -447,14 +415,14 @@ test("pr-status-sync sync deletes a stale remote Repository Registry attachment"
   const localRegistry = join(dirname(f.overlay), "..", "..", "skills", "pr-status-sync", "config", "repo-registry.json");
   assert.equal(existsSync(localRegistry), false);
 
-  const result = f.run("workspace", "sync", "--workspace", "pilot", "--skill", "pr-status-sync");
+  const result = f.run("workspace", "sync-skills", "--workspace", "pilot", "--skill", "pr-status-sync");
   assert.equal(result.code, 0, JSON.stringify(result.body));
   assert.deepEqual(result.body.deleted_remote, ["pr-status-sync/config/repo-registry.json"]);
   assert.ok(f.calls().some(args =>
     args.includes("skill") && args[args.indexOf("skill") + 1] === "files" && args[args.indexOf("skill") + 2] === "delete" && args.at(-1) === "stale-registry"));
   assert.equal(existsSync(f.trace + ".stale"), false);
 
-  const check = f.run("workspace", "sync", "--workspace", "pilot", "--skill", "pr-status-sync", "--check");
+  const check = f.run("workspace", "sync-skills", "--workspace", "pilot", "--skill", "pr-status-sync", "--check");
   assert.equal(check.code, 0, JSON.stringify(check.body));
   assert.equal(check.body.result, "PASS");
 });
@@ -464,9 +432,9 @@ test("delivery-closeout no longer renders Repository Registry", t => {
     workspace_id: "ws-1", skills: { "delivery-closeout": "skill-1" },
   });
   f.write("skills/delivery-closeout/SKILL.md", "---\nname: delivery-closeout\ndescription: fixture\n---\n");
-  const result = f.run("workspace", "sync", "--workspace", "pilot", "--skill", "delivery-closeout", "--local-only");
+  const result = f.run("workspace", "sync-skills", "--workspace", "pilot", "--skill", "delivery-closeout", "--dry-run");
   assert.equal(result.code, 0, JSON.stringify(result.body));
-  assert.deepEqual(result.body.rendered, []);
+  assert.equal(result.body.mode, "dry-run");
   assert.equal(existsSync(join(dirname(f.overlay), "..", "..", "skills", "delivery-closeout", "config", "repo-registry.json")), false);
 });
 
@@ -479,14 +447,14 @@ test("delivery-closeout sync deletes a stale remote Repository Registry attachme
   const localRegistry = join(dirname(f.overlay), "..", "..", "skills", "delivery-closeout", "config", "repo-registry.json");
   assert.equal(existsSync(localRegistry), false);
 
-  const result = f.run("workspace", "sync", "--workspace", "pilot", "--skill", "delivery-closeout");
+  const result = f.run("workspace", "sync-skills", "--workspace", "pilot", "--skill", "delivery-closeout");
   assert.equal(result.code, 0, JSON.stringify(result.body));
   assert.deepEqual(result.body.deleted_remote, ["delivery-closeout/config/repo-registry.json"]);
   assert.ok(f.calls().some(args =>
     args.includes("skill") && args[args.indexOf("skill") + 1] === "files" && args[args.indexOf("skill") + 2] === "delete" && args.at(-1) === "stale-registry"));
   assert.equal(existsSync(f.trace + ".stale"), false);
 
-  const check = f.run("workspace", "sync", "--workspace", "pilot", "--skill", "delivery-closeout", "--check");
+  const check = f.run("workspace", "sync-skills", "--workspace", "pilot", "--skill", "delivery-closeout", "--check");
   assert.equal(check.code, 0, JSON.stringify(check.body));
   assert.equal(check.body.result, "PASS");
 });
@@ -496,4 +464,30 @@ test("Native Workspace provision does not read or inject the historical root bra
   const result = f.run("workspace", "provision", "--workspace", "pilot", "--skip-workflow");
   assert.equal(result.code, 0, result.stderr);
   assert.ok(!f.calls().some(args => args.includes("env") || args.some(arg => arg.includes("RONDO_WORKSPACE_BRANCH"))));
+});
+
+test("TFS Sync Agent 按分组补齐 Project Title，保留已有环境变量并幂等", t => {
+  const f = fixture(t, "sync-project");
+  const args = ["workspace", "provision", "--workspace", "pilot", "--skip-workflow"];
+  assert.equal(f.run(...args, "--dry-run").code, 0);
+  assert.ok(!f.calls().some(a => a.includes("env") && a.includes("set")));
+  const first = f.run(...args);
+  assert.equal(first.code, 0, first.stderr);
+  const env = JSON.parse(readFileSync(f.trace + ".sync-agent", "utf8"));
+  assert.equal(env.RONDO_PROJECT_TITLE, "BI Project");
+  assert.equal(env.OTHER, "fixture-private-value");
+  assert.equal(env.RONDO_WORKSPACE_BRANCH, "dev");
+  assert.equal(f.run(...args).code, 0);
+  assert.equal(f.calls().filter(a => a.includes("env") && a.includes("set")).length, 1);
+  for (const title of ["Manual Project", ""]) {
+    const manual = { ...env, RONDO_PROJECT_TITLE: title, TFS_URL: "https://tfs.example", TFS_PAT: "fixture-pat" };
+    writeFileSync(f.trace + ".sync-agent", JSON.stringify(manual));
+    assert.equal(f.run(...args).code, 0);
+    assert.deepEqual(JSON.parse(readFileSync(f.trace + ".sync-agent", "utf8")), manual);
+    assert.equal(f.calls().filter(a => a.includes("env") && a.includes("set")).length, 1);
+  }
+  writeFileSync(f.trace + ".sync-agent", JSON.stringify({}));
+  assert.equal(f.run(...args).code, 0);
+  assert.deepEqual(JSON.parse(readFileSync(f.trace + ".sync-agent", "utf8")), { RONDO_PROJECT_TITLE: "BI Project" });
+  assert.equal(f.calls().filter(a => a.includes("env") && a.includes("set")).length, 2);
 });

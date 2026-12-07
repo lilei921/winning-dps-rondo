@@ -68,7 +68,7 @@ function fixture(t, { previousTasks, approvedTasks = "- [ ] 1.1 Verify\n", desig
   writeFileSync(state, JSON.stringify({
     agents: { engineer: { name: "Engineer" } }, comments: { "issue-1": [{ id: "ok" }] },
     runs: { "issue-1": [{ id: "run", issue_id: "issue-1", agent_id: "engineer", workspace_id: "ws", status: "running" }] },
-    metadata: { "tfs.type": "需求", "tfs.id": "42", "analysis.gate.result": "PASS", "analysis.change_ref": "alpha",
+    metadata: { "tfs.type": "需求", "tfs.id": "42", "analysis.gate.result": "PASS",
       "analysis.source": JSON.stringify(source), "analysis.human_approval": JSON.stringify({ decision: "approved",
         by: "reviewer", at: "2026-11-19T00:00:00Z", comment_ref: "ok", verify_agent_required: false, source }) },
   }));
@@ -81,14 +81,14 @@ function fixture(t, { previousTasks, approvedTasks = "- [ ] 1.1 Verify\n", desig
     return JSON.parse(proc.stdout);
   }
   const run = (expected, ...args) => runWithEnv(expected, {}, ...args);
-  const publish = (expected, ...options) => run(expected, "dev", "publish", ...options);
+  const publish = (expected, ...options) => run(expected, "openspec", "publish", ...options);
   const metadata = () => JSON.parse(readFileSync(state, "utf8")).metadata;
   return { root, bare, analyst, work, approved, proposal, source, state, metadata, run, runWithEnv, publish, bizUrl, tfs };
 }
 
 test("Engineer 从批准 SHA 读取缺失工件，在分叉的常驻根仓独立发布并登记研发 SHA", t => {
   const { root, bare, work, approved, proposal, source, metadata, run, publish, tfs, state } = fixture(t);
-  const fetched = run(0, "analysis", "read", "--file", "tasks.md");
+  const fetched = run(0, "openspec", "read", "--file", "tasks.md");
   assert.equal(fetched.source.commit, approved);
   mkdirSync(join(root, work), { recursive: true });
   writeFileSync(join(root, work, "tasks.md"), fetched.content.replace("[ ]", "[x]"));
@@ -97,6 +97,7 @@ test("Engineer 从批准 SHA 读取缺失工件，在分叉的常驻根仓独立
   git(root, "commit", "-m", "local mixed work");
   const local = git(root, "rev-parse", "HEAD");
   writeFileSync(join(root, work, "tasks.md"), "uncommitted draft");
+  tfs.update(s => { s.requests = []; });
   const published = publish(0);
   assert.notEqual(published.commit, approved);
   assert.notEqual(published.commit, local);
@@ -107,8 +108,7 @@ test("Engineer 从批准 SHA 读取缺失工件，在分叉的常驻根仓独立
   assert.equal(readFileSync(join(root, work, "tasks.md"), "utf8"), "uncommitted draft");
   assert.deepEqual(JSON.parse(metadata()["dev.publication"]), { analysis_source: source, commit: published.commit });
   assert.equal(metadata()["analysis.source"], JSON.stringify(source));
-  assert.ok(tfs.state().requests.every(request => request.query["versionDescriptor.version"] === approved),
-    "Git 发布后不得重复通过 REST 读取研发 SHA");
+  assert.deepEqual(tfs.state().requests, [], "研发发布不通过 REST 重读批准 Scope 或研发 SHA");
   const saved = readFileSync(state, "utf8");
   const legacy = JSON.parse(saved);
   legacy.metadata["dev.publication"] = JSON.stringify({ analysis_commit: approved, commit: published.commit });
@@ -144,7 +144,7 @@ test("本机仍有旧 Tasks 时，依据批准编号与正文勾选并保留远�
   git(analyst, "push");
   const advanced = git(analyst, "rev-parse", "HEAD");
   assert.equal(readFileSync(join(root, work, "tasks.md"), "utf8"), previousTasks);
-  const task = run(0, "analysis", "read", "--file", "tasks.md");
+  const task = run(0, "openspec", "read", "--file", "tasks.md");
   assert.equal(task.source.commit, approved);
   assert.equal(task.content, approvedTasks);
   writeFileSync(join(root, work, "tasks.md"), task.content.replace("[ ] 2.1 ", "[x] 2.1 "));
@@ -252,33 +252,33 @@ function drift(read, patch) {
   return { MOCK_METADATA_ON_ISSUE_READ: String(read), MOCK_ISSUE_METADATA_PATCH: JSON.stringify(patch) };
 }
 
-test("dev publish 拒绝来源不一致及读取期间批准变化；Push 后变化不登记回执", t => {
+test("openspec publish 拒绝来源不一致及读取期间批准变化；Push 后变化不登记回执", t => {
   const { root, bare, approved, source, state, metadata, runWithEnv, work } = fixture(t, { secondChange: true });
   const initial = readFileSync(state, "utf8");
   const approval = JSON.parse(metadata()["analysis.human_approval"]);
   const other = { ...source, change_ref: "beta" };
-  const otherChange = { "analysis.change_ref": "beta", "analysis.source": JSON.stringify(other),
+  const otherChange = { "analysis.source": JSON.stringify(other),
     "analysis.human_approval": JSON.stringify({ ...approval, source: other }) };
   git(root, "pull", "--ff-only", bare, "integration");
   writeFileSync(join(root, work, "tasks.md"), "- [x] 1.1 Verify\n");
   git(root, "commit", "-am", "complete approved task");
   for (const [patch, reason] of [
-    [{ "analysis.change_ref": "beta" }, /Change 身份.*不一致/],
-    [otherChange, /批准来源在读取映射期间变化/],
-    [{ "analysis.human_approval": JSON.stringify({ ...approval, at: "2026-11-20T00:00:00Z" }) }, /批准来源在读取映射期间变化/],
+    [{ "analysis.source": JSON.stringify(other) }, /Change 身份.*不一致/],
+    [otherChange, /批准来源在读取授权期间变化/],
+    [{ "analysis.human_approval": JSON.stringify({ ...approval, at: "2026-11-20T00:00:00Z" }) }, /批准来源在读取授权期间变化/],
   ]) {
     writeFileSync(state, initial);
-    assert.match(runWithEnv(3, drift(2, patch), "dev", "publish").reason, reason);
+    assert.match(runWithEnv(3, drift(2, patch), "openspec", "publish").reason, reason);
     assert.equal(git(bare, "rev-parse", "integration"), approved);
     assert.equal(metadata()["dev.publication"], undefined);
   }
   writeFileSync(state, initial);
-  assert.match(runWithEnv(3, drift(3, otherChange), "dev", "publish").reason, /发布期间批准来源发生变化/);
+  assert.match(runWithEnv(3, drift(3, otherChange), "openspec", "publish").reason, /发布期间批准来源发生变化/);
   assert.notEqual(git(bare, "rev-parse", "integration"), approved);
   assert.equal(metadata()["dev.publication"], undefined);
 });
 
-test("Native Requirement 续跑 prepare 从 Issue 取得 Change，拒绝同 SHA 的其他 Change 和批准变化", t => {
+test("Native Requirement Git 操作从 Issue 取得批准 Change，拒绝同 SHA 的其他 Change 和批准变化", t => {
   const { root, bare, source, state, metadata, runWithEnv, bizUrl } = fixture(t, { secondChange: true });
   const dir = dirname(root), hub = join(dir, "biz"), remote = join(dir, "biz.git");
   const taskId = "01234567-abcd-ef12-3456-000000000000";
@@ -290,6 +290,11 @@ test("Native Requirement 续跑 prepare 从 Issue 取得 Change，拒绝同 SHA 
   writeFileSync(join(dir, ".multica", "daemon_task_context.json"), JSON.stringify({
     managed_by: "multica-daemon-task", issue_id: "issue-1", agent_id: "engineer",
   }));
+  mkdirSync(join(dir, ".multica", "project"), { recursive: true });
+  writeFileSync(join(dir, ".multica", "project", "resources.json"), JSON.stringify({project_id:"project1", resources:[
+    {resource_type:"github_repo",resource_ref:{url:source.repo_url,ref:"integration"}},
+    {resource_type:"github_repo",resource_ref:{url:bizUrl,ref:"integration"}},
+  ]}));
   git(dir, "init", "--bare", remote);
   git(dir, "init", "-b", "integration", hub);
   writeFileSync(join(hub, "code.txt"), "fixture");
@@ -301,17 +306,16 @@ test("Native Requirement 续跑 prepare 从 Issue 取得 Change，拒绝同 SHA 
   git(hub, "config", "multica.checkout-mode", "isolated");
   const initial = JSON.parse(readFileSync(state, "utf8"));
   initial.runs["issue-1"][0].id = taskId;
-  initial.repo_checkout = { url: bizUrl, ref: "feature/42", path: hub, branch };
   const approval = JSON.parse(initial.metadata["analysis.human_approval"]);
   const other = { ...source, change_ref: "beta" };
   const env = { MULTICA_TASK_ID: taskId, MOCK_GIT_BUSINESS_REMOTE: remote, MOCK_GIT_BUSINESS_URL: bizUrl,
-    MOCK_SYNC_CALLS_FILE: join(dir, "prepare-calls.jsonl") };
-  const args = ["dev", "prepare", "--workspace", "native", "--repo", "biz", "--root-repo", root];
+    MOCK_SYNC_CALLS_FILE: join(dir, "git-calls.jsonl") };
+  const args = ["repo", "fetch", "--repo", "biz", "--root-repo", root];
   for (const [patch, reason] of [
-    [{ "analysis.change_ref": "beta" }, /Change 身份.*不一致/],
-    [{ "analysis.change_ref": "beta", "analysis.source": JSON.stringify(other),
-      "analysis.human_approval": JSON.stringify({ ...approval, source: other }) }, /批准来源在准备期间变化/],
-    [{ "analysis.human_approval": JSON.stringify({ ...approval, at: "2026-11-20T00:00:00Z" }) }, /批准来源在准备期间变化/],
+    [{ "analysis.source": JSON.stringify(other) }, /Change 身份.*不一致/],
+    [{ "analysis.source": JSON.stringify(other),
+      "analysis.human_approval": JSON.stringify({ ...approval, source: other }) }, /批准来源.*变化/],
+    [{ "analysis.human_approval": JSON.stringify({ ...approval, at: "2026-11-20T00:00:00Z" }) }, /批准来源在授权期间变化/],
   ]) {
     writeFileSync(state, JSON.stringify(initial));
     writeFileSync(env.MOCK_SYNC_CALLS_FILE, "");
@@ -321,11 +325,28 @@ test("Native Requirement 续跑 prepare 从 Issue 取得 Change，拒绝同 SHA 
     assert.equal(metadata()["verify_agent.required"], undefined);
   }
   writeFileSync(state, JSON.stringify(initial));
-  const prepared = runWithEnv(0, env, ...args);
-  assert.equal(prepared.result, "PASS");
-  assert.equal(prepared.path, hub);
-  assert.equal(prepared.branch, "feature/42");
-  assert.equal(metadata()["verify_agent.required"], "false");
+  writeFileSync(env.MOCK_SYNC_CALLS_FILE, "");
+  const noTask = { ...env, MULTICA_TASK_ID: "", MULTICA_TASK_ENV_FILE: "" };
+  const fetched = runWithEnv(0, noTask, ...args);
+  const fetchCalls = readFileSync(env.MOCK_SYNC_CALLS_FILE, "utf8").trim().split("\n").map(JSON.parse);
+  assert.ok(!fetchCalls.some(call => call[0] === "issue" && call[1] === "runs"));
+  assert.equal(fetched.result, "PASS");
+  assert.equal(fetched.path, hub);
+  assert.equal(fetched.branch, "feature/42");
+  const resourceFile = join(dir, ".multica", "project", "resources.json");
+  const resources = JSON.parse(readFileSync(resourceFile, "utf8"));
+  delete resources.resources[1].resource_ref.ref;
+  writeFileSync(resourceFile, JSON.stringify(resources));
+  assert.match(runWithEnv(2, env, ...args).reason, /缺少 ref/);
+  const pushArgs = args.map(a => a === "fetch" ? "push" : a);
+  assert.match(runWithEnv(3, noTask, ...pushArgs).reason, /Task \/ Actor \/ Workspace/);
+  assert.equal(runWithEnv(0, env, ...pushArgs).result, "PASS");
+  resources.resources[1].resource_ref.ref = "feature/42";
+  writeFileSync(resourceFile, JSON.stringify(resources));
+  assert.match(runWithEnv(2, env, ...args).reason, /Candidate 与 PR Target 相同/);
+  assert.match(runWithEnv(2, env, ...pushArgs).reason, /Candidate 与 PR Target 相同/);
+  assert.deepEqual(metadata(), initial.metadata);
+  assert.equal(metadata()["verify_agent.required"], undefined);
 });
 
 test("Native Requirement 续跑使用原根仓分支发布已提交 Tasks，保留本地 WIP", t => {
@@ -346,7 +367,9 @@ test("Native Requirement 续跑使用原根仓分支发布已提交 Tasks，保�
   git(root, "commit", "-am", "complete approved task");
   const local = git(root, "rev-parse", "HEAD");
   writeFileSync(join(root, "local.txt"), "keep");
-  const published = runWithEnv(0, { MULTICA_TASK_ID: taskId }, "dev", "publish", "--root-repo", root);
+  const taskEnvFile = join(dir, "task-env.json");
+  writeFileSync(taskEnvFile, JSON.stringify({ active: true, env: { MULTICA_TASK_ID: taskId, MULTICA_TOKEN: "fixture" } }));
+  const published = runWithEnv(0, { MULTICA_TASK_ID: "", MULTICA_TOKEN: "", MULTICA_TASK_ENV_FILE: taskEnvFile }, "openspec", "publish", "--root-repo", root);
   assert.equal(git(root, "branch", "--show-current"), branch);
   assert.equal(git(root, "rev-parse", "HEAD"), local);
   assert.equal(readFileSync(join(root, "local.txt"), "utf8"), "keep");

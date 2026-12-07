@@ -81,7 +81,7 @@ class WorkspaceSyncTests(unittest.TestCase):
         (rondo_dir / "package.json").write_text("{}", encoding="utf-8")
         return rondo_dir
 
-    def test_install_rondo_packs_installs_and_removes_global_ps1(self):
+    def test_install_rondo_packs_installs_schema_and_removes_global_ps1(self):
         rondo_dir = self._rondo_dir_with_package()
         global_dir = self.root / "global"
         global_dir.mkdir()
@@ -91,6 +91,7 @@ class WorkspaceSyncTests(unittest.TestCase):
         outputs = {
             ("npm", "pack", "--silent"): tarball.name,
             ("npm", "install", "-g", str(tarball)): "changed 32 packages",
+            ("rondo", "openspec", "install-schema"): '{"result": "PASS"}',
             ("npm", "prefix", "-g"): str(global_dir),
         }
 
@@ -106,6 +107,7 @@ class WorkspaceSyncTests(unittest.TestCase):
         self.assertEqual(commands, [
             ["npm", "pack", "--silent"],
             ["npm", "install", "-g", str(tarball)],
+            ["rondo", "openspec", "install-schema"],
             ["npm", "prefix", "-g"],
         ])
         self.assertTrue(all(call[0][1] == rondo_dir for call in run_text.call_args_list))
@@ -122,6 +124,7 @@ class WorkspaceSyncTests(unittest.TestCase):
         outputs = {
             ("npm", "pack", "--silent"): tarball.name,
             ("npm", "install", "-g", str(tarball)): "changed 32 packages",
+            ("rondo", "openspec", "install-schema"): '{"result": "PASS"}',
         }
 
         def fake_run_text(command, cwd):
@@ -130,7 +133,7 @@ class WorkspaceSyncTests(unittest.TestCase):
         with patch.object(sync, "run_text", side_effect=fake_run_text) as run_text, \
                 patch.object(sync.os, "name", "posix"):
             sync.install_rondo_cli(self.root)
-        self.assertEqual(run_text.call_count, 2)
+        self.assertEqual(run_text.call_count, 3)
 
     def test_resolve_command_resolves_shim_executable_on_windows(self):
         with patch.object(sync.os, "name", "nt"), \
@@ -199,7 +202,7 @@ class WorkspaceSyncTests(unittest.TestCase):
             )
             self.assertTrue(allowed, reason)
 
-    def run_pipeline(self, dry_run=False, fail=False, disable_runtime_skills=False):
+    def run_pipeline(self, dry_run=False, fail=False, disable_runtime_skills=False, skip_labels=True):
         before = self.manifest.read_bytes()
         calls = []
 
@@ -209,7 +212,7 @@ class WorkspaceSyncTests(unittest.TestCase):
             self.assertFalse(sync.manifest_backup_path(self.root).exists())
             self.assertEqual(kwargs["cwd"], self.root)
             self.assertFalse(any(key.upper() == "MULTICA_REPO_ROOT" for key in kwargs["env"]))
-            self.assertEqual(kwargs["env"]["RONDO_WORKSPACE_PYTHON"], sys.executable)
+            self.assertNotIn("RONDO_WORKSPACE_PYTHON", kwargs["env"])
             self.assertEqual(kwargs["env"]["PYTHONIOENCODING"], "utf-8")
             calls.append(command)
             if fail:
@@ -220,6 +223,7 @@ class WorkspaceSyncTests(unittest.TestCase):
                 "winning-bi", "ws-bi", "runtime", self.root, ["node", "local-cli"],
                 Path("disable.py"), dry_run, False, 1, disable_runtime_skills, "测试跳过", True,
                 Path("tfs.py"), True, Path("repos.py"), True,
+                Path("labels.py"), skip_labels,
             )
         return code, calls
 
@@ -240,6 +244,8 @@ class WorkspaceSyncTests(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertEqual(len(calls), 2)
             self.assertIn("--skip-workflow", calls[0])
+            self.assertEqual(calls[1][:4], ["node", "local-cli", "workspace", "sync-skills"])
+            self.assertIn("--workspace", calls[1])
             for command in calls:
                 self.assertEqual("--dry-run" in command, dry_run)
 
@@ -257,6 +263,15 @@ class WorkspaceSyncTests(unittest.TestCase):
         self.assertEqual(len(calls), 3)
         self.assertEqual(calls[2][1], "disable.py")
         self.assertNotIn("--apply", calls[2])
+
+    def test_resource_label_step_is_last_and_respects_dry_run(self):
+        code, calls = self.run_pipeline(dry_run=True, skip_labels=False)
+        self.assertEqual(code, 0)
+        self.assertEqual(calls[-1], [sys.executable, "labels.py", "winning-bi", "--dry-run"])
+
+        code, calls = self.run_pipeline(skip_labels=False)
+        self.assertEqual(code, 0)
+        self.assertEqual(calls[-1], [sys.executable, "labels.py", "winning-bi"])
 
     def test_provision_failure_stops_sync(self):
         code, calls = self.run_pipeline(fail=True)

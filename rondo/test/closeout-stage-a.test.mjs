@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, exis
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { prepareRoot, verifyCloseoutRoot, confirmPublishedArchive, assertCloseoutChange, parsePlatformCheckoutOutput } from '../dist/commands/delivery/closeout-root.js';
 import { readPlatformCheckoutManifest } from '../dist/clients/native-checkout.js';
 import { approvedTasksAtCommit, inspectRequirementCommits } from '../dist/commands/tfs/requirement-commits.js';
@@ -136,6 +137,55 @@ test('Native checkout 直接位于 Task workdir，并以来源分支建立独立
   assert.equal(verifyCloseoutRoot(f.paths(root), source).gitRemoteUrl, repoUrl);
   assert.equal(existsSync(join(root, '.git', 'rondo-closeout-owner.json')), false);
   assert.equal(f.checkoutCount, 1);
+});
+
+test('prepare-archive CLI 从 Task 环境文件补齐 Task ID，正确建立归档分支', t => {
+  const f = fixture(t);
+  const source = f.source('change-a');
+  const { root } = f.checkout(realpathSync(process.cwd()), repoUrl);
+  const dir = dirname(process.cwd());
+  const taskEnvFile = join(dir, 'task-env.json');
+  const statePath = join(dir, 'state.json');
+  const cli = fileURLToPath(new URL('../dist/index.js', import.meta.url));
+  const multica = fileURLToPath(new URL('./mock-multica.cjs', import.meta.url));
+  writeFileSync(taskEnvFile, JSON.stringify({ active: true, env: { MULTICA_TASK_ID: taskId, MULTICA_TASK_SLOT: 2 } }));
+  writeFileSync(statePath, JSON.stringify({ metadata: {
+    'tfs.type': '需求', 'tfs.id': '10', 'analysis.source': JSON.stringify(source),
+    pr: JSON.stringify([{ repo_key: 'app', source_branch: 'feature/10', target_branch: 'dev', pr_id: 42, pr_url: 'http://tfs.test/pr/42' }]),
+  } }));
+  const transport = join(dir, 'git-transport.cjs');
+  writeFileSync(transport, `#!/usr/bin/env node
+const { spawnSync } = require('node:child_process');
+const args = process.argv.slice(2);
+if (args[0] === 'fetch' && args[1] === 'origin') args[1] = ${JSON.stringify(f.bare)};
+const r = spawnSync('git', args, { stdio: 'inherit' });
+process.exit(r.status ?? 1);
+`, { mode: 0o755 });
+  const env = { ...process.env, MULTICA_TASK_ID: '', MULTICA_TASK_ENV_FILE: taskEnvFile,
+    MULTICA_CLI_PATH: multica, MULTICA_SERVER_URL: 'http://multica.test', MOCK_STATE: statePath,
+    TFS_SERVER_URL: 'http://tfs.test/tfs/C', TFS_PAT: 'fixture', RONDO_GIT_EXECUTABLE: transport };
+  const run = () => spawnSync(process.execPath, [cli, 'repo', 'prepare-archive', '--issue', 'WNDF-T'],
+    { cwd: process.cwd(), env, encoding: 'utf8' });
+  const result = run();
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(JSON.parse(result.stdout).result, 'PASS');
+  assert.equal(git(root, 'symbolic-ref', '--short', 'HEAD'), 'rondo/closeout/' + taskSuffix + '/dev');
+  assert.equal(git(root, 'rev-parse', 'HEAD'), source.commit);
+  // Each CLI invocation must independently recover the platform context.
+  const reused = run();
+  assert.equal(reused.status, 0, reused.stdout + reused.stderr);
+  assert.equal(JSON.parse(reused.stdout).root_repo, root);
+  assert.equal(git(root, 'rev-parse', 'HEAD'), source.commit);
+  // An unrelated Task file cannot authorize the existing checkout.
+  writeFileSync(taskEnvFile, JSON.stringify({ active: true, env: { MULTICA_TASK_ID: '01a1d2fc-da3a-796b-9584-000000000000' } }));
+  const foreign = run();
+  assert.equal(foreign.status, 3, foreign.stdout + foreign.stderr);
+  assert.match(JSON.parse(foreign.stdout).reason, /平台 Checkout 分支不存在或不唯一/);
+  assert.equal(git(root, 'symbolic-ref', '--short', 'HEAD'), 'rondo/closeout/' + taskSuffix + '/dev');
+  writeFileSync(taskEnvFile, JSON.stringify({ active: false, env: { MULTICA_TASK_ID: taskId } }));
+  const inactive = run();
+  assert.equal(inactive.status, 3, inactive.stdout + inactive.stderr);
+  assert.match(JSON.parse(inactive.stdout).reason, /缺少 Multica Task\/Workspace/);
 });
 
 test('同 Task 重复准备直接复用 Checkout 与分支，不覆盖本地已确认的提交', t => {
@@ -342,18 +392,16 @@ test('Root 验证必须在当前 Task workdir 内运行', t => {
   assert.throws(() => verifyCloseoutRoot(f.paths(root), source), /Task workdir/);
 });
 
-test('Inspect 仍拒绝与已批准 PR Preparation 分支不符的 PR', async t => {
+test('Inspect 拒绝未完整登记的 PR', async t => {
   const f = fixture(t);
   const source = f.source('change-a'), root = f.prepare(source).root_repo;
   const md = {
-    'analysis.change_ref': source.change_ref,
     'analysis.source': JSON.stringify(source),
-    pr_prep: JSON.stringify([{ repo_key: 'app', source_branch: 'feature/10', target_branch: 'dev' }]),
-    current_pr: JSON.stringify([{ repo_key: 'app', pr_id: 42, source_branch: 'feature/99', target_branch: 'dev' }]),
+    pr: JSON.stringify([{repo_key:'app',source_branch:'feature/10',target_branch:'dev',pr_id:42}]),
   };
   await assert.rejects(
     inspectRequirementCommits(md, root, { config: { serverUrl: 'http://tfs.test/tfs/C' } }, {}),
-    /PR Preparation.*分支不一致/,
+    /登记身份不完整/,
   );
 });
 

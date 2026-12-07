@@ -1,3 +1,4 @@
+import { registeredPrs } from "../pr/facts.js";
 import { ensureDeliverySummary } from "./summary.js";
 /** Prepare → TFS Writeback → Complete; current Requirement and Direct Bug only. */
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
@@ -41,7 +42,7 @@ function gitOk(cwd: string, args: string[], what: string, remoteUrl?: string): s
 // --- 各步骤 ---
 
 /** 定位 Change 目录：未归档取 changes/<ref>；已归档取 changes/archive/*<ref>（幂等恢复）。
- * 冻结契约明示的既定例外：本函数内联保留，不改用 change resolve-identity。
+ * 冻结契约明示的既定例外：本函数内联保留，不改用 openspec resolve-identity。
  * （导出供 tfs writeback 复用：PR 通过后 tasks.md / evidence 可能已随归档移动。） */
 export function resolveChangeDir(paths: RuntimePaths, changeRef: string): { dir: string; archived: boolean } {
   assertStableChangeRef(changeRef);
@@ -322,7 +323,8 @@ function parseArgs(argv: string[]): Record<string, string> {
 
 /** Done 重放仅核对服务端最小交付事实，不要求已卸载的 OpenSpec 根仓可访问。 */
 export function assertCompletedAnalysisFacts(md: Record<string, string>): void {
-  assertStableChangeRef(md["analysis.change_ref"]);
+  try { readAnalysisSource(md); }
+  catch { throw new FailError("已完成 Issue 缺少有效 analysis.source.change_ref"); }
   if (md["delivery.tfs_written"] !== "true") {
     throw new FailError("已完成 Issue 缺少已确认的 TFS Writeback 标记");
   }
@@ -340,14 +342,9 @@ async function finalizeDirectBug(
   phase: "prepare" | "complete",
 ): Promise<number> {
   const md = issue.metadata ?? {};
-  let prs: CurrentPrEntry[];
-  try { prs = JSON.parse(md.current_pr ?? "null") as CurrentPrEntry[]; }
-  catch { throw new UnknownError("Bug current_pr 不是合法 JSON"); }
-  if (!Array.isArray(prs) || prs.length === 0) throw new FailError("Bug current_pr 缺失或为空");
-  assertBugFinalizationFacts(md, issue.status, prs);
-  // Never trust metadata alone: confirm the actual external PR states before side effects.
-  const entries = JSON.parse(md["bug.delivery"]) as Array<{repo_key:string;candidate_commit:string}>;
-  const verifiedSources = new Map(entries.map(item => [item.repo_key, item.candidate_commit]));
+  const prs = registeredPrs(md.pr);
+  assertBugFinalizationFacts(md, issue.status);
+  const verifiedSources = new Map(prs.map(item => [item.repo_key, item.candidate_commit]));
   await verifyCloseoutPrs(md, new TfsApiClient(), tfs, undefined, verifiedSources);
   const expectedKeys = prs.map(p => issueKey + "#" + p.repo_key + "#" + p.pr_id + "#completed");
   type BugPending = {
@@ -410,7 +407,7 @@ async function finalizeDirectBug(
       "- TFS Bug: #" + md["tfs.id"],
       "- PR 已完成（逐仓）：",
       ...prs.map(p => "  - " + p.repo_key + ": " + p.pr_url),
-      "- 证据：Issue metadata bug.delivery（Candidate Commit / Root Cause / Verification / Code Review）",
+      "- 证据：Issue metadata pr（Candidate Commit / Root Cause / Verification / Code Review）",
       "- TFS Writeback: 已核实",
     ].join("\n");
   const summaryResult = ensureDeliverySummary(client, issue.id, summary);
@@ -434,7 +431,7 @@ async function finalizeDirectBug(
 async function main(argv: string[]): Promise<number> {
   const args = parseArgs(argv);
   if (!args.issue || argv.some(arg => arg === "--config" || arg.startsWith("--config=")) || (args.phase !== "prepare" && args.phase !== "complete")) {
-    process.stderr.write("用法: rondo delivery finalize --phase prepare|complete --issue <KEY|id> [--root-repo <path>（Requirement 必填）]\n");
+    process.stderr.write("用法: rondo workitem finalize --phase prepare|complete --issue <KEY|id> [--root-repo <path>（Requirement 必填）]\n");
     return 64;
   }
   try {
@@ -449,11 +446,7 @@ async function main(argv: string[]): Promise<number> {
     // 0. 已 done：先核对对应交付事实，再清 pending；不重放副作用。
     if (issue.status === "done") {
       if (isDirectBugDelivery(md)) {
-        let prs: CurrentPrEntry[];
-        try { prs = JSON.parse(md.current_pr ?? "null") as CurrentPrEntry[]; }
-        catch { throw new UnknownError("已完成 Bug 的 current_pr 不是合法 JSON"); }
-        if (!Array.isArray(prs)) throw new FailError("已完成 Bug 缺少 current_pr");
-        assertBugFinalizationFacts(md, issue.status, prs);
+        assertBugFinalizationFacts(md, issue.status);
         if (md["delivery.tfs_written"] !== "true") throw new FailError("已完成 Bug 缺少 TFS Writeback 标记");
       } else {
         assertCompletedAnalysisFacts(md);
@@ -539,7 +532,7 @@ async function main(argv: string[]): Promise<number> {
 
     // --phase complete 不重复准备/归档，只核实它们已经完成，且 TFS 外部管理写回成功。
     if (!md["finalize.pending"]) {
-      throw new FailError("缺少 finalize.pending：必须先执行 delivery finalize --phase prepare");
+      throw new FailError("缺少 finalize.pending：必须先执行 workitem finalize --phase prepare");
     }
     const pending = parsePending(md["finalize.pending"]);
     assertPendingEvents(pending);
@@ -598,8 +591,9 @@ async function main(argv: string[]): Promise<number> {
 export function registerDeliveryFinalize(group: Command): void {
   group
     .command("finalize")
-    .description("交付收口")
-    .helpOption(false)
+    .description("校验交付条件，准备或完成交付收口")
+    .usage("--phase <prepare|complete> --issue <key> [--root-repo <path>]")
+    .addHelpText("after", "\nRequirement 收口须提供根仓路径。")
     .allowUnknownOption(true)
     .allowExcessArguments(true)
     .action(async (...cbArgs: unknown[]) => {

@@ -5,7 +5,7 @@
 也可显式给出 workspace 名称覆盖发现结果。
 
 流水线（每步失败即停止该 workspace，其余 workspace 继续）：
-  0. install   —— 打包本仓 rondo、全局安装，并删除 Windows 的 rondo.ps1 shim
+  0. install   —— 打包本仓 rondo、全局安装、安装 OpenSpec Schema，并删除 Windows 的 rondo.ps1 shim
                   （全局步骤，先于所有 workspace 执行；--dry-run 时只预演）
   1. provision —— 供给 Skill / Agent / Squad / Project / Autopilot 对象
                   （Rondo 按 workspace slug 在内存中合并 Project / MCP 分组配置）
@@ -14,6 +14,8 @@
   4. tfs-env   —— 为 Agent 补齐 TFS_URL / TFS_COLLECTION / TFS_PAT（只增不改）
   5. repos     —— 供给 workspace 级仓库注册表（只增不维护：已存在的 URL 不改动；
                   按 workspace_groups 分组解析，组 workspace_repos 覆盖顶层默认）
+  6. labels    —— 按 docs/config/project-resources.yaml 对齐 Project Resource 的 label
+                  （URL 精确匹配，全量对齐，不增不删 Resource）
 
 用法：
   python sync_workspace.py                      # 发现 admin 的全部 winning-* workspace
@@ -23,9 +25,10 @@
   python sync_workspace.py --with-workflow      # 服务端支持 workflow API 时恢复检查与状态供给
   python sync_workspace.py --skip-tfs-env       # 跳过默认的 TFS 环境变量补齐
   python sync_workspace.py --skip-repos         # 跳过默认的 workspace 仓库注册表供给
+  python sync_workspace.py --skip-resource-labels  # 跳过默认的 Project Resource label 对齐
   python sync_workspace.py --dry-run
 
-前置步骤默认执行：npm pack → npm install -g → 删除全局 rondo.ps1（Windows）。
+前置步骤默认执行：npm pack → npm install -g → rondo openspec install-schema → 删除全局 rondo.ps1（Windows）。
 只写目标 Multica workspace 与仓内 overlay 文件；不回滚已完成的步骤。
 """
 
@@ -49,7 +52,7 @@ CLI_CANDIDATES = ("rondo", "skill-flow")
 CLI_LOCAL_FALLBACKS = (
     Path("rondo") / "dist" / "index.js",
 )
-MIN_PYTHON = (3, 7)  # tools/repo_registry.py 使用 from __future__ import annotations
+MIN_PYTHON = (3, 7)
 
 MANIFEST_REL = Path("workspace-config") / "provisioning.json"
 
@@ -117,7 +120,7 @@ def run_text(command: list[str], cwd: Path) -> str:
 
 
 def install_rondo_cli(root: Path, dry_run: bool = False) -> None:
-    """同步前重新打包 rondo、全局安装，并清理 Windows 下的 rondo.ps1 shim。
+    """同步前重新打包 rondo、全局安装、安装 OpenSpec Schema，并清理 Windows 下的 rondo.ps1 shim。
 
     --dry-run 只打印计划，不写全局环境；失败时抛 SystemExit，由 main 统一报告。
     """
@@ -125,7 +128,7 @@ def install_rondo_cli(root: Path, dry_run: bool = False) -> None:
     if not (rondo_dir / "package.json").is_file():
         raise SystemExit(f"未找到 {rondo_dir / 'package.json'}，无法打包 rondo")
     if dry_run:
-        print("[DRY-RUN] 跳过 rondo 打包、全局安装与 rondo.ps1 清理")
+        print("[DRY-RUN] 跳过 rondo 打包、全局安装、OpenSpec Schema 安装与 rondo.ps1 清理")
         return
     try:
         pack_output = run_text(["npm", "pack", "--silent"], rondo_dir)
@@ -135,6 +138,8 @@ def install_rondo_cli(root: Path, dry_run: bool = False) -> None:
         print(f"[OK] 打包 rondo：{tarball}")
         run_text(["npm", "install", "-g", str(rondo_dir / tarball)], rondo_dir)
         print("[OK] 全局安装 rondo")
+        run_text(["rondo", "openspec", "install-schema"], rondo_dir)
+        print("[OK] 安装 OpenSpec Schema")
         if os.name == "nt":
             prefix = run_text(["npm", "prefix", "-g"], rondo_dir)
             ps1 = Path(prefix) / "rondo.ps1"
@@ -144,18 +149,18 @@ def install_rondo_cli(root: Path, dry_run: bool = False) -> None:
             else:
                 print(f"[SKIP] 删除 {ps1}：文件不存在")
     except (OSError, subprocess.CalledProcessError) as exc:
-        raise SystemExit(f"rondo 打包/全局安装失败：{exc}") from exc
+        raise SystemExit(f"rondo 打包/全局安装/OpenSpec Schema 安装失败：{exc}") from exc
 
 
 def check_python() -> None:
-    """检查当前解释器，Rondo 和其他子脚本继续使用同一个 Python。"""
+    """检查当前解释器及资源配置脚本依赖。"""
     major, minor = sys.version_info[:2]
     if (major, minor) < MIN_PYTHON:
         raise SystemExit(
-            f"python {major}.{minor} 过低：tools/repo_registry.py 需要 ≥{MIN_PYTHON[0]}.{MIN_PYTHON[1]}。"
+            f"python {major}.{minor} 过低：rondo-sync 需要 ≥{MIN_PYTHON[0]}.{MIN_PYTHON[1]}。"
         )
     try:
-        import yaml  # noqa: F401  # 验证当前解释器能导入 Rondo 所需的依赖
+        import yaml  # noqa: F401  # 资源配置脚本使用 PyYAML
     except ImportError as exc:
         raise SystemExit(
             f'当前 Python 缺少可用的 PyYAML。请用同一个解释器执行 "{sys.executable}" -m pip install PyYAML。'
@@ -277,7 +282,7 @@ def bind_agent_runtime(root: Path, workspace_id: str, runtime_id: str, dry_run: 
     agents = run_json(
         ["multica", "agent", "list", "--workspace-id", workspace_id, "--output", "json"], root,
     )
-    drift = [a for a in agents if a.get("runtime_id") != runtime_id]
+    drift = [a for a in agents if a.get("name") != "Vayne" and a.get("runtime_id") != runtime_id]
     if not drift:
         return 0
     for agent in drift:
@@ -313,6 +318,8 @@ def sync_workspace(
     skip_tfs_env: bool,
     repos_script: Path,
     skip_repos: bool,
+    labels_script: Path,
+    skip_resource_labels: bool,
 ) -> int:
     provision = cli + [
         "workspace", "provision",
@@ -323,7 +330,8 @@ def sync_workspace(
         # 默认跳过 workflow 前置检查与状态供给（97 等服务端无 workflow API）；
         # 服务端支持时可用 --with-workflow 恢复。
         provision.append("--skip-workflow")
-    sync = cli + ["workspace", "sync", "--workspace", name]
+    # CLI 已将 workspace sync 改名为 sync-skills（旧名被显式拒绝，退出码 64）。
+    sync = cli + ["workspace", "sync-skills", "--workspace", name]
     if dry_run:
         provision.append("--dry-run")
         sync.append("--dry-run")
@@ -367,8 +375,15 @@ def sync_workspace(
         if dry_run:
             repos_command.append("--dry-run")
         steps.append(("供给 workspace 仓库注册表", None, repos_command))
-    # 把已通过预检的解释器传给 Rondo，兼容仅有 python3 的环境和虚拟环境。
-    env = {**command_env(), "RONDO_WORKSPACE_PYTHON": sys.executable}
+    if skip_resource_labels:
+        print("[SKIP] 对齐 Project Resource label：按 --skip-resource-labels 跳过", flush=True)
+    else:
+        # 全量对齐 YAML label：URL 精确匹配，不新增/删除 Resource，写入后回读。
+        labels_command = [sys.executable, str(labels_script), name]
+        if dry_run:
+            labels_command.append("--dry-run")
+        steps.append(("对齐 Project Resource label", None, labels_command))
+    env = command_env()
     for index, (label, kind, command) in enumerate(steps, start=1):
         print(f"[{index}/{len(steps)}] {label}", flush=True)
         if kind == "bind":
@@ -432,6 +447,10 @@ def main() -> int:
         "--skip-repos", action="store_true",
         help="跳过默认的 workspace 仓库注册表供给（只增不维护）",
     )
+    parser.add_argument(
+        "--skip-resource-labels", action="store_true",
+        help="跳过默认的 Project Resource label 对齐（按 project-resources.yaml）",
+    )
     parser.add_argument("--dry-run", action="store_true", help="只预演，不写平台与仓内 overlay")
     parser.add_argument("--repo-root", help="本次使用的仓库根目录；省略时从当前目录、脚本目录上溯")
     args = parser.parse_args()
@@ -450,6 +469,10 @@ def main() -> int:
     repos_script = Path(__file__).resolve().parent / "provision_workspace_repos.py"
     if not args.skip_repos and not repos_script.is_file():
         print(f"未找到脚本：{repos_script}", file=sys.stderr)
+        return 1
+    labels_script = Path(__file__).resolve().parent / "provision_project_resource_labels.py"
+    if not args.skip_resource_labels and not labels_script.is_file():
+        print(f"未找到脚本：{labels_script}", file=sys.stderr)
         return 1
 
     try:
@@ -505,6 +528,7 @@ def main() -> int:
             skip_workflow=args.skip_workflow,
             tfs_script=tfs_script, skip_tfs_env=args.skip_tfs_env,
             repos_script=repos_script, skip_repos=args.skip_repos,
+            labels_script=labels_script, skip_resource_labels=args.skip_resource_labels,
         )
         if code:
             failures += 1

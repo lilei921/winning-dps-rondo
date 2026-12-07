@@ -1,14 +1,16 @@
+import { resolveIssueRef } from "../../clients/native-checkout.js";
 import { Command } from "commander";
 import { FailError, UnknownError } from "../../cli/errors.js";
 import { ExitSignal, markLeafExecuted } from "../../cli/output.js";
 import { gitOk } from "../../clients/git.js";
 import { runAuthenticatedGit } from "../../clients/authenticated-git.js";
-import { authorizedCheckout } from "../dev/authorized-checkout.js";
-import { validatePrepareRepo } from "../dev/prepare-workspace.js";
-import { loadConfig as loadTfsConfig } from "../../tfs/config.js";
+import { authorizedCheckout } from "../repo/authorized-checkout.js";
+import { requireTargetBranch } from "../repo/checkout.js";
+import { projectBusinessRepository } from "../../clients/native-checkout.js";
 import { readBugEvidenceInput, validateBugEvidence } from "../bug/evidence.js";
 import { requiredBugRepos, assertBugReadyForPr } from "../bug/scope.js";
 import { verifyAndExecuteValidation, ValidationCommandError } from "./validation.js";
+import { readPrRecords } from "./facts.js";
 
 const filled = (v: unknown): v is string => typeof v === "string" && !!v.trim();
 type Fact = { result: "PASS"; summary: string; command?: string[]; evidence_refs?: string[] };
@@ -38,27 +40,21 @@ export function validatePrFacts(raw: unknown, bug: boolean): Facts {
   return { ...f, code_review: { ...review, findings } };
 }
 
-function list(raw: string | undefined, field: string): Array<Record<string, unknown>> {
-  let value: unknown;
-  try { value = JSON.parse(raw ?? "[]"); } catch { throw new UnknownError(field + " 非法 JSON"); }
-  if (!Array.isArray(value) || value.some(x => !x || typeof x !== "object" || Array.isArray(x) || !filled(x.repo_key)) ||
-      new Set(value.map(x => x.repo_key)).size !== value.length) throw new UnknownError(field + " 仓库事实非法或重复");
-  return value;
-}
-
 export function registerPrPrepare(group: Command): void {
-  group.command("prepare").description("准备已授权 Candidate 的 PR 事实")
+  group.command("prepare").description("校验 Candidate 和交付事实，登记 PR 准备记录")
     .exitOverride()
-    .requiredOption("--issue <key>").requiredOption("--repo <key>").requiredOption("--root-repo <path>")
-    .requiredOption("--candidate-commit <sha>").requiredOption("--facts <file|->").requiredOption("--title <title>")
-    .option("--validation-cwd <path>").option("--required-repos <repos>")
-    .action(async (opts: {issue:string;repo:string;rootRepo:string;candidateCommit:string;facts:string;title:string;validationCwd?:string;requiredRepos?:string}) => {
+    .option("--issue <key-or-id>", "Multica Issue，默认当前 Issue").requiredOption("--repo <key>", "完整仓库名称").requiredOption("--root-repo <path>", "当前根仓路径")
+    .requiredOption("--candidate-commit <sha>", "Candidate 提交 SHA").requiredOption("--facts <file|->", "交付事实 JSON 文件或标准输入").requiredOption("--title <title>", "PR 标题")
+    .option("--validation-cwd <path>", "验证命令执行目录").option("--required-repos <repos>", "本次交付涉及的必需仓库，逗号分隔")
+    .action(async (opts: {issue?: string;repo:string;rootRepo:string;candidateCommit:string;facts:string;title:string;validationCwd?:string;requiredRepos?:string}) => {
       markLeafExecuted();
       try {
         const sha = opts.candidateCommit;
         if (!/^[0-9a-f]{40}$/.test(sha) || !filled(opts.title)) throw new FailError("Candidate SHA 或标题非法");
-        const current = await authorizedCheckout(opts.issue, opts.repo, opts.rootRepo);
-        const {client, issue, md, repo, path, branch, tfsId, bug, registry} = current;
+        const issueRef = resolveIssueRef(opts.issue);
+        const current = await authorizedCheckout(issueRef, opts.repo, opts.rootRepo);
+        const {client, issue, md, repo, path, branch, tfsId, bug, resources, rootUrl} = current;
+        const target = requireTargetBranch(repo, branch);
         const rawInput = readBugEvidenceInput(opts.facts);
         const facts = validatePrFacts(rawInput, bug);
         const suppliedIdentity = rawInput as Record<string,unknown>;
@@ -77,14 +73,16 @@ export function registerPrPrepare(group: Command): void {
           const problems = validateBugEvidence({...bugFacts,local_validation:facts.validation},
             {issue:issue.identifier??issue.id,tfsId,repoKey:opts.repo,sha}, facts.validation.command !== undefined);
           if (problems.length) throw new FailError(problems.join("；"));
-          const prior = list(md["bug.delivery"],"bug.delivery").find(x=>x.repo_key===opts.repo && x.candidate_commit===sha);
+          const prior = readPrRecords(md.pr).find(x=>x.repo_key===opts.repo && x.candidate_commit===sha);
           if (!facts.validation.command && (prior?.local_validation as {result?:string}|undefined)?.result==="FAIL")
             throw new FailError("当前 Candidate 已有命令验证失败事实，须重新执行验证命令");
           required = opts.requiredRepos !== undefined ? requiredBugRepos(JSON.stringify(opts.requiredRepos.split(",").map(x=>x.trim()))) :
             md["bug.required_repos"] ? requiredBugRepos(md["bug.required_repos"]) : [opts.repo];
           if (!required.includes(opts.repo) || (md["bug.required_repos"] && JSON.stringify(required)!==JSON.stringify(requiredBugRepos(md["bug.required_repos"]))))
             throw new FailError("Bug required_repos 与固定 Scope 不一致");
-          for(const key of required) validatePrepareRepo(registry[key],loadTfsConfig().serverUrl);
+          if (!md["bug.required_repos"]) for(const key of required) {
+            if (key !== opts.repo) projectBusinessRepository(resources,key,rootUrl);
+          }
           const refs = gitOk(path,["show","-s","--format=%B",sha],"读取 Candidate Commit").split(/\r?\n/).filter(x=>/^Refs:\s*/i.test(x));
           if (refs.length!==1 || refs[0].trim()!=="Refs: #"+tfsId) throw new FailError("Candidate 必须包含唯一 Refs: #"+tfsId);
         }
@@ -99,23 +97,23 @@ export function registerPrPrepare(group: Command): void {
           if(remote.status!==0 || remote.stdout.trim()!==sha+"\t"+ref) throw new UnknownError("远端 Candidate SHA 未确认");
         };
         const refresh = async () => {
-          const fresh=await authorizedCheckout(opts.issue,opts.repo,opts.rootRepo);
-          if(fresh.issue.id!==issue.id || fresh.issue.status!==issue.status || fresh.revision!==current.revision ||
+          const fresh=await authorizedCheckout(issueRef,opts.repo,opts.rootRepo);
+          if(fresh.issue.id!==issue.id || fresh.issue.status!==issue.status || fresh.issue.project_id!==issue.project_id || fresh.rootUrl!==rootUrl ||
             fresh.path!==path || JSON.stringify(fresh.repo)!==JSON.stringify(repo) ||
-            ["analysis.source","analysis.human_approval","analysis.change_ref","analysis.gate.result","tfs.id","tfs.type","tfs.url","bug.required_repos","current_pr","finalize.pending","delivery.tfs_written"]
+            ["analysis.source","analysis.human_approval","analysis.gate.result","tfs.id","tfs.type","tfs.url","bug.required_repos","finalize.pending","delivery.tfs_written"]
               .some(k=>fresh.md[k]!==md[k])) throw new UnknownError("Validation 期间授权或仓库事实变化");
           return fresh;
         };
-        const replace = (fresh: Awaited<ReturnType<typeof authorizedCheckout>>, field:string,entry:Record<string,unknown>) => {
-          const before=list(md[field],field), after=list(fresh.md[field],field);
+        const replace = (fresh: Awaited<ReturnType<typeof authorizedCheckout>>, entry: Record<string,unknown>) => {
+          const before=readPrRecords(md.pr), after=readPrRecords(fresh.md.pr);
           if(JSON.stringify(before.find(x=>x.repo_key===opts.repo))!==JSON.stringify(after.find(x=>x.repo_key===opts.repo)))
-            throw new UnknownError(field+" 本仓事实在验证期间变化");
+            throw new UnknownError("pr 本仓事实在验证期间变化");
           return JSON.stringify([...after.filter(x=>x.repo_key!==opts.repo),entry]);
         };
-        const prepIdentity = {repo_key:opts.repo,repo_url:repo.repo_url,source_branch:branch,target_branch:repo.default_target_branch,
+        const prepIdentity = {repo_key:opts.repo,repo_url:repo.repo_url,source_branch:branch,target_branch:target,
           candidate_commit:sha,title:opts.title,description:facts.description};
         const {blockers:_, ...professional} = bugFacts;
-        const bugIdentity = {...professional,repo_key:opts.repo,source_branch:branch,target_branch:repo.default_target_branch,candidate_commit:sha,tfs_id:tfsId};
+        const bugIdentity = {...prepIdentity,...professional};
         const requiredJson=JSON.stringify(required);
         checkCandidate(current.head);
         if (facts.validation.command) {
@@ -129,14 +127,13 @@ export function registerPrPrepare(group: Command): void {
               checkCandidate(fresh.head,false);
               const failure={result:"FAIL",summary:facts.validation.summary,command:facts.validation.command,
                 exit_code:e.exitCode,candidate_commit:sha,source:"rondo pr prepare",...(bug && {evidence_refs:facts.validation.evidence_refs})};
-              const field=bug?"bug.delivery":"pr_prep";
-              const prior=list(fresh.md[field],field).find(x=>x.repo_key===opts.repo && x.candidate_commit===sha);
-              const entry={...(prior??(bug?bugIdentity:{...prepIdentity,code_review:review,blockers:[]})),local_validation:failure};
-              const failed=replace(fresh,field,entry);
+              const prior=readPrRecords(fresh.md.pr).find(x=>x.repo_key===opts.repo && x.candidate_commit===sha);
+              const entry={...(prior??(bug?bugIdentity:{...prepIdentity,code_review:review})),local_validation:failure};
+              const failed=replace(fresh,entry);
               if (bug && !md["bug.required_repos"]) client.setMetadata(issue.id,"bug.required_repos",requiredJson);
-              client.setMetadata(issue.id,field,failed);
+              client.setMetadata(issue.id,"pr",failed);
               const confirmed=client.getIssue(issue.id).metadata??{};
-              if (confirmed[field]!==failed || (bug && confirmed["bug.required_repos"]!==requiredJson))
+              if (confirmed.pr!==failed || (bug && confirmed["bug.required_repos"]!==requiredJson))
                 throw new UnknownError("验证失败事实未回读确认");
             } catch (cause) {
               throw new UnknownError(e.message+"；验证失败事实未确认: "+(cause as Error).message);
@@ -148,14 +145,11 @@ export function registerPrPrepare(group: Command): void {
         checkCandidate(fresh.head);
         const validation = {result:"PASS", summary:facts.validation.summary, ...(bug && {evidence_refs:facts.validation.evidence_refs}),
           ...(facts.validation.command && {command:facts.validation.command, exit_code:0, candidate_commit:sha, source:"rondo pr prepare"})};
-        const delivery=bug?{...bugIdentity,local_validation:validation}:undefined;
-        const prepared=replace(fresh,"pr_prep",{...prepIdentity,...(!bug && {local_validation:validation,code_review:review,blockers:[]})});
-        const bugDelivery=delivery?replace(fresh,"bug.delivery",delivery):undefined;
+        const prepared=replace(fresh,{...(bug?bugIdentity:{...prepIdentity,code_review:review}),local_validation:validation});
         if(bug && !md["bug.required_repos"]) client.setMetadata(issue.id,"bug.required_repos",requiredJson);
-        if(bugDelivery) client.setMetadata(issue.id,"bug.delivery",bugDelivery);
-        client.setMetadata(issue.id,"pr_prep",prepared);
+        client.setMetadata(issue.id,"pr",prepared);
         const confirmed=client.getIssue(issue.id).metadata??{};
-        if(confirmed.pr_prep!==prepared || (bug && (confirmed["bug.required_repos"]!==requiredJson || confirmed["bug.delivery"]!==bugDelivery)))
+        if(confirmed.pr!==prepared || (bug && confirmed["bug.required_repos"]!==requiredJson))
           throw new UnknownError("PR Preparation 事实未回读确认");
         let ready=true;
         if(bug) {try {assertBugReadyForPr(confirmed);} catch(e) {if(!(e instanceof FailError)) throw e;ready=false;}}

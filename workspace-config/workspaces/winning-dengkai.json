@@ -12,11 +12,9 @@
     "diagnosing-bugs": "b80f3bc3-f508-4c0a-855b-b9c1d04ecee9",
     "finalize-delivery": "82a33731-61b6-4559-855e-38af41bd5c46",
     "frontend-engineering": "65b1dd38-b763-4e6c-b190-a99a34bf05af",
-    "pr-status-sync": "232414a7-6b16-48b9-a4e5-210cd60a680c",
     "pull-request": "9c1bbfcc-4388-462a-9f00-3e1c2c74c8cf",
     "requirement-analysis": "9ab304dd-6601-4480-bd76-53db6a31c2f8",
     "spec-preparation": "ed77292d-a106-435a-aefc-6e64dc3ecb4d",
-    "tfs-sync": "fb1effd0-a0eb-4087-82d6-c4d8ddec740a",
     "workitem-triage": "3229135b-1a2b-4994-ae4b-d2993ee51317"
   },
   "delivery_squad_id": "dfea7542-1701-41f2-b109-30652f61ad4a",

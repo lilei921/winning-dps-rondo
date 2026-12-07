@@ -24,11 +24,9 @@
     "diagnosing-bugs": "d6a0afa1-aec5-4474-bbdf-7f262610dc66",
     "finalize-delivery": "f754378c-293b-453a-8309-5dbed7f62f03",
     "frontend-engineering": "c695fecb-b4a4-498b-a462-604614e3fb09",
-    "pr-status-sync": "bc048c08-f5b9-4cf3-946c-f25cd0d8bfce",
     "pull-request": "3383efd7-e7e3-4248-a634-1ef2c8881cd7",
     "requirement-analysis": "7137388b-5dc7-4e34-8b98-8d895a28ca99",
     "spec-preparation": "f2f90f88-37b0-4f67-9cd4-315e3ba81fa2",
-    "tfs-sync": "c1a4bebf-c060-4b97-b1cc-61bd78404d09",
     "workitem-triage": "9b8f328b-6c96-4abd-9ff9-64f56c6e6b48"
   },
   "delivery_squad_id": "5626405b-b449-4a64-a76a-149c42296028",

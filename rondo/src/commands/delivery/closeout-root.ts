@@ -18,7 +18,6 @@ import {
   readDaemonTaskContext,
   DAEMON_TASK_CONTEXT,
   readPlatformCheckoutManifest,
-  type PlatformCheckoutIdentity,
 } from "../../clients/native-checkout.js";
 import { readAnalysisSource, type AnalysisSource } from "../analysis/source.js";
 import { canonicalRepositoryIdentity } from "./evidence-repository.js";
@@ -127,14 +126,8 @@ function verifyPlatformCheckout(root: string, workdir: string, reportedBranch?: 
   if (runCommand(["git", "show-ref", "--verify", "--quiet", "refs/heads/" + branch], root).status !== 0) {
     throw new UnknownError("平台分配的 Checkout 分支不存在，拒绝使用");
   }
-  const evidence: PlatformCheckoutIdentity = manifest ?? {
-    checkout_branch: branch,
-    task_id: taskId ?? "",
-    workspace_id: workspaceId ?? "",
-    checkout_mode: liveMode ?? "",
-  };
-  assertPlatformCheckoutIdentity(evidence, { mode: liveMode, taskId, workspaceId });
-  if (reportedBranch && reportedBranch !== evidence.checkout_branch) {
+  assertPlatformCheckoutIdentity(manifest, { mode: liveMode, taskId, workspaceId }, branch);
+  if (reportedBranch && reportedBranch !== branch) {
     throw new UnknownError("平台 Checkout 返回分支与身份事实不一致");
   }
   const current = local(root, ["symbolic-ref", "--short", "HEAD"], "核对当前 Task 本地分支");
@@ -354,16 +347,13 @@ async function invoke(argv: string[]): Promise<number> {
 }
 
 export function registerCloseoutRoot(group: Command): void {
-  // Retain root-clone as a compatibility alias; it now runs the same native checkout.
-  for (const name of ["root-prepare", "root-clone"]) {
-    group.command(name)
-      .description("在 Task workdir 直属目录复用 Multica checkout 并准备本地归档分支")
-      .helpOption(false).allowUnknownOption(true).allowExcessArguments(true)
+  group.command("prepare-archive")
+      .description("准备 OpenSpec 归档所需的根仓和本地分支")
+      .usage("--issue <key>").allowUnknownOption(true).allowExcessArguments(true)
       .action(async (...values: unknown[]) => {
         markLeafExecuted();
         const cmd = values[values.length - 1] as Command;
         const code = await invoke(cmd.args);
         if (code !== 0) throw new ExitSignal(code);
       });
-  }
 }

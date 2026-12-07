@@ -4,18 +4,47 @@
     "analysis-publish": "93dfdeb9-65df-4b52-b722-dd2c5330fe24",
     "bug-analysis": "283a02ff-5a9a-4cbb-b667-7dfeb2b8210b",
     "codebase-explorer": "3ee1db3e-63d5-4a12-8c49-da2d72dd670e",
-    "delivery-closeout": "83b72fe2-b559-43cc-a1c0-ef3a134a9283",
     "diagnosing-bugs": "c78bd45f-25c4-4524-8473-83e76554b1a2",
     "native-workspace": "54006856-c588-426f-805e-998889c5e29c",
-    "pr-status-sync": "5836c580-a5e9-4378-aa0a-8f7ff3e400ea",
     "pull-request": "1cbb0636-44cf-4a83-a401-199410075de5",
     "requirement-analysis": "8f4b09c3-2b46-42bd-98ea-1ce2ab6c1a21",
     "spec-preparation": "9258f32a-3351-4c4f-b39f-a4a1d2ec77c6",
-    "tfs-sync": "8dfb6ec3-3ffe-4fd8-bcf0-2203e038a1aa",
-    "workspace-preparation": "45232195-30eb-4c54-983a-67897bba06c5"
+    "workitem-finalize": "f85e7556-2a57-4a7d-8a14-b7f0ae984558"
   },
   "delivery_squad_id": "03665e95-a7bd-48f0-afe3-c0860ebac5fc",
   "project": "68b81377-601e-4d6c-84fd-122c05f0308f",
+  "runtime_policy": {
+    "Delivery Lead": {
+      "primary_runtime_id": "15b27db6-56bc-401c-8491-84dcda80eed1",
+      "primary_runtime_name": "Claude (vayne)",
+      "fallback_runtime_id": "a35e3e28-0fd8-44d3-b39c-af9eb326e4bf",
+      "fallback_runtime_name": "Claude (lileipc)"
+    },
+    "Wayfinder Agent": {
+      "primary_runtime_id": "a35e3e28-0fd8-44d3-b39c-af9eb326e4bf",
+      "primary_runtime_name": "Claude (lileipc)",
+      "fallback_runtime_id": "15b27db6-56bc-401c-8491-84dcda80eed1",
+      "fallback_runtime_name": "Claude (vayne)"
+    },
+    "Workitem Analyst": {
+      "primary_runtime_id": "c0ae7474-866b-4bd1-b869-a361ab6d8be3",
+      "primary_runtime_name": "Codex (lileipc)",
+      "fallback_runtime_id": "15b27db6-56bc-401c-8491-84dcda80eed1",
+      "fallback_runtime_name": "Claude (vayne)"
+    },
+    "Bug Fix Agent": {
+      "primary_runtime_id": "15b27db6-56bc-401c-8491-84dcda80eed1",
+      "primary_runtime_name": "Claude (vayne)",
+      "fallback_runtime_id": "a35e3e28-0fd8-44d3-b39c-af9eb326e4bf",
+      "fallback_runtime_name": "Claude (lileipc)"
+    },
+    "Engineer": {
+      "primary_runtime_id": "a35e3e28-0fd8-44d3-b39c-af9eb326e4bf",
+      "primary_runtime_name": "Claude (lileipc)",
+      "fallback_runtime_id": "15b27db6-56bc-401c-8491-84dcda80eed1",
+      "fallback_runtime_name": "Claude (vayne)"
+    }
+  },
   "multica_server_url": "http://172.17.1.97:8080",
   "mcp_servers": {
     "remote-codegraph": {

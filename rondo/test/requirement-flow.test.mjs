@@ -5,19 +5,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
-import { assertEngineerExecution, readDevelopmentCommit } from "../dist/commands/dev/requirement-guard.js";
+import { assertEngineerExecution, readDevelopmentCommit } from "../dist/commands/analysis/requirement-guard.js";
 import { parseRepositoryScope } from "../dist/commands/analysis/repository-scope.js";
-import { checkedTaskProgress, validateChangeDelivery, checkPublishedChange } from "../dist/commands/dev/change-completion.js";
+import { checkedTaskProgress, validateChangeDelivery, checkPublishedChange } from "../dist/commands/openspec/change-completion.js";
 import { isRequirementChangeDelivery, approvedRequirementScope } from "../dist/commands/delivery/requirement-mode.js";
 import { isDeliveryTaskTitle } from "../dist/commands/tfs/requirement-tasks.js";
-import { prepareRequirementWorktree, removePublishedRequirementWorktree } from "../dist/commands/dev/requirement-worktree.js";
 import { TfsClient } from "../dist/tfs/client.js";
 import { materializeOne, materializePreparedPrs } from "../dist/commands/pr/materialize.js";
-import { outgoing, prepareRoot, publishChange } from "../dist/commands/runtime/root-git.js";
+import { outgoing, publishChange } from "../dist/commands/runtime/root-git.js";
 
 const repoUrl = "http://tfs.test/tfs/C/P/_git/biz";
 const registry = {
-  frame: { repo_path: "biz", repo_url: repoUrl, default_target_branch: "dev" },
+  frame: { repo_path: "frame", repo_url: "http://tfs.test/tfs/C/P/_git/frame", default_target_branch: "dev" },
   web: { repo_path: "web", repo_url: "http://tfs.test/tfs/C/P/_git/web", default_target_branch: "dev" },
 };
 const sha1 = "a".repeat(40);
@@ -28,22 +27,22 @@ function prep(key, sha) {
     description: "实现修复；已完成验证；风险已评估。",
     local_validation: { result: "PASS", summary: "Tests passed", command: ["node", "--test"],
       exit_code: 0, candidate_commit: sha, source: "rondo pr prepare" },
-    code_review: { result: "PASS", candidate_commit: sha, summary: "Reviewed", findings: [] }, blockers: [] };
+    code_review: { result: "PASS", candidate_commit: sha, summary: "Reviewed", findings: [] } };
 }
 
 test("Requirement Scope, Candidate 和验证/Review 必须由同一份原生事实绑定", () => {
   assert.deepEqual(parseRepositoryScope("schema: intentional-change\nx-repositories:\n  - frame\n  - web\n"), ["frame", "web"]);
-  assert.deepEqual(validateChangeDelivery([prep("frame", sha1)], ["frame","web"], 42, registry), {frame:sha1});
-  assert.deepEqual(validateChangeDelivery([prep("frame",sha1),prep("web",sha2)], ["frame","web"],42,registry), {frame:sha1,web:sha2});
-  assert.throws(() => validateChangeDelivery([prep("web",sha2)], ["frame"],42,registry), /Scope/);
-  assert.throws(() => validateChangeDelivery([{...prep("frame",sha1),target_branch:"feature/42"}], ["frame"],42,
-    {...registry,frame:{...registry.frame,default_target_branch:"feature/42"}}), /Candidate/);
-  assert.throws(() => validateChangeDelivery([{...prep("frame",sha1),title:""}], ["frame"],42,registry), /Candidate/);
-  assert.throws(() => validateChangeDelivery([{...prep("frame",sha1),local_validation:{...prep("frame",sha1).local_validation,candidate_commit:sha2}}], ["frame"],42,registry), /Candidate/);
-  assert.throws(() => validateChangeDelivery([{...prep("frame",sha1),blockers:["blocking"]}], ["frame"],42,registry), /Blocking/);
-  assert.throws(() => validateChangeDelivery([{...prep("frame",sha1),code_review:{...prep("frame",sha1).code_review,candidate_commit:sha2}}], ["frame"],42,registry), /Code Review/);
-  assert.throws(() => validateChangeDelivery([{...prep("frame",sha1),code_review:{result:"PASS",candidate_commit:sha1,summary:"Review",findings:[{resolved:false,blocking:true}]}}], ["frame"],42,registry), /Blocking/);
-  assert.doesNotThrow(() => validateChangeDelivery([{...prep("frame",sha1),code_review:{result:"PASS",candidate_commit:sha1,summary:"Review",findings:[{resolved:false,blocking:false,risk_note:"known acceptable risk"}]}}], ["frame"],42,registry));
+  assert.deepEqual(validateChangeDelivery([prep("frame", sha1)], ["frame","web"], 42), {frame:sha1});
+  assert.deepEqual(validateChangeDelivery([prep("frame",sha1),prep("web",sha2)], ["frame","web"],42), {frame:sha1,web:sha2});
+  assert.throws(() => validateChangeDelivery([prep("web",sha2)], ["frame"],42), /Scope/);
+  assert.throws(() => validateChangeDelivery([{...prep("frame",sha1),repo_url:registry.web.repo_url}], ["frame"],42), /Candidate/);
+  assert.doesNotThrow(() => validateChangeDelivery([{...prep("frame",sha1),target_branch:"release"}], ["frame"],42));
+  assert.throws(() => validateChangeDelivery([{...prep("frame",sha1),target_branch:"feature/42"}], ["frame"],42), /Candidate/);
+  assert.throws(() => validateChangeDelivery([{...prep("frame",sha1),title:""}], ["frame"],42), /Candidate/);
+  assert.throws(() => validateChangeDelivery([{...prep("frame",sha1),local_validation:{...prep("frame",sha1).local_validation,candidate_commit:sha2}}], ["frame"],42), /Candidate/);
+  assert.throws(() => validateChangeDelivery([{...prep("frame",sha1),code_review:{...prep("frame",sha1).code_review,candidate_commit:sha2}}], ["frame"],42), /Code Review/);
+  assert.throws(() => validateChangeDelivery([{...prep("frame",sha1),code_review:{result:"PASS",candidate_commit:sha1,summary:"Review",findings:[{resolved:false,blocking:true}]}}], ["frame"],42), /Blocking/);
+  assert.doesNotThrow(() => validateChangeDelivery([{...prep("frame",sha1),code_review:{result:"PASS",candidate_commit:sha1,summary:"Review",findings:[{resolved:false,blocking:false,risk_note:"known acceptable risk"}]}}], ["frame"],42));
 });
 
 test("PR 已登记/外部存在时必须核对 Candidate、状态、分支和专业描述", async (t) => {
@@ -77,7 +76,7 @@ test("PR 已登记/外部存在时必须核对 Candidate、状态、分支和专
   const calls = [];
   const tfs = { run: async args => {
     calls.push(args.slice(0, 2).join(" "));
-    if (args[0] === "branch") return { found: !!remoteHead, branch: { commit: remoteHead } };
+    if (args[0] === "repo" && args[1] === "get-branch") return { found: !!remoteHead, branch: { commit: remoteHead } };
     if (args[0] === "pr" && args[1] === "get") return {
       id: 17, status: prStatus, sourceBranch: "feature/42", targetBranch: "dev",
       description, sourceCommitId, url: "http://tfs.test/pr/17",
@@ -101,7 +100,7 @@ test("PR 已登记/外部存在时必须核对 Candidate、状态、分支和专
   assert.equal(reused.pr_id, 17);
   assert.equal(reused.reused, true);
   assert.equal(listed, false, "已登记 PR 必须先按 ID 回读而不是凭分支查找");
-  assert.deepEqual(calls, ["pr get", "branch get"]);
+  assert.deepEqual(calls, ["pr get", "repo get-branch"]);
   remoteHead = sha2;
   await assert.rejects(materializeOne(tfs, api, 42, entry, repo, prior, false, authorize), /HEAD/);
   remoteHead = sha1;
@@ -150,7 +149,7 @@ test("PR 已登记/外部存在时必须核对 Candidate、状态、分支和专
   const created = await materializeOne(tfs,api,42,entry,repo,undefined,false,authorize);
   assert.equal(created.reused,false);
   assert.equal(calls.filter(c=>c==="pr create").length,1);
-  assert.deepEqual(calls,["pr list","pr list","branch get","pr create","pr get","branch get"]);
+  assert.deepEqual(calls,["pr list","pr list","repo get-branch","pr create","pr get","repo get-branch"]);
 });
 
 test("Requirement Closeout 读取批准 Commit 的范围而非当前工作树", t => {
@@ -170,7 +169,7 @@ test("Requirement Closeout 读取批准 Commit 的范围而非当前工作树", 
   git("add", "-A");
   git("commit", "-m", "approved");
   const source = { repo_url: repoUrl, branch: "main", commit: git("rev-parse", "HEAD"), change_ref: "foo-42" };
-  const md = {"analysis.source": JSON.stringify(source), "analysis.change_ref": "foo-42"};
+  const md = {"analysis.source": JSON.stringify(source)};
   writeFileSync(join(changeDir, ".openspec.yaml"), "schema: intentional-change\nx-repositories: [web]\n");
   assert.deepEqual(approvedRequirementScope(md, root), ["frame"]);
 });
@@ -210,11 +209,11 @@ test("Completion 消费完整发布回执，只读取批准 Scope 和固定研�
   const approval = { source, decision: "approved", comment_ref: "approved", by: "human",
     at: "2026-11-19T00:00:00Z", verify_agent_required: false };
   const metadata = { "analysis.source": JSON.stringify(source), "analysis.gate.result": "PASS",
-    "analysis.change_ref": source.change_ref, "analysis.human_approval": JSON.stringify(approval),
-    "tfs.type": "需求", "tfs.id": "42", pr_prep: JSON.stringify([prep("frame", sha2)]),
+    "analysis.human_approval": JSON.stringify(approval),
+    "tfs.type": "需求", "tfs.id": "42", pr: JSON.stringify([prep("frame", sha2)]),
     "dev.publication": JSON.stringify({ analysis_source: source, commit: sha2 }) };
   const issue = { id: "issue", status: "in_progress", metadata };
-  const cfg = { runtime: { workspace_id: "ws" }, registry };
+  const cfg = { runtime: { workspace_id: "ws" } };
   const env = { MULTICA_TASK_ID: "run", MULTICA_AGENT_ID: "agent", MULTICA_WORKSPACE_ID: "ws",
     MULTICA_TOKEN: "fixture", MULTICA_DAEMON_PORT: "1", TFS_PAT: "fixture", TFS_SERVER_URL: "http://tfs.test/tfs/C" };
   for (const [key, value] of Object.entries(env)) {
@@ -242,13 +241,13 @@ test("Completion 消费完整发布回执，只读取批准 Scope 和固定研�
       ? { value: Object.keys(files[commit]).map(item) } : { ...item(name), content: files[commit][name] };
     return { statusCode: 200, body: JSON.stringify(body) };
   });
-  const check = () => checkPublishedChange(cfg, multica, issue.id, source, metadata.pr_prep);
+  const check = () => checkPublishedChange(cfg, multica, issue.id, source, metadata.pr);
   const checked = await check();
   assert.equal(checked.commit, sha2);
   assert.deepEqual(checked.repo_keys, ["frame"]);
   assert.deepEqual(versions, new Set([sha1, sha2]));
   assert.deepEqual(reads, [[sha1, ".openspec.yaml"], [sha2, "tasks.md"]]);
-  await assert.rejects(checkPublishedChange(cfg, multica, issue.id, { ...source, change_ref: "another-42" }, metadata.pr_prep), /批准来源.*变化/);
+  await assert.rejects(checkPublishedChange(cfg, multica, issue.id, { ...source, change_ref: "another-42" }, metadata.pr), /批准来源.*变化/);
   await assert.rejects(checkPublishedChange(cfg, multica, issue.id, source, "[]"), /PR Preparation.*变化/);
   files[sha2]["tasks.md"] = "- [ ] 1.1 Build";
   await assert.rejects(check(), /未完成/);
@@ -275,14 +274,13 @@ test("Completion 消费完整发布回执，只读取批准 Scope 和固定研�
   }
 });
 
-test("Requirement 和旧 Task Set 明确分开，不隐式从缺少 dispatch 推断",()=>{
+test("Requirement 交付识别核对 Candidate Branch",()=>{
   const newMd={"tfs.id":"42","tfs.type":"需求","analysis.source":"{}",
-    pr_prep:JSON.stringify([prep("frame",sha1)])};
+    pr:JSON.stringify([prep("frame",sha1)])};
   assert.equal(isRequirementChangeDelivery(newMd),true);
-  const legacy={...newMd,pr_prep:JSON.stringify([{...prep("frame",sha1),source_branch:"feat/42"}])};
+  const legacy={...newMd,pr:JSON.stringify([{...prep("frame",sha1),source_branch:"feat/42"}])};
   assert.throws(()=>isRequirementChangeDelivery(legacy),/Candidate Branch/);
-  assert.throws(()=>isRequirementChangeDelivery({...newMd,"dev.dispatch":"[]"}),/dev.dispatch/);
-  assert.throws(()=>isRequirementChangeDelivery({...newMd,pr_prep:JSON.stringify([prep("frame",sha1),{...prep("web",sha2),source_branch:"feat/42"}])}),/Candidate Branch/);
+  assert.throws(()=>isRequirementChangeDelivery({...newMd,pr:JSON.stringify([prep("frame",sha1),{...prep("web",sha2),source_branch:"feat/42"}])}),/Candidate Branch/);
 });
 
 test("识别旧 Delivery Task 标题以阻止与现行计划混用",()=>{
@@ -296,74 +294,6 @@ function git(cwd,...args){
   assert.equal(r.status,0,args.join(" ")+": "+r.stderr);
   return r.stdout.trim();
 }
-test("Requirement Worktree 支持候选恢复和交付后安全回收",t=>{
-  const folder=realpathSync(mkdtempSync(join(tmpdir(),"rondo-req-wt-")));
-  t.after(()=>rmSync(folder,{recursive:true,force:true}));
-  const root=join(folder,"root"), bare=join(folder,"bare.git");
-  mkdirSync(root); mkdirSync(bare);
-  git(bare,"init","--bare");
-  git(root,"init","-b","dev");
-  writeFileSync(join(root,".gitignore"),"biz*/\ndist/\nnode_modules/\n.env\n");
-  git(root,"add",".gitignore");
-  git(root,"-c","user.email=test@example.invalid","-c","user.name=Test","commit","-m","init");
-  git(root,"push",bare,"dev");
-  // The root is a separate repository; the business bare remote is seeded from the root only for transport fixture.
-  const runRemote=(_url,args,cwd)=>{
-    const mapped=args.map(a=>a===repoUrl || a==="origin"?bare:a);
-    const r=spawnSync("git",mapped,{cwd,encoding:"utf8"});
-    if(args[0]==="clone" && r.status===0)git(args.at(-1),"remote","set-url","origin",repoUrl);
-    return {status:r.status,stdout:r.stdout,stderr:r.stderr};
-  };
-  const business={repo_path:"biz",repo_url:repoUrl,tfs_repo:"biz",tfs_project:"P",default_target_branch:"dev"};
-  const one=prepareRequirementWorktree(root,business,42,"http://tfs.test/tfs/C",runRemote);
-  assert.equal(one.changed,true);
-  assert.equal(one.branch,"feature/42");
-  assert.equal(readFileSync(join(one.path,".git"),"utf8").startsWith("gitdir:"),true);
-  writeFileSync(join(one.path,"work.txt"),"WIP");
-  const second=prepareRequirementWorktree(root,business,42,"http://tfs.test/tfs/C",()=>{throw Error("unexpected transport")});
-  assert.equal(second.changed,false);
-  assert.equal(readFileSync(join(one.path,"work.txt"),"utf8"),"WIP");
-  const moved=join(folder,"other-wt");
-  git(one.base,"worktree","add","-b","feature/43",moved,"origin/dev");
-  assert.equal(git(moved,"symbolic-ref","--short","HEAD"),"feature/43");
-  // Another existing local branch checkout remains owned by its Worktree and must never be stolen.
-  const wrong=join(root,"biz-43");
-  assert.throws(()=>prepareRequirementWorktree(root,business,43,"http://tfs.test/tfs/C",runRemote),/Worktree|already checked out/i);
-  assert.equal(readFileSync(join(one.path,"work.txt"),"utf8"),"WIP");
-  // Stale local branch may be fast-forwarded only when it is not checked out.
-  git(one.base,"branch","feature/46","origin/dev");
-  const remoteClone=join(folder,"other-runtime");
-  git(folder,"clone",bare,remoteClone);
-  git(remoteClone,"checkout","-b","feature/46","origin/dev");
-  writeFileSync(join(remoteClone,"remote.txt"),"remote commit");
-  git(remoteClone,"add","remote.txt");
-  git(remoteClone,"-c","user.name=Test","-c","user.email=test@example.invalid","commit","-m","remote candidate");
-  git(remoteClone,"push",bare,"feature/46");
-  const recovered=prepareRequirementWorktree(root,business,46,"http://tfs.test/tfs/C",runRemote);
-  assert.equal(recovered.head,git(remoteClone,"rev-parse","HEAD"));
-  assert.equal(readFileSync(join(recovered.path,"remote.txt"),"utf8"),"remote commit");
-
-  assert.throws(() => removePublishedRequirementWorktree(root, business, 42, sha1), /HEAD/);
-  assert.throws(() => removePublishedRequirementWorktree(root, business, 42, one.head), /本地修改/);
-  unlinkSync(join(one.path, "work.txt"));
-  writeFileSync(join(one.path, ".env"), "local");
-  assert.throws(() => removePublishedRequirementWorktree(root, business, 42, one.head), /未确认可丢弃/);
-  unlinkSync(join(one.path, ".env"));
-  for (const dir of ["dist", "node_modules"]) {
-    mkdirSync(join(one.path, dir));
-    writeFileSync(join(one.path, dir, "generated.txt"), "generated");
-  }
-  assert.equal(removePublishedRequirementWorktree(root, business, 42, one.head), "biz-42");
-  assert.equal(existsSync(one.path), false);
-  assert.equal(removePublishedRequirementWorktree(root, business, 42, one.head), undefined);
-  assert.equal(git(one.base, "rev-parse", "feature/42"), one.head);
-  assert.equal(git(recovered.path, "symbolic-ref", "--short", "HEAD"), "feature/46");
-  assert.equal(git(moved, "symbolic-ref", "--short", "HEAD"), "feature/43");
-
-  writeFileSync(join(root,".gitignore"),"biz/\n");
-  assert.throws(()=>prepareRequirementWorktree(root,business,44,"http://tfs.test/tfs/C",runRemote),/未被根仓忽略/);
-});
-
 test("原生 @Engineer Run 的真实 Actor / Workspace 身份必须匹配，不能以旧 dispatch 代替",()=>{
   const keys=["MULTICA_TASK_ID","MULTICA_AGENT_ID","MULTICA_WORKSPACE_ID","MULTICA_TOKEN","MULTICA_DAEMON_PORT"];
   const saved=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
@@ -448,7 +378,7 @@ test("多个 Rondo 发布的 Change 允许共用一次 Push，拒绝无凭据的
   assert.throws(()=>outgoing(root,"main",git(root,"rev-parse","HEAD"),"openspec/changes/first-1/"),/受控发布标记/);
 });
 
-test("持久根仓安全 Fast-forward 保留其他 Change 的 staged WIP",async t=>{
+test("发布 Change 保留其他 Change 的 staged WIP",async t=>{
   const dir=realpathSync(mkdtempSync(join(tmpdir(),"rondo-dirty-root-")));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const root=join(dir,"root"),bare=join(dir,"bare.git");mkdirSync(root);mkdirSync(bare);
@@ -471,15 +401,7 @@ test("持久根仓安全 Fast-forward 保留其他 Change 的 staged WIP",async 
   git(root,"push",bare,"HEAD:refs/heads/main");
   git(root,"checkout","main");
   writeFileSync(join(other,"tasks.md"),"local WIP\n");git(root,"add","openspec/changes/other-200/tasks.md");
-  const remote=(_url,args,cwd)=>{
-    const r=spawnSync("git",args.map(arg=>arg==="origin"?bare:arg),{cwd,encoding:"utf8"});
-    return {status:r.status,stdout:r.stdout,stderr:r.stderr};
-  };
-  const oldBranch=process.env.RONDO_WORKSPACE_BRANCH;
-  t.after(()=>{ if(oldBranch===undefined) delete process.env.RONDO_WORKSPACE_BRANCH; else process.env.RONDO_WORKSPACE_BRANCH=oldBranch; });
-  process.env.RONDO_WORKSPACE_BRANCH="main";
-  const result=prepareRoot(root,"main",remote);
-  assert.equal(result.updated,true);assert.equal(result.preserved_wip,true);
+  git(root,"merge","--ff-only","advance");
   assert.equal(readFileSync(join(other,"tasks.md"),"utf8"),"local WIP\n");
   assert.equal(readFileSync(join(fresh,"proposal.md"),"utf8"),"approved\n");
   assert.match(git(root,"status","--porcelain","--","openspec/changes/other-200/tasks.md"),/^M /);
@@ -505,7 +427,7 @@ test("持久根仓安全 Fast-forward 保留其他 Change 的 staged WIP",async 
 
 test("逐仓 PR 登记保留部分成功，重试仅补缺失登记，完整后才推进状态", async () => {
   const prepared = [prep("frame",sha1),prep("web",sha2)];
-  const issue = {id:"issue",status:"in_progress",metadata:{}};
+  const issue = {id:"issue",status:"in_progress",metadata:{pr:JSON.stringify(prepared)}};
   const writes = [];
   let failRepo = "web", loseMetadata = false, loseStatus = false;
   const client = {
@@ -516,7 +438,7 @@ test("逐仓 PR 登记保留部分成功，重试仅补缺失登记，完整后�
   const seen = [], checks = [];
   const authorize = (expected,checkActor=true) => {
     checks.push(checkActor);
-    if (issue.metadata.current_pr !== expected) throw Error("current_pr drift");
+    if (issue.metadata.pr !== expected) throw Error("pr drift");
   };
   const materialize = async (entry,prior,check) => {
     check();
@@ -526,21 +448,21 @@ test("逐仓 PR 登记保留部分成功，重试仅补缺失登记，完整后�
       pr_url:entry.repo_url+"/pullrequest/"+(entry.repo_key==="frame"?17:18),
       source_branch:entry.source_branch,target_branch:entry.target_branch,reused:!!prior};
   };
-  const run = (readOnly=false) => materializePreparedPrs(client,issue.id,prepared,issue.metadata.current_pr,readOnly,authorize,materialize);
+  const run = (readOnly=false) => materializePreparedPrs(client,issue.id,issue.metadata.pr,readOnly,authorize,materialize);
   await assert.rejects(run(),/TFS unavailable/);
-  assert.deepEqual(JSON.parse(issue.metadata.current_pr).map(p=>p.repo_key),["frame"]);
+  assert.deepEqual(JSON.parse(issue.metadata.pr).filter(p=>p.pr_id).map(p=>p.repo_key),["frame"]);
   assert.equal(issue.status,"in_progress");
-  assert.deepEqual(writes,["current_pr"]);
+  assert.deepEqual(writes,["pr"]);
   assert.deepEqual(checks,[true,false,true]);
   failRepo = "";
   loseMetadata = true;
   await assert.rejects(run(),/登记未确认/);
   assert.equal(issue.status,"in_progress");
-  assert.equal(JSON.parse(issue.metadata.current_pr).length,1);
+  assert.equal(JSON.parse(issue.metadata.pr).filter(p=>p.pr_id).length,1);
   loseMetadata = false;
   loseStatus = true;
   await assert.rejects(run(),/状态未确认/);
-  assert.equal(JSON.parse(issue.metadata.current_pr).length,2);
+  assert.equal(JSON.parse(issue.metadata.pr).length,2);
   assert.equal(issue.status,"in_progress");
   loseStatus = false;
   writes.length=0;seen.length=0;checks.length=0;
@@ -554,16 +476,16 @@ test("逐仓 PR 登记保留部分成功，重试仅补缺失登记，完整后�
   assert.deepEqual(writes,[]);
 });
 
-test("PR 物化发现 current_pr 并发变化时不覆盖已登记事实", async () => {
-  const issue={id:"issue",metadata:{}};
+test("PR 物化发现 pr 并发变化时不覆盖已登记事实", async () => {
   const prepared=[prep("frame",sha1)];
+  const issue={id:"issue",metadata:{pr:JSON.stringify(prepared)}};
   const client={getIssue:()=>issue,setMetadata:()=>{throw Error("unexpected write");},setStatus:()=>{throw Error("unexpected status");}};
-  const authorize=expected=>{if(issue.metadata.current_pr!==expected)throw Error("current_pr drift");};
-  await assert.rejects(materializePreparedPrs(client,issue.id,prepared,undefined,false,authorize,async entry=>{
-    issue.metadata.current_pr="external update";
+  const authorize=expected=>{if(issue.metadata.pr!==expected)throw Error("pr drift");};
+  await assert.rejects(materializePreparedPrs(client,issue.id,issue.metadata.pr,false,authorize,async entry=>{
+    issue.metadata.pr="external update";
     return {repo_key:entry.repo_key,pr_id:17,reused:false};
-  }),/current_pr drift/);
-  assert.equal(issue.metadata.current_pr,"external update");
+  }),/pr drift/);
+  assert.equal(issue.metadata.pr,"external update");
 });
 
 test("only completed or explicitly waived tasks satisfy Change progress", () => {

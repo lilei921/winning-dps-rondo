@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,7 +40,7 @@ function change(root, name, schema = "intentional-change", archive = false) {
 test("D1 identity: stale change_ref + tfs.id reuses the existing active Change", (t) => {
   const root = fixture(t);
   change(root, "feature-1234");
-  const r = run(["change", "resolve-identity", "--openspec-root", root, "--change-ref", "stale-1234",
+  const r = run(["openspec", "resolve-identity", "--openspec-root", root, "--change-ref", "stale-1234",
     "--tfs-id", "1234", "--expect-schema", "intentional-change"]);
   assert.equal(r.code, 0, r.stderr);
   assert.equal(r.body.result, "ACTIVE_FOUND");
@@ -48,7 +48,7 @@ test("D1 identity: stale change_ref + tfs.id reuses the existing active Change",
   assert.equal(r.body.schema, "intentional-change");
 
   // Without the source identity, a stale ref cannot recover the existing Change.
-  const noTfs = run(["change", "resolve-identity", "--openspec-root", root,
+  const noTfs = run(["openspec", "resolve-identity", "--openspec-root", root,
     "--change-ref", "stale-1234", "--expect-schema", "intentional-change"]);
   assert.equal(noTfs.code, 0);
   assert.equal(noTfs.body.result, "NOT_FOUND");
@@ -58,91 +58,41 @@ test("D1 identity: duplicate, archived, wrong Schema and unknown remain safe", (
   const root = fixture(t);
   change(root, "a-1234");
   change(root, "b-1234");
-  const conflict = run(["change", "resolve-identity", "--openspec-root", root, "--tfs-id", "1234"]);
+  const conflict = run(["openspec", "resolve-identity", "--openspec-root", root, "--tfs-id", "1234"]);
   assert.equal(conflict.code, 2);
   assert.equal(conflict.body.result, "CONFLICT");
 
   const archivedRoot = fixture(t);
   change(archivedRoot, "2026-11-06-old-2222", "corrective-change", true);
-  const archived = run(["change", "resolve-identity", "--openspec-root", archivedRoot, "--tfs-id", "2222"]);
+  const archived = run(["openspec", "resolve-identity", "--openspec-root", archivedRoot, "--tfs-id", "2222"]);
   assert.equal(archived.code, 0);
   assert.equal(archived.body.result, "ARCHIVED_FOUND");
 
-  const wrong = run(["change", "resolve-identity", "--openspec-root", root, "--change-ref", "a-1234",
+  const wrong = run(["openspec", "resolve-identity", "--openspec-root", root, "--change-ref", "a-1234",
     "--expect-schema", "corrective-change"]);
   assert.equal(wrong.code, 2);
   assert.equal(wrong.body.result, "INVALID");
 
-  const missing = run(["change", "resolve-identity", "--openspec-root", root, "--tfs-id", "9999"]);
+  const missing = run(["openspec", "resolve-identity", "--openspec-root", root, "--tfs-id", "9999"]);
   assert.equal(missing.code, 0);
   assert.equal(missing.body.result, "NOT_FOUND");
 });
 
-test("D1 workspace sync renders analysis-publish config in dry-run and local-only modes", (t) => {
+test("D1 workspace sync needs no repository mapping or generated Registry", t => {
   const root = join(fixture(t), "中文 工作区");
   const shared = join(root, "workspace-config");
-  const skill = join(root, "skills", "analysis-publish");
-  const workspaceSkill = join(root, "skills", "workspace-preparation");
-  const tools = join(root, "tools");
-  const docs = join(root, "docs", "config");
   mkdirSync(join(shared, "workspaces"), { recursive: true });
-  mkdirSync(skill, { recursive: true });
-  mkdirSync(workspaceSkill, { recursive: true });
-  mkdirSync(tools, { recursive: true });
-  mkdirSync(docs, { recursive: true });
-  // 使用真实的 registry 查询工具，验证独立仓库的 Python → Rondo 渲染链路。
-  writeFileSync(join(docs, "repo-context.yaml"), JSON.stringify({ repos: [
-    { repo_id: "root", repo_type: "root-workspace", repo_path: ".", responsibility: "root", keywords: [], not_responsible_for: [] },
-    { repo_id: "app", repo_type: "backend", repo_path: "业务 应用", repo_url: "http://tfs.test/tfs/C/P/_git/app", default_target_branch: "main", responsibility: "业务应用", keywords: [], not_responsible_for: [] },
-  ] }));
-  copyFileSync(new URL("../../tools/repo_registry.py", import.meta.url), join(tools, "repo_registry.py"));
-  writeFileSync(join(shared, "repo-registry.base.json"), JSON.stringify({
-    runtime: { multica_cli: "multica", rondo: "rondo" },
-    delivery: { app: { tfs_repo: "app" } },
-  }));
+  for (const name of ["analysis-publish", "native-workspace"]) mkdirSync(join(root, "skills", name), { recursive: true });
   writeFileSync(join(shared, "workspaces", "d1pilot.json"), JSON.stringify({
-    workspace_id: "ws-pilot",
-    multica_profile: "private", multica_server_url: "https://private.example",
-    skills: { "analysis-publish": "skill-id", "workspace-preparation": "workspace-skill-id" },
+    workspace_id: "ws-pilot", multica_profile: "private", multica_server_url: "https://private.example",
+    skills: { "analysis-publish": "skill-id", "native-workspace": "workspace-skill-id" },
   }));
-  const env = { MULTICA_REPO_ROOT: root, PYTHONUTF8: "0", PYTHONIOENCODING: "cp936" };
-  const localConfig = join(skill, "config", "repo-registry.json");
-  const preview = run(["workspace", "sync", "--workspace", "d1pilot", "--skill", "analysis-publish", "--dry-run"], env);
-  assert.equal(preview.code, 0, preview.stderr);
-  assert.equal(preview.body.result, "PASS");
-  assert.ok(preview.body.rendered.includes("analysis-publish/config/repo-registry.json"));
-  assert.equal(existsSync(localConfig), false, "dry-run must not write config");
-
-  const rendered = run(["workspace", "sync", "--workspace", "d1pilot", "--skill", "analysis-publish", "--local-only"], env);
-  assert.equal(rendered.code, 0, rendered.stderr);
-  const cfg = JSON.parse(readFileSync(localConfig, "utf8"));
-  assert.equal(cfg.runtime.workspace_id, "ws-pilot");
-  assert.equal(cfg.runtime.delivery_squad_id, undefined);
-  assert.equal(cfg.registry.app.default_target_branch, "main");
-  assert.equal(cfg.runtime.multica_profile, "private");
-  assert.equal(cfg.runtime.multica_server_url, "https://private.example");
-  assert.equal(cfg.registry.app.repo_path, "业务 应用");
-  assert.equal(cfg.registry.app.repo_url, "http://tfs.test/tfs/C/P/_git/app");
-
-  const workspaceRendered = run(["workspace", "sync", "--workspace", "d1pilot", "--skill", "workspace-preparation", "--local-only"], env);
-  assert.equal(workspaceRendered.code, 0, workspaceRendered.stderr);
-  assert.ok(workspaceRendered.body.rendered.includes("workspace-preparation/config/repo-registry.json"));
-  assert.deepEqual(JSON.parse(readFileSync(join(workspaceSkill, "config", "repo-registry.json"), "utf8")), cfg);
-});
-
-test("D1 workspace sync refuses missing registry base rather than guessing a registry", (t) => {
-  const root = fixture(t);
-  const shared = join(root, "workspace-config");
-  mkdirSync(join(shared, "workspaces"), { recursive: true });
-  mkdirSync(join(root, "skills", "analysis-publish"), { recursive: true });
-  writeFileSync(join(shared, "workspaces", "badpilot.json"), JSON.stringify({
-    workspace_id: "ws-pilot", skills: { "analysis-publish": "skill-id" },
-  }));
-  const r = run(["workspace", "sync", "--workspace", "badpilot", "--skill", "analysis-publish", "--dry-run"],
-    { MULTICA_REPO_ROOT: root });
-  assert.equal(r.code, 3);
-  assert.equal(r.body.result, "UNKNOWN");
-  assert.match(r.body.reason, /repo-registry base 不存在/);
+  for (const name of ["analysis-publish", "native-workspace"]) {
+    const result = run(["workspace", "sync-skills", "--workspace", "d1pilot", "--skill", name, "--dry-run"], { MULTICA_REPO_ROOT: root });
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(result.body.mode, "dry-run");
+    assert.equal(existsSync(join(root, "skills", name, "config", "repo-registry.json")), false);
+  }
 });
 
 test("D2 skill contracts: archive legacy and bind composable Analyst methods", () => {
@@ -171,7 +121,7 @@ test("D2 skill contracts: archive legacy and bind composable Analyst methods", (
     "--tfs-id <tfs.id>", "--change-ref <stable-id>", "同时传入",
     "cwd", "openspec schema which", "implicit",
     "openspec status", "openspec instructions", "openspec new change", "Conditional Design", "skip_specs", "specs/**/*.md",
-    "x-repositories", "docs/config/repo-context.yaml",
+    "x-repositories", "winning-dps-df-dataintegration",
   ]) assert.ok(spec.includes(expected), "spec-preparation missing: " + expected);
   assert.ok(!spec.includes("新建并绑定 Agent"));
   assert.ok(!spec.includes("config/repo-registry.json"), "spec preparation commands do not consume registry config");
@@ -184,7 +134,7 @@ test("D2 skill contracts: archive legacy and bind composable Analyst methods", (
   assert.ok(existsSync(join(ARCHIVED_SKILLS, "workitem-analysis", "references", "tasks-md-authoring-contract.md")));
   assert.match(spec, /当前 Artifact Instruction \/ Template/);
   const publish = FRONT("analysis-publish");
-  assert.match(publish, /rondo analysis publish --issue/);
+  assert.match(publish, /rondo openspec submit-review --change-ref/);
   assert.ok(!publish.includes("--mode requirement"), "source type is resolved by CLI");
   assert.match(publish, /无需手工 Git Add、Commit、Push 或例行预校验/);
   assert.match(FRONT("bug-analysis"), /替代根因/);

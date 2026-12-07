@@ -26,6 +26,11 @@ export function repositoryUrl(raw: unknown): URL {
   }
 }
 
+/** Repository name is the decoded final segment of the actual TFS Git URL. */
+export function repositoryName(raw: unknown): string {
+  return decodeURIComponent(repositoryUrl(raw).pathname.split("/").at(-1)!);
+}
+
 export function parseAnalysisSource(raw: unknown, changeRef?: string): AnalysisSource {
   let value: unknown;
   try { value = typeof raw === "string" ? JSON.parse(raw) : raw; }
@@ -43,8 +48,7 @@ export function parseAnalysisSource(raw: unknown, changeRef?: string): AnalysisS
 }
 
 export function readAnalysisSource(md: Record<string, unknown>): AnalysisSource {
-  if (typeof md["analysis.change_ref"] !== "string" || !md["analysis.change_ref"]) throw new UnknownError("缺少 analysis.change_ref");
-  return parseAnalysisSource(md["analysis.source"], md["analysis.change_ref"] as string);
+  return parseAnalysisSource(md["analysis.source"]);
 }
 
 /** 固定发布来源：仓库、分支、Commit 与 Change 必须一致。 */

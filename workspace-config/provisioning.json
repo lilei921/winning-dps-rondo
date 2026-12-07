@@ -10,13 +10,10 @@
     "pull-request",
     "codebase-explorer",
     "diagnosing-bugs",
-    "delivery-closeout",
-    "pr-status-sync",
+    "workitem-finalize",
     "requirement-analysis",
     "spec-preparation",
-    "tfs-sync",
-    "native-workspace",
-    "workspace-preparation"
+    "native-workspace"
   ],
   "agents": [
     {
@@ -71,18 +68,23 @@
       "dir": "tfs-sync-agent",
       "name": "TFS Sync Agent",
       "visibility": "workspace",
-      "skills": [
-        "tfs-sync"
-      ]
+      "skills": []
     },
     {
       "dir": "pr-status-sync-agent",
       "name": "PR Status Sync Agent",
       "visibility": "workspace",
       "skills": [
-        "pr-status-sync",
-        "delivery-closeout"
+        "workitem-finalize"
       ]
+    },
+    {
+      "dir": "vayne-agent",
+      "name": "Vayne",
+      "visibility": "workspace",
+      "skills": [],
+      "tfs_env": false,
+      "runtime_policy_key": "RONDO_RUNTIME_POLICY"
     }
   ],
   "squad": {
@@ -186,6 +188,13 @@
       "mode": "run_only",
       "prompt_file": "agents/pr-status-sync-agent/autopilot-prompt.md",
       "schedule_note": "*/15 * * * * Asia/Shanghai（同上）"
+    },
+    {
+      "title": "Vayne",
+      "agent": "Vayne",
+      "mode": "run_only",
+      "prompt_file": "agents/vayne-agent/autopilot-prompt.md",
+      "schedule_note": "*/10 8-9,17-18 * * *; 0 10,19 * * * Asia/Shanghai（人工启用，先完成黑灯计划 PoC）"
     }
   ]
 }

@@ -7,7 +7,7 @@ owner: winning\li_lei
 
 # Rondo CLI：安装与使用
 
-本目录提供 Multica 统一 CLI **rondo** 的安装、配置与常用操作说明；分发包（`.tgz`）按版本单独构建或分发，不保证随 Git 仓库提供。完整参数见 [COMMANDS.md](COMMANDS.md)。
+**rondo** 是面向 Multica 研发交付的确定性 CLI，提供交付校验、执行、事实管理及平台运维能力。本目录提供安装、配置与常用操作说明；分发包（`.tgz`）按版本单独构建或分发，不保证随 Git 仓库提供。完整参数见 [COMMANDS.md](COMMANDS.md)。
 源码与分发包位于根仓 `rondo/`（包 `@winning/rondo`，命令 `rondo`）。
 
 ## 1. 分发包与版本
@@ -47,7 +47,7 @@ rondo --help           # 命令总览
 rondo doctor           # 只读环境检查
 ```
 
-`rondo --version` 输出本地版本信息，无需连接 TFS；`doctor` 的检查项和要求以当前安装版本的帮助与输出为准。
+`rondo --version` 输出本地版本信息，无需连接 TFS；`--help` / `-h` 输出帮助并返回 0，不执行业务操作；`doctor` 的检查项和要求以当前安装版本的帮助与输出为准。
 
 ### 找不到命令
 
@@ -61,7 +61,7 @@ npm root -g                 # 全局 node_modules 实际位置
 
 ## 5. 运行期配置
 
-### 5.1 TFS 连接（query/repo/branch/pr/workitem 及 flow 内 TFS 调用）
+### 5.1 TFS 连接（repo/pr/workitem 及 flow 内 TFS 调用）
 
 全局安装包不含 `config/`，通常通过环境变量提供 TFS 连接信息；如使用外置配置文件，可设置 `TFS_CLI_CONFIG` 指向文件。凭证优先使用环境变量，禁止在命令行传递。
 
@@ -89,40 +89,24 @@ $env:MULTICA_REPO_ROOT = "D:/UserProgram/winning-platform-rondo"
 
 ### 5.3 Multica 交付命令
 
-需要 Repository Registry 的交付命令通过 `--config <repo-registry.json>` 指定配置。`delivery finalize`、`tfs writeback` 和 `pr reconcile-status` 使用当前 Multica Runtime，无需 Registry。其他 Registry 命令中，`runtime.workspace_id` 约束目标 Workspace，`registry` 描述业务仓库信息。例如：
+交付命令使用当前 Multica Run 的 `MULTICA_WORKSPACE_ID`、`MULTICA_SERVER_URL`（可选 `MULTICA_CLI_PATH`）。仓库配置以当前 Project Resource 为准，Requirement 的修改授权以已批准 OpenSpec Scope 为准；后续交付消费已登记的 PR Facts。业务仓 `repo_id` / `repo_key` 为完整 Git/TFS 仓库名称。TFS Sync Agent 通过 `RONDO_PROJECT_TITLE` 在当前 Workspace 解析目标 Project；provision 按分组补齐缺失变量，允许人工配置且不覆盖已有值。
 
-```json
-{
-  "runtime": {
-    "multica_cli": "multica",
-    "workspace_id": "<workspace-id>",
-    "delivery_squad_id": "<delivery-squad-id>",
-    "multica_server_url": "<server-url>"
-  },
-  "registry": {}
-}
-```
 
-按需设置 `runtime.multica_profile` 选择命名连接；不要依赖 CLI 默认 Workspace 代替明确配置。
-
-`workspace provision / sync` 和 `doctor` 可使用 `--profile <name>` 选择 Multica 连接配置（`doctor` 需同时提供 `--workspace-id`）。不要跨环境复用 Workspace Overlay。
+`workspace provision / sync-skills` 和 `doctor` 可使用 `--profile <name>` 选择 Multica 连接配置（`doctor` 需同时提供 `--workspace-id`）。不要跨环境复用 Workspace Overlay。
 
 ## 6. 常用命令
 
 以下为常见入口，全部参数以 [命令参考](COMMANDS.md) 为准：
 
 ```bash
-# 查询 TFS 工作项
-rondo query --wiql "SELECT [System.Id] FROM workitems WHERE [System.AssignedTo] = @me"
-
-# 只生成本地 Workspace 运行配置
-rondo workspace sync --workspace <name> --local-only
+# 预览 Workspace Skill 同步
+rondo workspace sync-skills --workspace <name> --dry-run
 
 # 检查 Skill 同步差异（只读）
-rondo workspace sync --workspace <name> --check
+rondo workspace sync-skills --workspace <name> --check
 
 # 更新现有 Skill 内容
-rondo workspace sync --workspace <name> [--skill <skill-name>]
+rondo workspace sync-skills --workspace <name> [--skill <skill-name>]
 
 # 新增 Skill 或修改 Agent 绑定时供给资源
 rondo workspace provision --workspace <name>
@@ -160,5 +144,5 @@ npm uninstall -g @winning/rondo
 | --- | --- |
 | [Rondo 命令参考](COMMANDS.md) | 命令组、参数、退出码与调用约束。 |
 | [TFS CLI 安装与运行操作手册](../archive/docs-2026-11-18/tfs-cli-operations-guide.md) | 凭证配置、自部署服务器、排障全文（命令面已并入 rondo）。 |
-| [Workspace 资产同步操作手册](../archive/docs-2026-11-18/workspace-sync-operations-guide.md) | `rondo workspace provision / sync` 日常运维。 |
+| [Workspace 资产同步操作手册](../archive/docs-2026-11-18/workspace-sync-operations-guide.md) | `rondo workspace provision / sync-skills` 日常运维。 |
 | [Multica + OpenSpec 索引](../README.md) | 本目录上级索引与资产清单。 |
