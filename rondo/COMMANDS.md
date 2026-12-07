@@ -38,7 +38,7 @@ rondo doctor --help
 | `runtime` | `get-context`、`check-checkout`、`check-daemon`、`reconcile` | Runtime / Daemon、Checkout 检查及主备协调 |
 | `openspec` | `resolve-identity`、`install-schema`、`validate`、`read`、`submit-review`、`publish` | OpenSpec Change、Schema 与工程工件管理 |
 | `repo` | `get`、`get-branch`、`fetch`、`push`、`prepare-archive` | Git 仓库查询、准备与受控操作 |
-| `workitem` | `sync-issue`、`apply-decision`、`approve`、`finalize`、`writeback`、`set-state`、`comment`、`create`、`link-commits`、`download-attachment` | 工作项同步、准入、批准、收口及回写操作 |
+| `workitem` | `sync-issue`、`apply-decision`、`approve`、`finalize`、`writeback`、`record`、`set-state`、`comment`、`create`、`link-commits`、`download-attachment` | 工作项同步、准入、批准、收口及回写操作 |
 | 顶级 | `doctor` | 环境体检 |
 
 ## 3. OpenSpec
@@ -127,6 +127,8 @@ rondo workitem apply-decision [--issue <key-or-id>] --decision <accepted|needs_h
 rondo workitem approve [--issue <key-or-id>] --comment-id <ID> --commit <SHA> --verify-required true|false [--waive-tasks 3.1,3.2]
 rondo workitem finalize --phase prepare|complete --issue <KEY> [--root-repo <path>]
 rondo workitem writeback --issue <KEY> [--root-repo <path>] [--inspect | --task-plan <plan.json>]
+rondo workitem record [--issue <key-or-id>] --inspect [--pr-url <url>]
+rondo workitem record [--issue <key-or-id>] --plan <plan.json>
 ```
 
 | 命令 | 功能 |
@@ -136,6 +138,7 @@ rondo workitem writeback --issue <KEY> [--root-repo <path>] [--inspect | --task-
 | `workitem approve` | 根据真实 Human 评论、获批 Commit 和明确的独立验收决定登记 Human Approval；按需记录完整任务豁免集合，并回读后将审核中的 Requirement 转入 `in_progress`，不启动 Run |
 | `workitem finalize` | `prepare` 核验交付并准备收口；`complete` 在外部回写完成后核验并结束交付 |
 | `workitem writeback` | 按交付事实回写 TFS 工作项、任务状态、工时及关联信息 |
+| `workitem record` | Human 触发的已完成独立 Issue 事后 TFS 补录，不参与 Finalize |
 
 `workitem sync-issue` 使用当前 Multica Runtime 与 `RONDO_PROJECT_TITLE`，每轮按 Title 唯一解析目标 Project；默认新建 Issue 停放 `backlog`，显式 `todo` 在初始化完成后激活。每轮最多处理 50 项。
 
@@ -169,7 +172,7 @@ rondo workitem finalize --phase complete --issue <KEY> --root-repo <path>
 ```bash
 rondo workitem set-state --id <id> --state <state> [--complete-with-estimate] [--project <project>]
 rondo workitem comment --id <id> --text-file <path> [--project <project>]
-rondo workitem create --type <type> --title <title> --parent <id> [--description-file <path>] [--estimate <hours>] [--project <project>]
+rondo workitem create --type <type> --title <title> [--parent <id>] [--description-file <path>] [--estimate <hours>] [--assigned-to <identity>] [--project <project>]
 rondo workitem link-commits --id <id> --repo <name|id> --sha <sha,sha,...> [--project <project>]
 rondo workitem download-attachment --url <attachment-url> --out <directory> [--name <file>]
 ```
@@ -178,7 +181,7 @@ rondo workitem download-attachment --url <attachment-url> --out <directory> [--n
 | --- | --- |
 | `workitem set-state` | 将 Work Item 更新到目标状态；`--complete-with-estimate` 同时核对并填写完成工时 |
 | `workitem comment` | 读取本地文件内容并写入 TFS Work Item History |
-| `workitem create` | 创建并关联父 Work Item 下的子工作项，可设置预估工时 |
+| `workitem create` | 创建需求/Bug 父项或关联父 Work Item 的子任务，可设置任务估时和人员 |
 | `workitem link-commits` | 将指定 Commit 通过 Artifact Link 关联到 Work Item，重复关联可跳过 |
 | `workitem download-attachment` | 下载工作项附件，按文件内容识别并解压 gzip 数据 |
 

@@ -9,6 +9,7 @@ import { TfsClient } from "../../clients/tfs.js";
 import { resolveMulticaRuntime, type MulticaRuntime } from "../../clients/runtime-context.js";
 import { MulticaClient as SharedMulticaClient } from "../../clients/multica.js";
 import { attachmentIdentity } from "../../tfs/attachments.js";
+import { isRecordedTfsItem } from "./record-identity.js";
 
 const REQUIRED_WI_FIELDS = ["id", "type", "title", "url", "state", "changedDate"] as const;
 
@@ -601,6 +602,11 @@ async function reconcile(client: MulticaClient, tfs: TfsClient, wiql: string): P
     let createdThisRun = false;
     let stage = "lookup";
     try {
+      // 补录父项在登记 Issue 关联之前也不能成为新的同步入口。
+      if (isRecordedTfsItem(wi.fields)) {
+        result.skipped.push({ tfs_id: tfsId, reason: "Multica 事后补录工作项" });
+        continue;
+      }
       const existing = client.findByTfsId(tfsId);
       if (existing === null) {
         stage = "create";
@@ -623,6 +629,10 @@ async function reconcile(client: MulticaClient, tfs: TfsClient, wiql: string): P
       issueId = String(existing.id);
       stage = "metadata";
       const current = existing.metadata ?? {};
+      if (current.source !== "tfs" && current["tfs.intake_pending"] !== "true") {
+        result.skipped.push({ tfs_id: tfsId, issue_id: issueId, reason: "非 TFS 来源 Issue，不覆盖原始正文" });
+        continue;
+      }
       const desired = buildMetadata(wi);
       const managedSame = MANAGED_METADATA_KEYS.every((k) => current[k] === desired[k]);
       // 正文过期判定：书签 tfs.body_at ≠ 当前 changedDate（旧版骨架正文无书签 → 一次性回填）

@@ -1,0 +1,30 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { assertRecordIssue, normalizeRecordPlan } from "./record.js";
+import { recordIdentity, isRecordedTfsItem } from "./record-identity.js";
+const sha="a".repeat(40), repo={project:"P",repo:"R",projectId:"p",repoId:"r"};
+const available=[{repo_key:"R",sha,repo,message:"",changed_paths:["a.ts"]}];
+const input={type:"需求",title:"优化",description:"已实现",assigned_to:"developer",tasks:[{summary:"实现",estimate_hours:2,commits:[{repo_key:"R",sha}]}]};
+test("record requires done independent issue",()=>{
+  assert.doesNotThrow(()=>assertRecordIssue({id:"i",status:"done",metadata:{}}));
+  for(const metadata of [{source:"tfs"},{"finalize.pending":"{}"},{"delivery.tfs_written":"true"},{"tfs.id":"42"}]) assert.throws(()=>assertRecordIssue({id:"i",status:"done",metadata}));
+  assert.throws(()=>assertRecordIssue({id:"i",status:"in_progress",metadata:{}}));
+});
+test("record plan needs actual exclusive commits, no OpenSpec required",()=>{
+  const plan=normalizeRecordPlan(input,"P",available,[]);
+  assert.equal(plan.tasks[0].estimate_hours,2);
+  assert.deepEqual(plan.tasks[0].source_refs,[]);
+  assert.throws(()=>normalizeRecordPlan(input,"P",[],[]));
+  assert.throws(()=>normalizeRecordPlan({...input,tasks:[]},"P",available,[]));
+  assert.throws(()=>normalizeRecordPlan({...input,tasks:[input.tasks[0],{...input.tasks[0],summary:"other"}]},"P",available,[]));
+  assert.deepEqual(normalizeRecordPlan({...input,type:"Bug",tasks:[]},"P",[],[]).tasks,[]);
+  assert.throws(()=>normalizeRecordPlan({...input,tasks:[{...input.tasks[0],completed_hours:3}]},"P",available,[]));
+});
+test("stable source tag excludes reverse sync without matching unrelated tags",()=>{
+  const a=recordIdentity("https://host/","w","i");
+  assert.equal(a,recordIdentity("https://host","w","i"));
+  assert.notEqual(a,recordIdentity("https://host","other","i"));
+  assert.equal(isRecordedTfsItem({"System.Tags":"other; "+a}),true);
+  assert.equal(isRecordedTfsItem({"System.Tags":"Multica-Record"}),true);
+  assert.equal(isRecordedTfsItem({"System.Tags":"Multica-Record-other"}),false);
+});
