@@ -129,6 +129,7 @@ rondo workitem finalize --phase prepare|complete --issue <KEY> [--root-repo <pat
 rondo workitem writeback --issue <KEY> [--root-repo <path>] [--inspect | --task-plan <plan.json>]
 rondo workitem record [--issue <key-or-id>] --inspect [--pr-url <url>] [--commit-url <url>]
 rondo workitem record [--issue <key-or-id>] --plan <plan.json>
+rondo workitem record [--issue <key-or-id>]
 ```
 
 | 命令 | 功能 |
@@ -138,11 +139,13 @@ rondo workitem record [--issue <key-or-id>] --plan <plan.json>
 | `workitem approve` | 根据真实 Human 评论、获批 Commit 和明确的独立验收决定登记 Human Approval；按需记录完整任务豁免集合，并回读后将审核中的 Requirement 转入 `in_progress`，不启动 Run |
 | `workitem finalize` | `prepare` 核验交付并准备收口；`complete` 在外部回写完成后核验并结束交付 |
 | `workitem writeback` | 按交付事实回写 TFS 工作项、任务状态、工时及关联信息 |
-| `workitem record` | Human 触发的已完成独立 Issue 事后 TFS 补录，不参与 Finalize |
+| `workitem record` | Human 触发的已完成独立 Issue 事后 TFS 需求及子任务补录，不参与 Finalize |
 
 `workitem sync-issue` 使用当前 Multica Runtime 与 `RONDO_PROJECT_TITLE`，每轮按 Title 唯一解析目标 Project；默认新建 Issue 停放 `backlog`，显式 `todo` 在初始化完成后激活。每轮最多处理 50 项。
 
 `workitem approve` 使用当前 Multica Runtime，要求 Gate 已通过，并核对真实成员批准评论、获批 Commit 及明确的独立验收决定；`--waive-tasks` 记录 Human 明确批准的完整任务豁免集合，并按固定批准版 Tasks 核验编号。同一评论可幂等重试，不允许改写已登记决定。成功回读后将审核中的 Issue 转入 `in_progress`，不发 Mention、不启动 Run，也不要求 Registry、Agent 或 Run 身份参数。
+
+`workitem record` 首次计划含 `title`、`description`、`assigned_to`、`tasks`，按需提供 `pr_urls`、`commit_urls`；CLI 固定创建需求，无需传入 `type`，显式非需求类型拒绝。任务含 `summary`、`description`、`estimate_hours`，可选 `completed_hours`、`commits`（`repo_key`、`sha`）。目标 `TFS_PROJECT` 显式配置。Commit 存在时核验独占，非代码任务不强制 Commit。无 `--inspect` 或 `--plan` 时恢复已登记计划。
 
 `workitem apply-decision` 的映射规则：
 
@@ -253,5 +256,3 @@ rondo doctor --require network_baseline --network-sample 5 --network-interval 50
 - `--network-sample`、`--network-interval` 仅用于 `network_baseline`，必须配合 `--require network_baseline`。
 - 不指定 `--output json` 或 `--format json` 时输出人类可读的文本结果。
 
-
-`rondo workitem record [--issue <key-or-id>]` 恢复已登记计划；首次计划含 type、title、description、assigned_to、tasks，按需提供 pr_urls、commit_urls。任务含 summary、description、estimate_hours，可选 completed_hours、commits（repo_key、sha）。目标 TFS_PROJECT 显式配置。Commit 存在时核验独占，非代码任务不强制 Commit。

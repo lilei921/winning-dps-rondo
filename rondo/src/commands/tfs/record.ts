@@ -25,7 +25,7 @@ interface WorkItem {
   fields?: Record<string, unknown>; childIds?: number[]; artifactLinks?: string[];
 }
 interface RecordPlan extends RequirementTaskPlan {
-  type: "需求" | "Bug"; title: string; description: string;
+  type: "需求"; title: string; description: string;
   assigned_to: string; project: string; pr_urls: string[]; commit_urls: string[];
 }
 interface Available { repo_key: string; sha: string; repo: VerifiedRepo; message: string; changed_paths: string[] }
@@ -42,23 +42,27 @@ export function assertRecordIssue(issue: IssueRecord): void {
   if (issue.status !== "done") throw new FailError("仅补录已完成的 Issue");
   if (md.source === "tfs" || md["finalize.pending"] || md["delivery.tfs_written"]) throw new FailError("正式 TFS 交付由现有流程负责，不进行事后补录");
   if (md.source !== undefined && md.source !== "issue") throw new FailError("Issue source 不属于已确认的直接 Issue 来源，不自动覆盖");
+  if (md["tfs.type"] !== undefined && md["tfs.type"] !== "需求") throw new FailError("仅支持 TFS 需求补录");
   if (md["tfs.id"] && !md[RECORD_PLAN]) throw new FailError("Issue 已关联其他 TFS 工作项，不自动认领或覆盖");
 }
-export function normalizeRecordPlan(value: unknown, project: string, available: Available[], knownUrls: string[], directUrls: string[] = []): RecordPlan {
-  const p = object(value);
-  const type = p.type;
-  if (type !== "需求" && type !== "Bug") throw new FailError("type 必须为需求或 Bug");
+function recordFields(p: Record<string, unknown>, project: string) {
+  if (p.type !== undefined && p.type !== "需求") throw new FailError("仅支持 TFS 需求补录，type 必须为需求");
   if (p.project !== undefined && p.project !== project) throw new FailError("补录项目必须与 TFS_PROJECT 一致");
   const title = str(p.title, "title");
   if (/[\r\n]/.test(title)) throw new FailError("标题不得换行");
   const description = str(p.description, "description", 20000);
   const assigned_to = str(p.assigned_to, "assigned_to");
   if (/[\r\n]/.test(assigned_to)) throw new FailError("人员身份非法");
-  if (!Array.isArray(p.tasks)) throw new FailError("tasks 必须是数组");
-  if (!p.tasks.length && type !== "Bug") throw new FailError("需求至少需要一项真实研发任务");
-  const tasks = p.tasks.length ? validateRequirementTaskPlan(p, null, available).tasks : [];
-  if (tasks.some(t => title.length + 3 + t.summary.length > 255)) throw new FailError("父项与任务拼接标题超过 255 字符");
-  return {type, title, description, assigned_to, project, pr_urls: knownUrls, commit_urls: directUrls, tasks};
+  return {type:"需求" as const, title, description, assigned_to, project};
+}
+function completeRecordPlan(p: Record<string, unknown>, fields: ReturnType<typeof recordFields>, available: Available[], knownUrls: string[], directUrls: string[]): RecordPlan {
+  const tasks = validateRequirementTaskPlan(p, null, available).tasks;
+  if (tasks.some(t => fields.title.length + 3 + t.summary.length > 255)) throw new FailError("父项与任务拼接标题超过 255 字符");
+  return {...fields, pr_urls: knownUrls, commit_urls: directUrls, tasks};
+}
+export function normalizeRecordPlan(value: unknown, project: string, available: Available[], knownUrls: string[], directUrls: string[] = []): RecordPlan {
+  const p=object(value);
+  return completeRecordPlan(p,recordFields(p,project),available,knownUrls,directUrls);
 }
 async function query(wiql: string, project: string): Promise<WorkItem[]> {
   const rows = await cmdQuery({wiql, project});
@@ -76,7 +80,7 @@ async function findParent(tag: string, project: string): Promise<WorkItem | unde
   if (hits.length > 1) throw new FailError("补录父工作项身份重复");
   if (rows.length !== hits.length) throw new UnknownError("补录标签查询出现非精确匹配");
   const parent = hits[0];
-  if (parent && (parent.project !== project || parent.parentId !== null || !["需求","Bug"].includes(parent.type ?? ""))) throw new FailError("已有补录父项类型、项目或层级冲突");
+  if (parent && (parent.project !== project || parent.parentId !== null || parent.type !== "需求")) throw new FailError("已有补录父项类型、项目或层级冲突");
   return parent;
 }
 function assignedMatches(fields: Record<string, unknown> | undefined, identity: string): boolean {
@@ -156,11 +160,9 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
   const issue = multica.getIssue(issueRef);
   assertRecordIssue(issue);
   const md = issue.metadata!;
-  const tag = recordIdentity(runtime.multica_server_url!, runtime.workspace_id!, issue.id);
-  let parent = await findParent(tag, project);
-  if (md["tfs.id"] && (!parent || String(parent.id) !== md["tfs.id"])) throw new FailError("Issue TFS 关联与补录父项冲突");
   const stored = readPlan(md[RECORD_PLAN]);
   const saved = stored ? object(stored) : undefined;
+  if (saved && saved.type !== "需求") throw new FailError("已登记计划不是需求补录，不自动修改");
   let pending = saved?.pending_create as number | undefined;
   if (pending !== undefined && (!Number.isSafeInteger(pending) || pending < 0 || !Array.isArray(saved?.tasks) || pending > saved.tasks.length)) throw new UnknownError("补录创建恢复标记非法");
   const savedPlan = saved ? Object.fromEntries(Object.entries(saved).filter(([k])=>k!=="pending_create")) : undefined;
@@ -169,11 +171,15 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
   const sourcePlan = inspect ? {...savedPlan, pr_urls:extraUrls ?? savedPlan?.pr_urls, commit_urls:extraCommits ?? savedPlan?.commit_urls} : object(submitted);
   const urls = readUrls(sourcePlan, issue);
   const directUrls=readDirectUrls(sourcePlan.commit_urls);
+  const fields=inspect ? undefined : recordFields(sourcePlan,project);
+  const tag = recordIdentity(runtime.multica_server_url!, runtime.workspace_id!, issue.id);
+  let parent = await findParent(tag, project);
+  if (md["tfs.id"] && (!parent || String(parent.id) !== md["tfs.id"])) throw new FailError("Issue TFS 关联与补录父项冲突");
   const available = await inspectCommits(api, urls, directUrls);
   if (inspect) return {result:"PASS", issue, comments:multica.listComments(issue.id), project,
     parent:parent ?? null, saved_plan:savedPlan ?? null, pending_create:pending ?? null, pr_urls:urls, commit_urls:directUrls,
     commits: await Promise.all(available.map(async c => ({...c, owners:await commitTaskOwners(api,c.repo,c.sha)})))};
-  const plan = normalizeRecordPlan(submitted, project, available, urls, directUrls);
+  const plan = completeRecordPlan(sourcePlan,fields!,available,urls,directUrls);
   const serialized = JSON.stringify(plan);
   if (savedPlan && JSON.stringify(savedPlan) !== serialized && (parent || pending !== undefined || md["tfs.id"])) throw new FailError("已登记且存在写入的补录计划不同，不自动覆盖");
   if (parent && !saved) throw new FailError("发现补录父项但本 Issue 无已登记计划，需人工核对");
@@ -200,7 +206,7 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
       return await cmdWorkItemCreate({...o,project:o.project ?? project,type:"任务",assignedTo:plan.assigned_to}) as WorkItem;
     },
   };
-  const priorIds = parent && plan.tasks.length ? await findExistingPlannedTasks(adapter,tag,null,parent.id,plan) : plan.tasks.map(()=>null);
+  const priorIds = parent ? await findExistingPlannedTasks(adapter,tag,null,parent.id,plan) : plan.tasks.map(()=>null);
   // Before any creation, verify all selected commits are unowned or already owned by the exact planned child.
   for (let i=0;i<selected.length;i++) for (const c of selected[i]) {
     const owners = await commitTaskOwners(api,c.repo,c.sha);
@@ -239,7 +245,7 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
     if (md[key] !== value) { multica.setMetadata(issue.id,key,value); md[key] = value; }
   }
   assertFresh();
-  const materialized = plan.tasks.length ? await ensurePlannedDeliveryTasks(adapter,tag,null,parent.id,plan,{beforeCreate:i=>savePlan(i+1),afterCreate:()=>savePlan(),rejected:()=>savePlan()}) : {ids:[],created:[],reused:[]};
+  const materialized = await ensurePlannedDeliveryTasks(adapter,tag,null,parent.id,plan,{beforeCreate:i=>savePlan(i+1),afterCreate:()=>savePlan(),rejected:()=>savePlan()});
   for (let i=0;i<materialized.ids.length;i++) {
     const id = materialized.ids[i], task = plan.tasks[i], commits=selected[i];
     const hours=task.completed_hours ?? task.estimate_hours;
@@ -266,7 +272,7 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
     if (!Array.isArray(after.artifactLinks) || after.artifactLinks.some(url=>{const link=parseCommitArtifact(url);return !link || !expected.has(commitKey(link));}) || commits.some(c=>!hasExactArtifactLink(after.artifactLinks,{...c.repo,sha:c.sha}))) throw new UnknownError("任务 Commit 关联未确认: "+id);
   }
   assertFresh();
-  const target = plan.type==="Bug" ? "活动" : "已解决";
+  const target = "已解决";
   const current = await byId(parent.id,project);
   if (current.state !== target && !["已验证","已关闭"].includes(current.state ?? "")) {
     if (!["已建议","活动","已分析"].includes(current.state ?? "")) throw new FailError("父项当前状态不允许自动推进");
@@ -278,7 +284,7 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
   return {result:"PASS",issue:issue.identifier ?? issue.id,parent:{id:parent.id,url:parent.url,state:finalParent.state},tasks:materialized.ids.map((id,i)=>({id,summary:plan.tasks[i].summary,estimate_hours:plan.tasks[i].estimate_hours,completed_hours:plan.tasks[i].completed_hours ?? plan.tasks[i].estimate_hours,hours_basis:plan.tasks[i].completed_hours === undefined ? "estimated" : "actual"})),issue_status:"done"};
 }
 export function registerTfsRecord(group:Command): void {
-  group.command("record").description("对已完成的独立 Issue 补录 TFS 研发记录")
+  group.command("record").description("对已完成的独立 Issue 补录 TFS 需求及研发任务")
     .option("--issue <key-or-id>","默认当前 Issue")
     .option("--inspect","只读检查")
     .option("--pr-url <url>","补充待核验 PR URL（可重复）",(v:string,prev:string[])=>[...prev,v],[])

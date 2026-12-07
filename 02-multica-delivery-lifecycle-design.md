@@ -224,7 +224,7 @@ CLI 一次读取 Agent / Runtime 列表，按准确名称与 ID 校验；当前�
 
 ### 目标与边界
 
-人工直接创建 Issue 并由适用 Agent 完成研发后，通过 Human @mention 请求 TFS Record Agent 补录。研发入口、标准 TFS 驱动交付、PR Status Sync 和各专业 Agent 保持独立。补录只针对已 done 且非 TFS 来源的独立 Issue；不推进/重开 Issue，不改 Owner、正文或 OpenSpec，不介入原有 Finalize。Agent 不加入 Squad，不设 Autopilot，不新增 Skill。
+人工直接创建 Issue 并由适用 Agent 完成研发后，通过 Human @mention 请求 TFS Record Agent 补录。研发入口、标准 TFS 驱动交付、PR Status Sync 和各专业 Agent 保持独立。补录只针对已 done 且非 TFS 来源的独立 Issue，仅创建 TFS 需求及子任务（包括 Human 要求补录为需求的实际缺陷修复内容）；不推进/重开 Issue，不改 Owner、正文或 OpenSpec，不介入原有 Finalize。Agent 不加入 Squad，不设 Autopilot，不新增 Skill。
 
 ```mermaid
 flowchart TD
@@ -233,16 +233,16 @@ flowchart TD
   C -->|Human @mention| D[TFS Record Agent]
   D --> E[Inspect / 语义归纳 / 任务估算]
   E --> F[Rondo workitem record]
-  F --> G[TFS 父项 / 子任务 / 工时 / Commit]
+  F --> G[TFS 需求 / 子任务 / 工时 / Commit]
   G --> H[原 Issue 补录回执]
 ```
 
 ### 执行契约
 
 - `rondo workitem record --inspect [--issue <key-or-id>] [--pr-url <url>] [--commit-url <url>]` 只读返回当前 Issue、评论、已有父项、固定计划与已核验 completed PR 或直接交付 Commit 候选和既有归属。无显式 Issue 时用原生 Runtime 上下文。无需 Checkout；OpenSpec 存在时 Agent 按需读取真实工程契约。
-- `rondo workitem record --plan <plan.json> [--issue <key-or-id>]` 使用配置的 TFS_PROJECT，计划含 `type/title/description/assigned_to/pr_urls/commit_urls/tasks`，每项任务含 `summary/description/estimate_hours`，可选 `completed_hours/commits[{repo_key,sha}]`。人员身份须由 Human 或已核实记录提供。已登记 PR 自动纳入；未登记可补充真实 PR URL。直接交付可提供 TFS Commit URL，CLI 核验完整 SHA、真实仓库与实际改动，Agent 根据 Issue 真实研发事实确认交付归属；不凭 Run Duration 生成工时。需求至少一项真实任务，1–5 项、0.5–4 小时/项为建议而非门禁；Commit 可缺省，已有则全局独占。Bug 默认无任务，按 Human 要求补录。实际工时有明确依据时填写 completed_hours，否则估算回填。
-- 首次外部写入前固定 `tfs.record_plan`，父项同时写稳定来源标签及 Issue 引用，按标签精确认领；已有关联但不属于本补录计划的父项不自动修改。子任务复用现有稳定身份创建、父子关系、Commit 独占及工时回读能力，不依赖 OpenSpec。需求目标已解决、Bug 活动、已完成任务已关闭（RW=0，CW 为已确认实际工时或 OE 估算回填），不降级已验证/关闭父项。
+- `rondo workitem record --plan <plan.json> [--issue <key-or-id>]` 使用配置的 TFS_PROJECT，计划含 `title/description/assigned_to/tasks`，按需提供 `pr_urls/commit_urls`；CLI 固定类型为 `需求`，输入无需 `type`，显式非需求类型拒绝，每项任务含 `summary/description/estimate_hours`，可选 `completed_hours/commits[{repo_key,sha}]`。人员身份须由 Human 或已核实记录提供。已登记 PR 自动纳入；未登记可补充真实 PR URL。直接交付可提供 TFS Commit URL，CLI 核验完整 SHA、真实仓库与实际改动，Agent 根据 Issue 真实研发事实确认交付归属；不凭 Run Duration 生成工时。需求至少一项真实任务，1–5 项、0.5–4 小时/项为建议而非门禁；Commit 可缺省，已有则全局独占。实际工时有明确依据时填写 completed_hours，否则估算回填。
+- 首次外部写入前固定 `tfs.record_plan`，父项同时写稳定来源标签及 Issue 引用，按标签精确认领；已有关联但不属于本补录计划的父项不自动修改。子任务复用现有稳定身份创建、父子关系、Commit 独占及工时回读能力，不依赖 OpenSpec。需求目标已解决、已完成任务已关闭（RW=0，CW 为已确认实际工时或 OE 估算回填），不降级已验证/关闭父项。
 - 回读确认父项后登记 `source=issue` 及 `tfs.id/type/url`；TFS 同步创建的 Issue 继续使用 `source=tfs`，不新增 `tfs.source`。已有冲突来源不覆盖，保留 Issue 原状态和交付事实。Sync 识别父项标签，不创建反向 Issue；非 TFS 来源不覆盖原正文。重复触发复用固定计划和既有 TFS 记录，部分失败仅恢复缺失操作；已有计划可直接运行 record 恢复。计划内 pending_create 仅在创建前记录父项（0）或子项序号，确认已创建或明确拒绝时清除；未知且查无稳定身份时停止，人工核实无写入后才清除该标记。不盲目 POST。同步先过滤补录标签再取前 50 项；独立 Issue 不进入正式 Finalize。
-- 同一 Issue 补录必须串行；正式部署前验证 Done Issue 原生 @mention、运行时串行性、TFS 2018 标签查询、需求/Bug 必填字段及人员归属，未验证前不启用生产补录。无需新增状态机或第三事实库。
+- 同一 Issue 补录必须串行；正式部署前验证 Done Issue 原生 @mention、运行时串行性、TFS 2018 标签查询、需求及子任务必填字段、人员归属，未验证前不启用生产补录。无需新增状态机或第三事实库。
 
 第一阶段不自动认领无本补录身份的既有父项，不增加批量补录或独立状态机；按真实场景验证后再扩展。正式研发管理规则及原有 TFS Writeback 保持不变。
