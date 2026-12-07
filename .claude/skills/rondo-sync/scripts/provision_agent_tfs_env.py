@@ -260,8 +260,9 @@ def main() -> None:
             if s.returncode != 0:
                 policy_failed.append((name, [f"env set: {s.stderr.strip()[:120]}"]))
                 continue
+            # 回读需明文值才能比对（CLI 默认缓存 ****），--show-values 仅用于本地校验
             v = run_read(["multica", "agent", "env", "get", aid,
-                          "--workspace-id", ws_id, "--output", "json"])
+                          "--workspace-id", ws_id, "--show-values", "--output", "json"])
             got = json.loads(v.stdout).get("custom_env") or {}
             if got.get(key) != value:
                 policy_failed.append((name, ["策略键回读不一致"]))
@@ -300,7 +301,7 @@ def main() -> None:
 
         # 回读校验：只比对键与值是否生效，不输出值
         v = run_read(["multica", "agent", "env", "get", aid,
-                 "--workspace-id", ws_id, "--output", "json"])
+                 "--workspace-id", ws_id, "--show-values", "--output", "json"])
         env = json.loads(v.stdout).get("custom_env") or {}
         bad = [k for k in changed if env.get(k) != desired[k]]
         if bad:
