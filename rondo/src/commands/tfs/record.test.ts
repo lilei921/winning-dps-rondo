@@ -18,6 +18,8 @@ test("record requires done independent issue",()=>{
 test("record tasks can omit commits; linked commits remain exclusive",()=>{
   const plan=normalizeRecordPlan(input,"P",available,[]);
   assert.equal(plan.tasks[0].estimate_hours,2);
+  const {type: _type,...withoutType}=input;
+  assert.deepEqual(normalizeRecordPlan(withoutType,"P",available,[]),plan);
   assert.deepEqual(plan.tasks[0].source_refs,[]);
   assert.throws(()=>normalizeRecordPlan(input,"P",[],[]));
   const noCommit=normalizeRecordPlan({...input,tasks:[{summary:"调查",description:"核实数据",estimate_hours:8,completed_hours:6}]},"P",[],[]);
@@ -45,7 +47,7 @@ test("direct commit URL requires exact collection and full SHA",()=>{
   assert.equal(parseDirectCommitUrl("http://other/P/_git/R/commit/"+sha,base),null);
 });
 
-const recordInput={type:"需求",title:"数据排查",description:"排查现场数据问题",assigned_to:"developer",
+const recordInput={title:"数据排查",description:"排查现场数据问题",assigned_to:"developer",
   tasks:[{summary:"核查数据",description:"比对原始记录",estimate_hours:8,completed_hours:6},
          {summary:"验证结果",description:"复核口径",estimate_hours:2}]};
 const estimateKey="Microsoft.VSTS.Scheduling.OriginalEstimate";
@@ -61,7 +63,7 @@ function mockRecord(t: TestContext) {
   type FakeItem={id:number;fields:Record<string,any>;relations:Array<{rel:string;url:string}>};
   const items:FakeItem[]=[];
   const hidden=new Set<number>();
-  let attempts=0, patches=0, failure:"before-parent"|"lost-parent"|"lost-task"|"reject-parent"|undefined;
+  let attempts=0, patches=0, queries=0, failure:"before-parent"|"lost-parent"|"lost-task"|"reject-parent"|undefined;
   t.mock.method(MulticaClient.prototype,"getIssue",()=>structuredClone(issue));
   t.mock.method(MulticaClient.prototype,"listComments",()=>[]);
   t.mock.method(MulticaClient.prototype,"setMetadata",(_id:string,k:string,v:string)=>{
@@ -73,6 +75,7 @@ function mockRecord(t: TestContext) {
   const visible=()=>items.filter(x=>!hidden.has(x.id));
   t.mock.method(TfsClient.prototype,"getWitApi",async()=>({
     queryByWiql:async({query}:{query:string})=>{
+      queries++;
       const ids=query.match(/\bIN \(([\d,]+)\)/)?.[1]?.split(",").map(Number);
       const id=query.match(/\[System.Id\] = (\d+)/)?.[1];
       const tag=query.match(/CONTAINS '([^']+)'/)?.[1];
@@ -113,7 +116,7 @@ function mockRecord(t: TestContext) {
     }
     throw new Error("unexpected "+method+" "+raw);
   });
-  return {issue,items,hidden,get attempts(){return attempts},get patches(){return patches},fail:(value:typeof failure)=>{failure=value;},saved:()=>JSON.parse(issue.metadata!["tfs.record_plan"])};
+  return {issue,items,hidden,get attempts(){return attempts},get patches(){return patches},get queries(){return queries},fail:(value:typeof failure)=>{failure=value;},saved:()=>JSON.parse(issue.metadata!["tfs.record_plan"])};
 }
 test("真实 record 执行闭环：无 Commit、任务描述、实际/估算工时及重复执行",async t=>{
   const f=mockRecord(t);
@@ -121,6 +124,8 @@ test("真实 record 执行闭环：无 Commit、任务描述、实际/估算工�
   assert.equal(result.result,"PASS");
   assert.equal(f.issue.metadata!.source,"issue");
   assert.equal(f.issue.metadata!["tfs.id"],"100");
+  assert.equal(f.issue.metadata!["tfs.type"],"需求");
+  assert.equal(f.saved().type,"需求");
   assert.equal(f.issue.status,"done");
   assert.equal(f.issue.assignee_id,"engineer");
   assert.equal(f.items.length,3);
@@ -178,4 +183,14 @@ test("record rejects Bug plans and existing Bug associations without external wr
   f.issue.metadata!["tfs.type"]="Bug";
   await assert.rejects(executeRecord("i",false,recordInput),/仅支持 TFS 需求补录/);
   assert.equal(f.attempts,0);assert.equal(f.patches,0);
+  assert.equal(f.queries,0);
+});
+
+test("record rejects an existing tagged Bug parent without creating a requirement",async t=>{
+  const f=mockRecord(t);
+  const tag=recordIdentity("https://multica.test","w","i");
+  f.items.push({id:100,fields:{"System.WorkItemType":"Bug","System.TeamProject":"P","System.Tags":"Multica-Record; "+tag},relations:[]});
+  await assert.rejects(executeRecord("i",false,recordInput),/已有补录父项类型、项目或层级冲突/);
+  assert.equal(f.attempts,0);assert.equal(f.patches,0);
+  assert.deepEqual(f.issue.metadata,{});
 });
