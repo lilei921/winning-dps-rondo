@@ -39,7 +39,7 @@ function str(value: unknown, name: string, max = 255): string {
 }
 export function assertRecordIssue(issue: IssueRecord): void {
   const md = requireIssueMetadata(issue);
-  if (issue.status !== "done") throw new FailError("仅补录已完成的 Issue");
+  if (issue.status !== "in_review" && issue.status !== "done") throw new FailError("仅补录待审核或已完成的独立 Issue（in_review/done）");
   if (md.source === "tfs" || md["finalize.pending"] || md["delivery.tfs_written"]) throw new FailError("正式 TFS 交付由现有流程负责，不进行事后补录");
   if (md.source !== undefined && md.source !== "issue") throw new FailError("Issue source 不属于已确认的直接 Issue 来源，不自动覆盖");
   if (md["tfs.type"] !== undefined && md["tfs.type"] !== "需求") throw new FailError("仅支持 TFS 需求补录");
@@ -210,6 +210,7 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
     if (latest.id !== issue.id || latest.metadata?.source !== md.source || latest.metadata?.pr !== md.pr ||
         (latest.metadata?.[RECORD_PLAN] ?? "") !== (md[RECORD_PLAN] ?? "") ||
         ["tfs.id","tfs.type","tfs.url"].some(key=>latest.metadata?.[key] !== md[key])) throw new UnknownError("补录期间 Issue 身份或关联变化");
+    return latest;
   };
   const savePlan = (next?: number) => {
     assertFresh();
@@ -304,11 +305,11 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
   }
   const finalParent = await byId(parent.id,project);
   if (![target,"已验证","已关闭"].includes(finalParent.state ?? "")) throw new UnknownError("TFS 父项状态未确认");
-  assertFresh();
-  return {result:"PASS",issue:issue.identifier ?? issue.id,parent:{id:parent.id,url:parent.url,state:finalParent.state},tasks:materialized.ids.map((id,i)=>({id,summary:plan.tasks[i].summary,estimate_hours:plan.tasks[i].estimate_hours,completed_hours:plan.tasks[i].completed_hours ?? plan.tasks[i].estimate_hours,hours_basis:plan.tasks[i].completed_hours === undefined ? "estimated" : "actual"})),issue_status:"done"};
+  const finalIssue = assertFresh();
+  return {result:"PASS",issue:issue.identifier ?? issue.id,parent:{id:parent.id,url:parent.url,state:finalParent.state},tasks:materialized.ids.map((id,i)=>({id,summary:plan.tasks[i].summary,estimate_hours:plan.tasks[i].estimate_hours,completed_hours:plan.tasks[i].completed_hours ?? plan.tasks[i].estimate_hours,hours_basis:plan.tasks[i].completed_hours === undefined ? "estimated" : "actual"})),issue_status:finalIssue.status};
 }
 export function registerTfsRecord(group:Command): void {
-  group.command("record").description("对已完成的独立 Issue 补录 TFS 需求及研发任务")
+  group.command("record").description("对待审核或已完成的独立 Issue 补录 TFS 需求及研发任务")
     .option("--issue <key-or-id>","默认当前 Issue")
     .option("--inspect","只读检查")
     .option("--pr-url <url>","补充待核验 PR URL（可重复）",(v:string,prev:string[])=>[...prev,v],[])

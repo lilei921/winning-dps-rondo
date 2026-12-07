@@ -9,12 +9,13 @@ const sha="a".repeat(40), sha2="b".repeat(40), repo={project:"P",repo:"R",projec
 const commitUrl=(id:string)=>"http://tfs.test/tfs/C/P/_git/R/commit/"+id;
 const available=[{repo_key:"R",sha,repo,message:"",changed_paths:["a.ts"]}];
 const input={type:"需求",title:"优化",description:"已实现",tasks:[{summary:"实现",description:"真实研发内容",estimate_hours:2,commits:[{repo_key:"R",sha}]}]};
-test("record requires done independent issue",()=>{
-  assert.doesNotThrow(()=>assertRecordIssue({id:"i",status:"done",metadata:{}}));
-  assert.doesNotThrow(()=>assertRecordIssue({id:"i",status:"done",metadata:{source:"issue"}}));
-  assert.throws(()=>assertRecordIssue({id:"i",status:"done",metadata:{source:"other"}}));
-  for(const metadata of [{source:"tfs"},{"finalize.pending":"{}"},{"delivery.tfs_written":"true"},{"tfs.id":"42"}] as Record<string,string>[]) assert.throws(()=>assertRecordIssue({id:"i",status:"done",metadata}));
-  assert.throws(()=>assertRecordIssue({id:"i",status:"in_progress",metadata:{}}));
+test("record accepts in_review and done independent issues only",()=>{
+  for(const status of ["in_review","done"]) {
+    assert.doesNotThrow(()=>assertRecordIssue({id:"i",status,metadata:{}}));
+    assert.doesNotThrow(()=>assertRecordIssue({id:"i",status,metadata:{source:"issue"}}));
+    for(const metadata of [{source:"other"},{source:"tfs"},{"finalize.pending":"{}"},{"delivery.tfs_written":"true"},{"tfs.id":"42"}] as Record<string,string>[]) assert.throws(()=>assertRecordIssue({id:"i",status,metadata}));
+  }
+  for(const status of ["todo","in_progress","cancelled"]) assert.throws(()=>assertRecordIssue({id:"i",status,metadata:{}}));
 });
 test("record tasks require real exclusive commits without mandatory OpenSpec or a 4h cap",()=>{
   const plan=normalizeRecordPlan(input,"P",available,[]);
@@ -245,4 +246,23 @@ test("LEI-72：一个 Commit 对应一个任务，恢复不重新指派已有工
   assert.equal(f.items[1].fields["System.AssignedTo"],"other");
   assert.equal(f.patches,patches);
   assert.equal(f.identityReads,1);
+});
+
+test("in_review Issue 可补录并恢复，CLI 返回实际状态且不推进 Issue",async t=>{
+  const f=mockRecord(t);
+  f.issue.status="in_review";
+  const inspect=await executeRecord("i",true,undefined,undefined,recordInput.commit_urls);
+  assert.equal(inspect.result,"PASS");
+  assert.equal(f.attempts,0);
+  const result=await executeRecord("i",false,recordInput);
+  assert.equal(result.result,"PASS");
+  assert.equal(result.issue_status,"in_review");
+  assert.equal(f.issue.status,"in_review");
+  assert.equal(f.items.length,3);
+  const patches=f.patches;
+  f.issue.status="done";
+  const recovered=await executeRecord("i",false);
+  assert.equal(recovered.issue_status,"done");
+  assert.equal(f.attempts,3);
+  assert.equal(f.patches,patches);
 });
