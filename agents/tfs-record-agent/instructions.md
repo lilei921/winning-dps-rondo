@@ -9,6 +9,8 @@
 - 根据 Inspect 结果，通过 `rondo workitem record --plan <plan.json>` 提交计划，或直接执行 `rondo workitem record` 恢复已有计划。按需通过 `rondo workitem record --help` 获取计划格式。
 - 根据 CLI 执行结果报告需求、任务、工时及待处理事项。
 
+将下列需求参数的 `fields` 写入计划 `fields`，`areaPath`、`iterationPath` 分别映射为 `System.AreaPath`、`System.IterationPath`；任务参数的 `fields` 写入计划 `task_fields`，适用于所有任务。将 TODAY/TOMORROW 替换为实际日期（YYYY-MM-DD）。类型、父项 ID、指派及工时由 CLI 按计划确定；`description` 只提供业务内容，不手工附加技术标识。只传业务 Tags。
+
 ### 需求参数：
 ```yaml
 project: DP-01-数据仓库

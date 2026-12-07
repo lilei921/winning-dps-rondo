@@ -11,12 +11,12 @@ import { resolveMulticaRuntime } from "../../clients/runtime-context.js";
 import { TfsClient } from "../../tfs/client.js";
 import { cmdQuery } from "../../tfs/api/query.js";
 import { cmdPrGet, parseTfsPrWebUrl } from "../../tfs/api/pr.js";
-import { cmdWorkItemCreate, cmdWorkItemSetState, cmdWorkItemLinkCommits, WorkItemCreateRejected } from "../../tfs/api/workitem.js";
+import { cmdWorkItemCreate, cmdWorkItemSetState, cmdWorkItemLinkCommits, WorkItemCreateRejected, normalizeCreateFields, type CreateFields } from "../../tfs/api/workitem.js";
 import { verifiedRepo, prChangedCommits, verifiedChangedCommit, commitTaskOwners, hasExactArtifactLink, type VerifiedRepo } from "../../tfs/api/commit-facts.js";
 import { parseCommitArtifact, commitKey } from "../../tfs/api/commit-identity.js";
 import { registeredPrs } from "../pr/facts.js";
 import { validateRequirementTaskPlan, ensurePlannedDeliveryTasks, findExistingPlannedTasks, type RequirementTaskPlan } from "./requirement-tasks.js";
-import { RECORD_TAG, RECORD_PLAN, recordIdentity, recordTags } from "./record-identity.js";
+import { RECORD_PLAN, recordIdentity, recordIdentities } from "./record-identity.js";
 
 interface WorkItem {
   id: number; type?: string | null; title?: string | null; project?: string | null;
@@ -27,6 +27,7 @@ interface WorkItem {
 interface RecordPlan extends RequirementTaskPlan {
   type: "需求"; title: string; description: string;
   project: string; pr_urls: string[]; commit_urls: string[];
+  fields?: CreateFields; task_fields?: CreateFields;
 }
 interface Available { repo_key: string; sha: string; repo: VerifiedRepo; message: string; changed_paths: string[] }
 function object(value: unknown): Record<string, unknown> {
@@ -51,7 +52,8 @@ function recordFields(p: Record<string, unknown>, project: string) {
   const title = str(p.title, "title");
   if (/[\r\n]/.test(title)) throw new FailError("标题不得换行");
   const description = str(p.description, "description", 20000);
-  return {type:"需求" as const, title, description, project};
+  const fields = normalizeCreateFields(p.fields), taskFields = normalizeCreateFields(p.task_fields);
+  return {type:"需求" as const, title, description, project, ...(fields === undefined ? {} : {fields}), ...(taskFields === undefined ? {} : {task_fields:taskFields})};
 }
 function completeRecordPlan(p: Record<string, unknown>, fields: ReturnType<typeof recordFields>, available: Available[], knownUrls: string[], directUrls: string[]): RecordPlan {
   const tasks = validateRequirementTaskPlan(p, null, available).tasks;
@@ -72,19 +74,18 @@ async function byId(id: number, project: string): Promise<WorkItem> {
   if (found.length !== 1 || found[0].id !== id) throw new UnknownError("TFS 工作项身份不可确认: " + id);
   return found[0];
 }
-async function findParent(tag: string, project: string): Promise<WorkItem | undefined> {
-  const rows = await query("SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.Tags] CONTAINS '" + tag + "'", project);
-  const hits = rows.filter(w => recordTags(w.fields).includes(tag.toLowerCase()));
+async function findParent(identity: string, project: string): Promise<WorkItem | undefined> {
+  const rows = await query("SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.Description] CONTAINS '" + identity + "'", project);
+  const hits = rows.filter(w => recordIdentities(w.fields).includes(identity));
   if (hits.length > 1) throw new FailError("补录父工作项身份重复");
-  if (rows.length !== hits.length) throw new UnknownError("补录标签查询出现非精确匹配");
+  if (rows.length !== hits.length) throw new UnknownError("补录描述身份查询出现非精确匹配");
   const parent = hits[0];
   if (parent && (parent.project !== project || parent.parentId !== null || parent.type !== "需求")) throw new FailError("已有补录父项类型、项目或层级冲突");
   return parent;
 }
 function assertParent(parent: WorkItem, plan: RecordPlan, tag: string): void {
   if (parent.type !== plan.type || parent.title !== plan.title || parent.project !== plan.project ||
-      parent.parentId !== null || !recordTags(parent.fields).includes(tag.toLowerCase()) ||
-      !String(parent.fields?.["System.Description"] ?? "").includes(tag)) throw new FailError("已有补录父项与已登记计划冲突");
+      parent.parentId !== null || !recordIdentities(parent.fields).includes(tag)) throw new FailError("已有补录父项与已登记计划冲突");
 }
 function readPlan(raw?: string): unknown {
   if (!raw) return undefined;
@@ -190,8 +191,10 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
   if (!inspect && submitted === undefined) throw new FailError("首次补录需要 --plan <path>");
   const fields=inspect ? undefined : recordFields(object(submitted),project);
   const tag = recordIdentity(runtime.multica_server_url!, runtime.workspace_id!, issue.id);
-  let parent = await findParent(tag, project);
-  if (md["tfs.id"] && (!parent || String(parent.id) !== md["tfs.id"])) throw new FailError("Issue TFS 关联与补录父项冲突");
+  const linkedId = md["tfs.id"];
+  if (linkedId && (!/^\d+$/.test(linkedId) || !Number.isSafeInteger(Number(linkedId)) || Number(linkedId) <= 0)) throw new FailError("Issue TFS 关联 ID 非法");
+  let parent = linkedId ? await byId(Number(linkedId), project) : await findParent(tag, project);
+  if (parent && (parent.project !== project || parent.parentId !== null || parent.type !== "需求" || !recordIdentities(parent.fields).includes(tag))) throw new FailError("Issue TFS 关联与补录父项冲突");
   const fixed = Boolean(savedPlan && (parent || pending !== undefined || md["tfs.id"]));
   if (inspect && fixed && (extraUrls?.length || extraCommits?.length)) throw new FailError("已有固定补录计划，不再追加 PR 或 Commit");
   const sourcePlan = inspect ? (fixed ? savedPlan! : {...savedPlan, pr_urls:extraUrls ?? savedPlan?.pr_urls, commit_urls:extraCommits ?? savedPlan?.commit_urls}) : object(submitted);
@@ -227,7 +230,7 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
     tfsQuery: (wiql:string, _what:string) => query(wiql, project),
     tfsCreateTask: async (o:{title:string;parent:number;project?:string|null;descriptionFile:string;estimate?:number}) => {
       assertFresh();
-      return await cmdWorkItemCreate({...o,project:o.project ?? project,type:"任务",assignedTo}) as WorkItem;
+      return await cmdWorkItemCreate({...o,project:o.project ?? project,type:"任务",assignedTo,fields:plan.task_fields}) as WorkItem;
     },
   };
   const priorIds = parent ? await findExistingPlannedTasks(adapter,tag,null,parent.id,plan) : plan.tasks.map(()=>null);
@@ -251,10 +254,10 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
       writeFileSync(file,plan.description+"\n\nMultica Issue: "+(issue.identifier ?? issueRef)+"\n\nMultica Issue ID: "+issue.id+"\n\n"+tag+"\n\n"+[...plan.pr_urls,...plan.commit_urls].join("\n\n"),"utf8");
       savePlan(0);
       let created: {id?:number};
-      try { created = await cmdWorkItemCreate({type:plan.type,title:plan.title,project,descriptionFile:file,assignedTo,tags:RECORD_TAG+"; "+tag}) as {id?:number}; }
+      try { created = await cmdWorkItemCreate({type:plan.type,title:plan.title,project,descriptionFile:file,assignedTo,fields:plan.fields}) as {id?:number}; }
       catch(error) { if (error instanceof WorkItemCreateRejected || error instanceof FailError) savePlan(); throw error; }
-      parent = await findParent(tag,project);
-      if (!parent || parent.id !== created.id) throw new UnknownError("父项创建响应未回读确认");
+      if (!Number.isSafeInteger(created.id) || created.id! <= 0) throw new UnknownError("父项创建响应未返回有效 ID");
+      parent = await byId(created.id!,project);
       assertParent(parent,plan,tag);
       savePlan();
     } finally { rmSync(dir,{recursive:true,force:true}); }
@@ -320,6 +323,8 @@ export function registerTfsRecord(group:Command): void {
 {
   "title": "需求标题",
   "description": "真实研发成果",
+  "fields": { "System.Tags": "AI-ANALYSIS; Ai处理", "RaD.Center": "实际研发中心" },
+  "task_fields": { "System.Tags": "AI-CODING; Ai处理" },
   "pr_urls": [],
   "commit_urls": [
     "http://tfs.example/tfs/Collection/Project/_git/Repo/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -343,6 +348,7 @@ export function registerTfsRecord(group:Command): void {
 新建计划仅使用 owners 为空的业务 Commit，每项任务至少关联一个 Commit，同一 Commit 不重复分配。
 pr_urls、commit_urls 按需提供；已登记 PR 自动纳入首次计划。
 estimate_hours 为正数；completed_hours 可选，有明确实际工时时填写，否则按估算回填。
+fields 为需求附加字段，task_fields 为所有子任务附加字段（TFS Reference Name → JSON 标量）；按实际配置填值，日期使用明确日期，不覆盖 CLI 管理的标题、正文、状态、人员、工时及关系字段。
 无参数执行恢复已有计划；不需要提供 type、project 或人员账号。
 `)
     .action(async (args:{issue?:string;inspect?:boolean;plan?:string;prUrl:string[];commitUrl:string[]})=>{

@@ -89,7 +89,7 @@ test("非法 initial_status 整体拒绝，未创建 Issue", t => {
 
 test("补录父项即使还未登记 Issue 关联也不反向创建 Issue", t=>{
   const f=fixture(t,"todo");
-  f.setFields({"System.Tags":"Multica-Record; Multica-Record-"+"a".repeat(64)});
+  f.setFields({"System.Description":"<p>Multica Issue ID: i</p><p>Multica-Record-"+"a".repeat(64)+"</p>","System.Tags":"AI-ANALYSIS; Ai处理"});
   const r=f.run();
   assert.equal(r.exit,0,r.stderr);
   assert.equal(r.result.created.length,0);
@@ -118,7 +118,7 @@ test("已有非 TFS 来源关联不覆盖原始正文",t=>{
 
 test("补录项不占用 50 项同步额度",t=>{
   const f=fixture(t,"backlog");
-  const rows=Array.from({length:51},(_,i)=>({id:i+1,type:"Bug",title:"工作项 "+i,url:"http://tfs/wi/"+(i+1),state:"活动",changedDate:"2026-12-07T00:00:00Z",fields:i<50?{"System.Tags":"Multica-Record"}:{},attachments:[]}));
+  const rows=Array.from({length:51},(_,i)=>({id:i+1,type:"Bug",title:"工作项 "+i,url:"http://tfs/wi/"+(i+1),state:"活动",changedDate:"2026-12-07T00:00:00Z",fields:i<50?{"System.Description":"Multica Issue ID: i\nMultica-Record-"+"a".repeat(64)}:{},attachments:[]}));
   f.setRows(rows);
   const r=f.run(); assert.equal(r.exit,0,r.stderr);assert.equal(r.result.skipped.length,50);assert.equal(r.result.created.length,1);
 });

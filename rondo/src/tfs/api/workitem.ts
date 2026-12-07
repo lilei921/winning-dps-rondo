@@ -414,6 +414,32 @@ export async function cmdWorkItemDownloadAttachment(opts: { url: string; out: st
 /** Explicit TFS rejection: no Work Item was created. */
 export class WorkItemCreateRejected extends UnknownError {}
 
+export type CreateFields = Record<string, string | number | boolean>;
+
+// Only additional fields belong here; the explicit create contract owns identity and delivery facts.
+const managedCreateFields = new Set([
+  "system.id", "system.rev", "system.reviseddate", "system.workitemtype", "system.teamproject",
+  "system.title", "system.description", "system.assignedto", "system.state", "system.reason",
+  "system.parent", "system.history", "system.createdby", "system.createddate", "system.changedby", "system.changeddate",
+  "microsoft.vsts.scheduling.originalestimate", "microsoft.vsts.scheduling.remainingwork", "microsoft.vsts.scheduling.completedwork",
+]);
+export function normalizeCreateFields(value: unknown): CreateFields | undefined {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new FailError("fields 必须为 TFS 字段字典");
+  const entries = Object.entries(value);
+  const seen = new Set<string>();
+  for (const [key, field] of entries) {
+    const lower = key.toLowerCase();
+    if (!/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/.test(key) ||
+        managedCreateFields.has(lower) || seen.has(lower) ||
+        (typeof field !== "string" && typeof field !== "boolean" && (typeof field !== "number" || !Number.isFinite(field)))) {
+      throw new FailError("非法、重复或 CLI 管理的创建字段: " + key);
+    }
+    seen.add(lower);
+  }
+  return Object.fromEntries(entries) as CreateFields;
+}
+
 export async function cmdWorkItemCreate(opts: {
   type: string;
   title: string;
@@ -423,7 +449,10 @@ export async function cmdWorkItemCreate(opts: {
   project?: string;
   assignedTo?: string;
   tags?: string;
+  fields?: CreateFields;
 }): Promise<unknown> {
+  const fields = normalizeCreateFields(opts.fields);
+  if (opts.tags !== undefined && Object.keys(fields ?? {}).some(k => k.toLowerCase() === "system.tags")) throw new FailError("System.Tags 重复传入");
   const client = new TfsClient();
   const project = opts.project || client.config.project;
   if (!project) throw new FailError('创建需要团队项目上下文（--project 或 TFS_PROJECT）');
@@ -447,6 +476,7 @@ export async function cmdWorkItemCreate(opts: {
   const doc: any[] = [{ op: 'add', path: '/fields/System.Title', value: opts.title }];
   if (opts.assignedTo) doc.push({ op: 'add', path: '/fields/System.AssignedTo', value: opts.assignedTo });
   if (opts.tags) doc.push({ op: 'add', path: '/fields/System.Tags', value: opts.tags });
+  for (const [key, value] of Object.entries(fields ?? {})) doc.push({ op: 'add', path: '/fields/' + key, value });
   if (opts.descriptionFile) {
     const html = await toHtml(fs.readFileSync(opts.descriptionFile, 'utf-8'));
     doc.push({ op: 'add', path: '/fields/System.Description', value: html });
@@ -483,7 +513,7 @@ export async function cmdWorkItemCreate(opts: {
   // 与 set-state 同模式：解析必填日期字段补默认值重试一次（TFS 强制字段，非可选管理字段）。
   let autoFilled: string[] = [];
   if (res.statusCode === 400) {
-    autoFilled = parseRequiredDateFields(res.body);
+    autoFilled = [...new Set(parseRequiredDateFields(res.body))].filter(f => !doc.some(op => op.path.toLowerCase() === ("/fields/" + f).toLowerCase()));
     if (autoFilled.length > 0) {
       for (const f of autoFilled) doc.push({ op: 'add', path: `/fields/${f}`, value: defaultDateForField(f) });
       res = await post(doc);

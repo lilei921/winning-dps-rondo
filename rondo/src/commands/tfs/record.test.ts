@@ -35,13 +35,14 @@ test("record tasks require real exclusive commits without mandatory OpenSpec or 
   assert.throws(()=>normalizeRecordPlan({...input,type:"Bug"},"P",available,[]),/仅支持 TFS 需求补录/);
   assert.equal(normalizeRecordPlan({...input,tasks:[{...input.tasks[0],completed_hours:3}]},"P",available,[]).tasks[0].completed_hours,3);
 });
-test("stable source tag excludes reverse sync without matching unrelated tags",()=>{
+test("stable description identity excludes reverse sync without using business tags",()=>{
   const a=recordIdentity("https://host/","w","i");
   assert.equal(a,recordIdentity("https://host","w","i"));
   assert.notEqual(a,recordIdentity("https://host","other","i"));
-  assert.equal(isRecordedTfsItem({"System.Tags":"other; "+a}),true);
-  assert.equal(isRecordedTfsItem({"System.Tags":"Multica-Record"}),true);
-  assert.equal(isRecordedTfsItem({"System.Tags":"Multica-Record-other"}),false);
+  assert.equal(isRecordedTfsItem({"System.Description":"<p>Multica Issue ID: i</p><p>"+a+"</p>","System.Tags":"AI-ANALYSIS"}),true);
+  assert.equal(isRecordedTfsItem({"System.Tags":"Multica-Record; "+a}),false);
+  assert.equal(isRecordedTfsItem({"System.Description":a}),false);
+  assert.equal(isRecordedTfsItem({"System.Description":"Multica Issue ID: i\n"+a+"0"}),false);
 });
 
 test("direct commit URL requires exact collection and full SHA",()=>{
@@ -83,8 +84,8 @@ function mockRecord(t: TestContext) {
       queries++;
       const ids=query.match(/\bIN \(([\d,]+)\)/)?.[1]?.split(",").map(Number);
       const id=query.match(/\[System.Id\] = (\d+)/)?.[1];
-      const tag=query.match(/CONTAINS '([^']+)'/)?.[1];
-      return {workItems:visible().filter(x=>ids?ids.includes(x.id):id?x.id===Number(id):tag?String(x.fields["System.Tags"]??"").split(";").map(s=>s.trim()).includes(tag):false).map(x=>({id:x.id}))};
+      const identity=query.match(/\[System.Description\] CONTAINS '([^']+)'/)?.[1];
+      return {workItems:visible().filter(x=>ids?ids.includes(x.id):id?x.id===Number(id):identity?String(x.fields["System.Description"]??"").includes(identity):false).map(x=>({id:x.id}))};
     },
     getWorkItem:async(id:number)=>structuredClone(items.find(x=>x.id===id)),
   }));
@@ -153,6 +154,7 @@ test("真实 record 执行闭环：PAT 指派、Commit 独占、实际/估算工
   assert.equal(f.issue.status,"done");
   assert.equal(f.issue.assignee_id,"engineer");
   assert.equal(f.items.length,3);
+  assert.ok(f.items.every(x=>x.fields["System.Tags"]===undefined));
   assert.ok(f.items.every(x=>x.fields["System.AssignedTo"]==="WINNING\\li_lei"));
   assert.equal(f.identityReads,1);
   assert.equal("assigned_to" in f.saved(),false);
@@ -216,10 +218,10 @@ test("record rejects Bug plans and existing Bug associations without external wr
   assert.equal(f.queries,0);
 });
 
-test("record rejects an existing tagged Bug parent without creating a requirement",async t=>{
+test("record rejects an existing Bug parent with a record identity without creating a requirement",async t=>{
   const f=mockRecord(t);
   const tag=recordIdentity("https://multica.test","w","i");
-  f.items.push({id:100,fields:{"System.WorkItemType":"Bug","System.TeamProject":"P","System.Tags":"Multica-Record; "+tag},relations:[]});
+  f.items.push({id:100,fields:{"System.WorkItemType":"Bug","System.TeamProject":"P","System.Description":"Multica Issue ID: i\n"+tag},relations:[]});
   await assert.rejects(executeRecord("i",false,recordInput),/已有补录父项类型、项目或层级冲突/);
   assert.equal(f.attempts,0);assert.equal(f.patches,0);
   assert.deepEqual(f.issue.metadata,{});
@@ -333,4 +335,27 @@ test("固定计划恢复不自动纳入后来登记的 PR，也不允许追加�
   assert.deepEqual(f.saved(),saved);
   assert.equal(f.attempts,3);
   assert.equal(f.patches,patches);
+});
+
+
+test("record passes business fields to the parent and every task; preserves fixed plan",async t=>{
+  const f=mockRecord(t);
+  const fields={"RaD.Center":"医院平台-数据平台","System.Tags":"AI-ANALYSIS; Ai处理","System.AreaPath":"P","System.IterationPath":"P\\迭代 0","Microsoft.VSTS.Common.Priority":1,"Microsoft.VSTS.Scheduling.FinishDate":"2026-12-08"};
+  const task_fields={"System.Tags":"AI-CODING; Ai处理","Microsoft.VSTS.Scheduling.FinishDate":"2026-12-07"};
+  await executeRecord("i",false,{...recordInput,fields,task_fields});
+  for(const [key,value] of Object.entries(fields)) assert.equal(f.items[0].fields[key],value);
+  for(const task of f.items.slice(1)) for(const [key,value] of Object.entries(task_fields)) assert.equal(task.fields[key],value);
+  assert.deepEqual(f.saved().fields,fields);
+  assert.deepEqual(f.saved().task_fields,task_fields);
+  assert.equal((await executeRecord("i",false)).result,"PASS");
+  assert.equal(f.attempts,3);
+});
+test("record rejects managed fields before writes",async t=>{
+  const f=mockRecord(t);
+  for(const [key,value] of [["fields",{"System.AssignedTo":"other"}],["task_fields",{"Microsoft.VSTS.Scheduling.OriginalEstimate":9}],["fields",{"System.Description":"other"}]]) {
+    await assert.rejects(executeRecord("i",false,{...recordInput,[key]:value}),/CLI 管理/);
+  }
+  assert.equal(f.attempts,0);
+  assert.equal(f.patches,0);
+  assert.deepEqual(f.issue.metadata,{});
 });
