@@ -7,6 +7,8 @@ const available=[{repo_key:"R",sha,repo,message:"",changed_paths:["a.ts"]}];
 const input={type:"需求",title:"优化",description:"已实现",assigned_to:"developer",tasks:[{summary:"实现",estimate_hours:2,commits:[{repo_key:"R",sha}]}]};
 test("record requires done independent issue",()=>{
   assert.doesNotThrow(()=>assertRecordIssue({id:"i",status:"done",metadata:{}}));
+  assert.doesNotThrow(()=>assertRecordIssue({id:"i",status:"done",metadata:{source:"issue"}}));
+  assert.throws(()=>assertRecordIssue({id:"i",status:"done",metadata:{source:"other"}}));
   for(const metadata of [{source:"tfs"},{"finalize.pending":"{}"},{"delivery.tfs_written":"true"},{"tfs.id":"42"}] as Record<string,string>[]) assert.throws(()=>assertRecordIssue({id:"i",status:"done",metadata}));
   assert.throws(()=>assertRecordIssue({id:"i",status:"in_progress",metadata:{}}));
 });

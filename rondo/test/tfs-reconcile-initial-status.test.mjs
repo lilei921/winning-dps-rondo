@@ -101,7 +101,7 @@ test("已有非 TFS 来源关联不覆盖原始正文",t=>{
   assert.equal(f.run().exit,0);
   const s=f.state();
   const issue=Object.values(s.issues)[0];
-  issue.metadata.source="manual";
+  issue.metadata.source="issue";
   issue.description="原始独立 Issue";
   issue.status="done";
   f.setState(s);
@@ -112,4 +112,5 @@ test("已有非 TFS 来源关联不覆盖原始正文",t=>{
   assert.equal(r.result.updated.length,0);
   assert.equal(issueOf(f).description,"原始独立 Issue");
   assert.equal(issueOf(f).status,"done");
+  assert.equal(issueOf(f).metadata.source,"issue");
 });

@@ -610,7 +610,8 @@ Issue Metadata 是 Multica 原生 Issue 上供跨 Run 确定性消费的最小�
 
 | 事实域 | 当前代表性 Key | 主要写入责任 |
 |---|---|---|
-| 来源 | `source`、`tfs.id`、`tfs.type`、`tfs.url`、`tfs.changed_at` | `workitem sync-issue` |
+| 来源 | `source`、`tfs.id`、`tfs.type`、`tfs.url` | `workitem sync-issue`（TFS 来源）/ `workitem record`（直接 Issue 来源），按来源互斥 | 
+| TFS 同步事实 | `tfs.changed_at` | `workitem sync-issue` |
 | 审核版本 | `analysis.source`、`analysis.change_kind`、`analysis.gate.result` | `openspec submit-review` |
 | 人工批准 | `analysis.human_approval` | Human 决策，`workitem approve` 校验并登记 |
 | 研发发布 | `dev.publication` | `openspec publish` |
@@ -3328,4 +3329,4 @@ Multica 公共机制的准确含义、官方 URL、来源支持范围和核对�
 
 TFS Work Item 可以是原始研发来源，也可以是已完成独立 Issue 的事后管理记录。后者由 Human 原生 @mention TFS Record Agent 按需处理，不进入 Delivery Squad、Autopilot 或 Finalize。Agent 负责类型、内容、任务归并与估时；Rondo CLI 负责确定性创建、关联、状态/工时回写与恢复。OpenSpec 非必要输入，不生成虚假工程工件。
 
-`source` 保留原始来源，`tfs.id/type/url` 表示已确认关联；`tfs.record_plan` 由 record CLI 持有，是首次写入前固定的补录意图和恢复依据，不是 TFS 事实副本；不写 `finalize.pending` 或 `delivery.tfs_written`。TFS 侧用 `Multica-Record` 及基于 server/workspace/Issue ID 的稳定标签识别补录父项。Sync 不将补录父项当作新研发入口，也不覆盖非 TFS 来源 Issue。执行契约见 [02](02-multica-delivery-lifecycle-design.md)。
+`source` 统一标识原始研发来源：`tfs` 由 sync-issue 维护，`issue` 由 record 在确认补录父项后维护。已有同值保持不变，不覆盖冲突来源；未补录且未登记来源的 Issue 不批量补写。不新增 `tfs.source`。`tfs.id/type/url` 表示已确认关联；`tfs.record_plan` 由 record CLI 持有，是首次写入前固定的补录意图和恢复依据，不是 TFS 事实副本；不写 `finalize.pending` 或 `delivery.tfs_written`。TFS 侧用 `Multica-Record` 及基于 server/workspace/Issue ID 的稳定标签识别补录父项。Sync 不将补录父项当作新研发入口，也不覆盖非 TFS 来源 Issue。执行契约见 [02](02-multica-delivery-lifecycle-design.md)。

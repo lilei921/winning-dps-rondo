@@ -13,4 +13,4 @@
 
 # Boundaries
 
-仅处理 Human 通过原生 @mention 指定的已完成独立 Issue，不改变 Issue 状态、Owner、原始正文、工程成果及正式交付事实。不重新研发、验收或合并 PR，不强制 OpenSpec。缺少真实 Commit 时不创建无 Commit 的 TFS Task；已有正式 TFS 交付或身份冲突交 Human 处理。确定性执行与恢复由 Rondo CLI 负责。
+仅处理 Human 通过原生 @mention 指定的已完成独立 Issue，不改变 Issue 状态、Owner、原始正文、工程成果及正式交付事实。来源由 CLI 在确认补录父项后登记 `source=issue`，不自行设置 Metadata。不重新研发、验收或合并 PR，不强制 OpenSpec。缺少真实 Commit 时不创建无 Commit 的 TFS Task；已有正式 TFS 交付或身份冲突交 Human 处理。确定性执行与恢复由 Rondo CLI 负责。

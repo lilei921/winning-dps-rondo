@@ -41,6 +41,7 @@ export function assertRecordIssue(issue: IssueRecord): void {
   const md = requireIssueMetadata(issue);
   if (issue.status !== "done") throw new FailError("仅补录已完成的 Issue");
   if (md.source === "tfs" || md["finalize.pending"] || md["delivery.tfs_written"]) throw new FailError("正式 TFS 交付由现有流程负责，不进行事后补录");
+  if (md.source !== undefined && md.source !== "issue") throw new FailError("Issue source 不属于已确认的直接 Issue 来源，不自动覆盖");
   if (md["tfs.id"] && !md[RECORD_PLAN]) throw new FailError("Issue 已关联其他 TFS 工作项，不自动认领或覆盖");
 }
 export function normalizeRecordPlan(value: unknown, project: string, available: Available[], knownUrls: string[], directUrls: string[] = []): RecordPlan {
@@ -174,7 +175,7 @@ async function execute(issueRef: string, inspect: boolean, input?: unknown, extr
   const assertFresh = () => {
     const latest = multica.getIssue(issue.id);
     assertRecordIssue(latest);
-    if (latest.id !== issue.id || latest.metadata?.pr !== md.pr ||
+    if (latest.id !== issue.id || latest.metadata?.source !== md.source || latest.metadata?.pr !== md.pr ||
         (latest.metadata?.[RECORD_PLAN] ?? "") !== (md[RECORD_PLAN] ?? "") ||
         latest.metadata?.["tfs.id"] !== md["tfs.id"]) throw new UnknownError("补录期间 Issue 身份或关联变化");
   };
@@ -209,8 +210,8 @@ async function execute(issueRef: string, inspect: boolean, input?: unknown, extr
     } finally { rmSync(dir,{recursive:true,force:true}); }
   }
   assertParent(parent,plan,tag);
-  // Register the confirmed relationship early. Preserve source and all delivery flags.
-  for (const [key,value] of Object.entries({"tfs.id":String(parent.id),"tfs.type":plan.type,"tfs.url":parent.url ?? ""})) {
+  // Register the confirmed origin and relationship; never change the delivery flags.
+  for (const [key,value] of Object.entries({source:"issue","tfs.id":String(parent.id),"tfs.type":plan.type,"tfs.url":parent.url ?? ""})) {
     if (!value) throw new UnknownError("TFS 父项缺少 URL");
     assertFresh();
     if (md[key] && md[key] !== value) throw new FailError("Issue TFS 关联字段冲突: "+key);
