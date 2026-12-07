@@ -97,7 +97,7 @@ function mockRecord(t: TestContext) {
       if(path.endsWith("/changes")) return {statusCode:200,body:JSON.stringify({changes:[{item:{path:"/a.ts"}}]})};
       if(commit) return {statusCode:200,body:JSON.stringify({commitId:commit,comment:"delivery"})};
       const requested=u.searchParams.get("searchCriteria.fromCommitId");
-      const owners=items.filter(x=>x.relations.some(r=>r.rel==="ArtifactLink"&&r.url.endsWith("/"+requested)||r.rel==="ArtifactLink"&&r.url.endsWith("%2F"+requested))).map(x=>({id:x.id}));
+      const owners=items.filter(x=>x.relations.some(r=>r.rel==="ArtifactLink"&&r.url.endsWith("%2F"+requested))).map(x=>({id:x.id}));
       return {statusCode:200,body:JSON.stringify({value:[{commitId:requested,workItems:owners}]})};
     }
     if(method==="GET" && /\/_apis\/wit\/workitems\/\d+$/.test(path)){
@@ -231,4 +231,18 @@ test("缺少 Commit 或 Task 数量超出 Commit 时不创建工作项、不登�
   assert.equal(f.patches,0);
   assert.equal(f.identityReads,0);
   assert.deepEqual(f.issue.metadata,{});
+});
+
+test("LEI-72：一个 Commit 对应一个任务，恢复不重新指派已有工作项",async t=>{
+  const f=mockRecord(t);
+  const plan={...recordInput,commit_urls:[commitUrl(sha)],tasks:[{...recordInput.tasks[0],estimate_hours:8}]};
+  await executeRecord("i",false,plan);
+  assert.equal(f.items.length,2);
+  assert.equal(f.items[1].relations.filter(x=>x.rel==="ArtifactLink").length,1);
+  f.items[1].fields["System.AssignedTo"]="other";
+  const patches=f.patches;
+  await executeRecord("i",false);
+  assert.equal(f.items[1].fields["System.AssignedTo"],"other");
+  assert.equal(f.patches,patches);
+  assert.equal(f.identityReads,1);
 });
