@@ -239,10 +239,10 @@ flowchart TD
 
 ### 执行契约
 
-- `rondo workitem record --inspect [--issue <key-or-id>] [--pr-url <url>]` 只读返回当前 Issue、评论、已有父项、固定计划与已核验 completed PR 的业务 Commit 候选和既有归属。无显式 Issue 时用原生 Runtime 上下文。无需 Checkout；OpenSpec 存在时 Agent 按需读取真实工程契约。
-- `rondo workitem record --plan <plan.json> [--issue <key-or-id>]` 使用配置的 TFS_PROJECT，计划含 `type/title/description/assigned_to/pr_urls/tasks`，每项任务含 `summary/estimate_hours/commits[{repo_key,sha}]`。人员身份须由 Human 或已核实记录提供。已登记 PR 自动纳入；未登记可补充真实 PR URL。第一阶段只关联经核验 completed TFS PR 中的 Commit；不凭 Run Duration 生成工时。需求任务 1–5 项、0.5–4 小时/项、每项至少一个真实 Commit，全局独占；Bug 默认无任务。无可验证 Commit 时不虚构任务。当前仅支持估算回填，真实工时不同的情况后续独立支持。
+- `rondo workitem record --inspect [--issue <key-or-id>] [--pr-url <url>] [--commit-url <url>]` 只读返回当前 Issue、评论、已有父项、固定计划与已核验 completed PR 或直接交付 Commit 候选和既有归属。无显式 Issue 时用原生 Runtime 上下文。无需 Checkout；OpenSpec 存在时 Agent 按需读取真实工程契约。
+- `rondo workitem record --plan <plan.json> [--issue <key-or-id>]` 使用配置的 TFS_PROJECT，计划含 `type/title/description/assigned_to/pr_urls/commit_urls/tasks`，每项任务含 `summary/estimate_hours/commits[{repo_key,sha}]`。人员身份须由 Human 或已核实记录提供。已登记 PR 自动纳入；未登记可补充真实 PR URL。直接交付可提供 TFS Commit URL，CLI 核验完整 SHA、真实仓库与实际改动，Agent 根据 Issue 真实研发事实确认交付归属；不凭 Run Duration 生成工时。需求任务 1–5 项、0.5–4 小时/项、每项至少一个真实 Commit，全局独占；Bug 默认无任务。无可验证 Commit 时不虚构任务。当前仅支持估算回填，真实工时不同的情况后续独立支持。
 - 首次外部写入前固定 `tfs.record_plan`，父项同时写稳定来源标签及 Issue 引用，按标签精确认领；已有关联但不属于本补录计划的父项不自动修改。子任务复用现有稳定身份创建、父子关系、Commit 独占及工时回读能力，不依赖 OpenSpec。需求目标已解决、Bug 活动、已完成任务已关闭（OE=CW、RW=0；估算回填），不降级已验证/关闭父项。
 - 回读确认父项后登记 `tfs.id/type/url`，保留 source、Issue 原状态和交付事实。Sync 识别父项标签，不创建反向 Issue；非 TFS 来源不覆盖原正文。重复触发复用固定计划和既有 TFS 记录，部分失败仅恢复缺失操作；父项 POST 不明且标签尚未查到时停止，人工核实无创建后才可重置计划，不盲目 POST。
 - 同一 Issue 补录必须串行；正式部署前验证 Done Issue 原生 @mention、运行时串行性、TFS 2018 标签查询、需求/Bug 必填字段及人员归属，未验证前不启用生产补录。无需新增状态机或第三事实库。
 
-第一阶段不自动认领无本补录身份的既有父项，不支持无 PR 的直接 Commit 和实际工时单独写入；按真实场景验证后再扩展。正式研发管理规则及原有 TFS Writeback 保持不变。
+第一阶段不自动认领无本补录身份的既有父项，不支持实际工时单独写入；按真实场景验证后再扩展。正式研发管理规则及原有 TFS Writeback 保持不变。

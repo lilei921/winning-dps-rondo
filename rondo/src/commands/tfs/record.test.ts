@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assertRecordIssue, normalizeRecordPlan } from "./record.js";
+import { assertRecordIssue, normalizeRecordPlan, parseDirectCommitUrl } from "./record.js";
 import { recordIdentity, isRecordedTfsItem } from "./record-identity.js";
 const sha="a".repeat(40), repo={project:"P",repo:"R",projectId:"p",repoId:"r"};
 const available=[{repo_key:"R",sha,repo,message:"",changed_paths:["a.ts"]}];
 const input={type:"需求",title:"优化",description:"已实现",assigned_to:"developer",tasks:[{summary:"实现",estimate_hours:2,commits:[{repo_key:"R",sha}]}]};
 test("record requires done independent issue",()=>{
   assert.doesNotThrow(()=>assertRecordIssue({id:"i",status:"done",metadata:{}}));
-  for(const metadata of [{source:"tfs"},{"finalize.pending":"{}"},{"delivery.tfs_written":"true"},{"tfs.id":"42"}]) assert.throws(()=>assertRecordIssue({id:"i",status:"done",metadata}));
+  for(const metadata of [{source:"tfs"},{"finalize.pending":"{}"},{"delivery.tfs_written":"true"},{"tfs.id":"42"}] as Record<string,string>[]) assert.throws(()=>assertRecordIssue({id:"i",status:"done",metadata}));
   assert.throws(()=>assertRecordIssue({id:"i",status:"in_progress",metadata:{}}));
 });
 test("record plan needs actual exclusive commits, no OpenSpec required",()=>{
@@ -27,4 +27,11 @@ test("stable source tag excludes reverse sync without matching unrelated tags",(
   assert.equal(isRecordedTfsItem({"System.Tags":"other; "+a}),true);
   assert.equal(isRecordedTfsItem({"System.Tags":"Multica-Record"}),true);
   assert.equal(isRecordedTfsItem({"System.Tags":"Multica-Record-other"}),false);
+});
+
+test("direct commit URL requires exact collection and full SHA",()=>{
+  const base="http://tfs:8080/tfs/C";
+  assert.deepEqual(parseDirectCommitUrl(base+"/P/_git/R/commit/"+sha,base),{project:"P",repository:"R",sha});
+  assert.equal(parseDirectCommitUrl(base+"/P/_git/R/commit/123",base),null);
+  assert.equal(parseDirectCommitUrl("http://other/P/_git/R/commit/"+sha,base),null);
 });

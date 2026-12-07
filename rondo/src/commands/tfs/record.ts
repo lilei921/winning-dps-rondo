@@ -12,7 +12,7 @@ import { TfsClient } from "../../tfs/client.js";
 import { cmdQuery } from "../../tfs/api/query.js";
 import { cmdPrGet, parseTfsPrWebUrl } from "../../tfs/api/pr.js";
 import { cmdWorkItemCreate, cmdWorkItemSetState, cmdWorkItemLinkCommits } from "../../tfs/api/workitem.js";
-import { verifiedRepo, prChangedCommits, commitTaskOwners, hasExactArtifactLink, type VerifiedRepo } from "../../tfs/api/commit-facts.js";
+import { verifiedRepo, prChangedCommits, verifiedChangedCommit, commitTaskOwners, hasExactArtifactLink, type VerifiedRepo } from "../../tfs/api/commit-facts.js";
 import { parseCommitArtifact, commitKey } from "../../tfs/api/commit-identity.js";
 import { registeredPrs } from "../pr/facts.js";
 import { validateRequirementTaskPlan, ensurePlannedDeliveryTasks, findExistingPlannedTasks, type RequirementTaskPlan } from "./requirement-tasks.js";
@@ -26,7 +26,7 @@ interface WorkItem {
 }
 interface RecordPlan extends RequirementTaskPlan {
   type: "需求" | "Bug"; title: string; description: string;
-  assigned_to: string; project: string; pr_urls: string[];
+  assigned_to: string; project: string; pr_urls: string[]; commit_urls: string[];
 }
 interface Available { repo_key: string; sha: string; repo: VerifiedRepo; message: string; changed_paths: string[] }
 function object(value: unknown): Record<string, unknown> {
@@ -43,7 +43,7 @@ export function assertRecordIssue(issue: IssueRecord): void {
   if (md.source === "tfs" || md["finalize.pending"] || md["delivery.tfs_written"]) throw new FailError("正式 TFS 交付由现有流程负责，不进行事后补录");
   if (md["tfs.id"] && !md[RECORD_PLAN]) throw new FailError("Issue 已关联其他 TFS 工作项，不自动认领或覆盖");
 }
-export function normalizeRecordPlan(value: unknown, project: string, available: Available[], knownUrls: string[]): RecordPlan {
+export function normalizeRecordPlan(value: unknown, project: string, available: Available[], knownUrls: string[], directUrls: string[] = []): RecordPlan {
   const p = object(value);
   const type = p.type;
   if (type !== "需求" && type !== "Bug") throw new FailError("type 必须为需求或 Bug");
@@ -58,7 +58,7 @@ export function normalizeRecordPlan(value: unknown, project: string, available: 
   if (!p.tasks.length && type !== "Bug") throw new FailError("需求必须有至少一个真实业务 Commit 对应的任务");
   const tasks = p.tasks.length ? validateRequirementTaskPlan(p, null, available).tasks : [];
   if (tasks.some(t => title.length + 3 + t.summary.length > 255)) throw new FailError("父项与任务拼接标题超过 255 字符");
-  return {type, title, description, assigned_to, project, pr_urls: knownUrls, tasks};
+  return {type, title, description, assigned_to, project, pr_urls: knownUrls, commit_urls: directUrls, tasks};
 }
 async function query(wiql: string, project: string): Promise<WorkItem[]> {
   const rows = await cmdQuery({wiql, project});
@@ -79,9 +79,15 @@ async function findParent(tag: string, project: string): Promise<WorkItem | unde
   if (parent && (parent.project !== project || parent.parentId !== null || !["需求","Bug"].includes(parent.type ?? ""))) throw new FailError("已有补录父项类型、项目或层级冲突");
   return parent;
 }
+function assignedMatches(fields: Record<string, unknown> | undefined, identity: string): boolean {
+  const value=fields?.["System.AssignedTo"];
+  const raw=typeof value==="object" && value ? value as Record<string,unknown> : {};
+  return [value,raw.uniqueName,raw.displayName,raw.id].some(v=>typeof v==="string" &&
+    (v.trim().toLowerCase()===identity.toLowerCase() || v.match(/<([^<>]+)>$/)?.[1].trim().toLowerCase()===identity.toLowerCase()));
+}
 function assertParent(parent: WorkItem, plan: RecordPlan, tag: string): void {
   if (parent.type !== plan.type || parent.title !== plan.title || parent.project !== plan.project ||
-      parent.parentId !== null || !recordTags(parent.fields).includes(tag.toLowerCase()) ||
+      parent.parentId !== null || !assignedMatches(parent.fields,plan.assigned_to) || !recordTags(parent.fields).includes(tag.toLowerCase()) ||
       !String(parent.fields?.["System.Description"] ?? "").includes(tag)) throw new FailError("已有补录父项与已登记计划冲突");
 }
 function readPlan(raw?: string): unknown {
@@ -93,7 +99,22 @@ function readUrls(p: Record<string, unknown>, issue: IssueRecord): string[] {
   if (!Array.isArray(urls) || urls.length > 20 || urls.some(u => typeof u !== "string" || !u.trim())) throw new FailError("pr_urls 必须为 PR URL 数组");
   return [...new Set([...registeredPrs(issue.metadata?.pr).map(p => p.pr_url), ...urls as string[]])].sort();
 }
-async function inspectCommits(api: TfsClient, urls: string[]): Promise<Available[]> {
+function readDirectUrls(value: unknown): string[] {
+  const urls = value ?? [];
+  if (!Array.isArray(urls) || urls.length > 50 || urls.some(u=>typeof u!=="string" || !u.trim())) throw new FailError("commit_urls 必须为 Commit URL 数组");
+  return [...new Set(urls as string[])].sort();
+}
+export function parseDirectCommitUrl(value:string, collection:string) {
+  try {
+    const url=new URL(value);
+    const match=url.pathname.match(/\/commit\/([0-9a-f]{40})\/?$/i);
+    if (!match) return null;
+    url.pathname=url.pathname.slice(0,match.index)+"/pullrequest/1";
+    const loc=parseTfsPrWebUrl(url.href,collection);
+    return loc ? {project:loc.project,repository:loc.repository,sha:match[1].toLowerCase()} : null;
+  } catch { return null; }
+}
+async function inspectCommits(api: TfsClient, urls: string[], directUrls: string[]): Promise<Available[]> {
   const out: Available[] = [];
   const seen = new Set<string>();
   for (const url of urls) {
@@ -109,6 +130,16 @@ async function inspectCommits(api: TfsClient, urls: string[]): Promise<Available
       out.push({repo_key:repo.repo, repo, ...c});
     }
   }
+  for (const url of directUrls) {
+    const loc=parseDirectCommitUrl(url,api.config.serverUrl);
+    if (!loc) throw new FailError("Commit 不属于当前 TFS Collection 或非完整 SHA: "+url);
+    const repo=await verifiedRepo(api,loc.project,loc.repository);
+    const key=commitKey({...repo,sha:loc.sha});
+    if (seen.has(key)) continue;
+    const c=await verifiedChangedCommit(api,repo,loc.sha);
+    seen.add(key);
+    out.push({repo_key:repo.repo,repo,...c});
+  }
   // repo_key must name exactly one real repository within this plan.
   const names = new Map<string,string>();
   for (const c of out) {
@@ -118,7 +149,7 @@ async function inspectCommits(api: TfsClient, urls: string[]): Promise<Available
   }
   return out;
 }
-async function execute(issueRef: string, inspect: boolean, input?: unknown, extraUrls?: string[]) {
+async function execute(issueRef: string, inspect: boolean, input?: unknown, extraUrls?: string[], extraCommits?: string[]) {
   const runtime = resolveMulticaRuntime(), multica = new MulticaClient(runtime), api = new TfsClient();
   const project = api.config.project;
   if (!project) throw new FailError("缺少 TFS_PROJECT");
@@ -130,11 +161,12 @@ async function execute(issueRef: string, inspect: boolean, input?: unknown, extr
   if (md["tfs.id"] && (!parent || String(parent.id) !== md["tfs.id"])) throw new FailError("Issue TFS 关联与补录父项冲突");
   const saved = readPlan(md[RECORD_PLAN]);
   const urls = readUrls(inspect ? {...(saved ? object(saved) : {}), pr_urls: extraUrls ?? (saved ? object(saved).pr_urls : [])} : object(input), issue);
-  const available = await inspectCommits(api, urls);
+  const directUrls=readDirectUrls(inspect ? (extraCommits ?? (saved ? object(saved).commit_urls : [])) : object(input).commit_urls);
+  const available = await inspectCommits(api, urls, directUrls);
   if (inspect) return {result:"PASS", issue, comments:multica.listComments(issue.id), project,
-    parent:parent ?? null, saved_plan:saved ?? null, pr_urls:urls,
+    parent:parent ?? null, saved_plan:saved ?? null, pr_urls:urls, commit_urls:directUrls,
     commits: await Promise.all(available.map(async c => ({...c, owners:await commitTaskOwners(api,c.repo,c.sha)})))};
-  const plan = normalizeRecordPlan(input, project, available, urls);
+  const plan = normalizeRecordPlan(input, project, available, urls, directUrls);
   const serialized = JSON.stringify(plan);
   if (saved && JSON.stringify(saved) !== serialized) throw new FailError("已登记补录计划不同，不自动覆盖");
   if (parent && !saved) throw new FailError("发现补录父项但本 Issue 无已登记计划，需人工核对");
@@ -170,7 +202,7 @@ async function execute(issueRef: string, inspect: boolean, input?: unknown, extr
     const dir = mkdtempSync(join(tmpdir(),"rondo-record-"));
     try {
       const file = join(dir,"parent.md");
-      writeFileSync(file,plan.description+"\n\nMultica Issue: "+(issue.identifier ?? issueRef)+"\n\nMultica Issue ID: "+issue.id+"\n\n"+tag,"utf8");
+      writeFileSync(file,plan.description+"\n\nMultica Issue: "+(issue.identifier ?? issueRef)+"\n\nMultica Issue ID: "+issue.id+"\n\n"+tag+"\n\n"+[...plan.pr_urls,...plan.commit_urls].join("\n\n"),"utf8");
       const created = await cmdWorkItemCreate({type:plan.type,title:plan.title,project,descriptionFile:file,assignedTo:plan.assigned_to,tags:RECORD_TAG+"; "+tag}) as {id?:number};
       parent = await findParent(tag,project);
       if (!parent || parent.id !== created.id) throw new UnknownError("父项创建响应未回读确认");
@@ -189,7 +221,7 @@ async function execute(issueRef: string, inspect: boolean, input?: unknown, extr
   for (let i=0;i<materialized.ids.length;i++) {
     const id = materialized.ids[i], task = plan.tasks[i], commits=selected[i];
     const before = await byId(id,project);
-    if (before.parentId !== parent.id || before.originalEstimate !== task.estimate_hours || !Array.isArray(before.artifactLinks) ||
+    if (before.parentId !== parent.id || !assignedMatches(before.fields,plan.assigned_to) || !["已建议","活动","已解决","已关闭"].includes(before.state ?? "") || before.originalEstimate !== task.estimate_hours || !Array.isArray(before.artifactLinks) ||
         (before.completedWork != null && before.completedWork !== 0 && before.completedWork !== task.estimate_hours) ||
         (before.remainingWork != null && before.remainingWork !== 0 && before.remainingWork !== task.estimate_hours) ||
         (before.state === "已关闭" && (before.completedWork !== task.estimate_hours || before.remainingWork !== 0))) throw new FailError("已有任务工时或父项冲突: "+id);
@@ -228,13 +260,14 @@ export function registerTfsRecord(group:Command): void {
     .option("--issue <key-or-id>","默认当前 Issue")
     .option("--inspect","只读检查")
     .option("--pr-url <url>","补充待核验 PR URL（可重复）",(v:string,prev:string[])=>[...prev,v],[])
+    .option("--commit-url <url>","补充直接交付 Commit URL（可重复）",(v:string,prev:string[])=>[...prev,v],[])
     .option("--plan <path>","补录计划 JSON")
-    .action(async (args:{issue?:string;inspect?:boolean;plan?:string;prUrl:string[]})=>{
+    .action(async (args:{issue?:string;inspect?:boolean;plan?:string;prUrl:string[];commitUrl:string[]})=>{
       markLeafExecuted();
       try {
-        if (Boolean(args.inspect)===Boolean(args.plan) || (!args.inspect && args.prUrl.length)) throw new FailError("使用 --inspect [--pr-url <url>] 或 --plan <path>");
+        if (Boolean(args.inspect)===Boolean(args.plan) || (!args.inspect && (args.prUrl.length || args.commitUrl.length))) throw new FailError("使用 --inspect [--pr-url <url>] [--commit-url <url>] 或 --plan <path>");
         const input=args.plan ? JSON.parse(readFileSync(args.plan,"utf8")) : undefined;
-        const result=await execute(resolveIssueRef(args.issue),Boolean(args.inspect),input,args.prUrl.length?args.prUrl:undefined);
+        const result=await execute(resolveIssueRef(args.issue),Boolean(args.inspect),input,args.prUrl.length?args.prUrl:undefined,args.commitUrl.length?args.commitUrl:undefined);
         process.stdout.write(JSON.stringify(result,null,2)+"\n");
       } catch(e) {
         const failed=e instanceof FailError;

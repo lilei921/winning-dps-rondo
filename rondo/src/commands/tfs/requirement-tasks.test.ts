@@ -130,3 +130,15 @@ test("计划可不选与本次业务任务无关的 PR Commit，但不可伪造�
   duplicate.tasks[1].commits = [candidate(0)];
   assert.throws(() => validateRequirementTaskPlan(duplicate, tasksMd, available(2)), FailError);
 });
+
+test("独立 Issue 的子任务不伪造 OpenSpec，响应丢失仍按稳定身份恢复", async () => {
+  const tfs=fakeTfs();
+  const plan=validateRequirementTaskPlan({tasks:[{summary:"补录",estimate_hours:2,commits:[candidate(0)]}]},null,available(1));
+  tfs.loseNextResponse();
+  await assert.rejects(ensurePlannedDeliveryTasks(tfs.clients as any,"record-stable-id",null,42,plan),UnknownError);
+  const again=await ensurePlannedDeliveryTasks(tfs.clients as any,"record-stable-id",null,42,plan);
+  assert.equal(again.created.length,0);
+  assert.equal(tfs.creates,1);
+  assert.match(tfs.children[0].fields["System.Description"],/Multica Record: record-stable-id/);
+  assert.doesNotMatch(tfs.children[0].fields["System.Description"],/OpenSpec/);
+});

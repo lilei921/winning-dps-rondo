@@ -127,7 +127,7 @@ rondo workitem apply-decision [--issue <key-or-id>] --decision <accepted|needs_h
 rondo workitem approve [--issue <key-or-id>] --comment-id <ID> --commit <SHA> --verify-required true|false [--waive-tasks 3.1,3.2]
 rondo workitem finalize --phase prepare|complete --issue <KEY> [--root-repo <path>]
 rondo workitem writeback --issue <KEY> [--root-repo <path>] [--inspect | --task-plan <plan.json>]
-rondo workitem record [--issue <key-or-id>] --inspect [--pr-url <url>]
+rondo workitem record [--issue <key-or-id>] --inspect [--pr-url <url>] [--commit-url <url>]
 rondo workitem record [--issue <key-or-id>] --plan <plan.json>
 ```
 

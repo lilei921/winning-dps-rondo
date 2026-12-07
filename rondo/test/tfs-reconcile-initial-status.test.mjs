@@ -24,6 +24,8 @@ function fixture(t, initialStatus) {
   chmodSync(MOCK_MULTICA, 0o755);
   return {
     state() { return JSON.parse(readFileSync(statePath, "utf8")); },
+    setState(value) { writeFileSync(statePath, JSON.stringify(value)); },
+    setFields(fields) { const rows=JSON.parse(readFileSync(queryFile,"utf8")); rows[0].fields=fields; rows[0].changedDate="2026-12-07T00:00:00Z"; writeFileSync(queryFile,JSON.stringify(rows)); },
     run() {
       writeFileSync(callsFile, "");
       const r = spawnSync(process.execPath, [CLI, "workitem", "sync-issue", "--wiql", "SELECT [System.Id] FROM workitems", ...(initialStatus === undefined ? [] : ["--initial-status", initialStatus])], {
@@ -82,4 +84,32 @@ test("非法 initial_status 整体拒绝，未创建 Issue", t => {
   assert.equal(r.exit, 3, r.stderr);
   assert.equal(r.result.result, "UNKNOWN");
   assert.equal(f.state().issues, undefined);
+});
+
+test("补录父项即使还未登记 Issue 关联也不反向创建 Issue", t=>{
+  const f=fixture(t,"todo");
+  f.setFields({"System.Tags":"Multica-Record; Multica-Record-"+"a".repeat(64)});
+  const r=f.run();
+  assert.equal(r.exit,0,r.stderr);
+  assert.equal(r.result.created.length,0);
+  assert.equal(r.result.skipped.length,1);
+  assert.equal(f.state().issues,undefined);
+  assert.equal(statusCalls(r).length,0);
+});
+test("已有非 TFS 来源关联不覆盖原始正文",t=>{
+  const f=fixture(t,"backlog");
+  assert.equal(f.run().exit,0);
+  const s=f.state();
+  const issue=Object.values(s.issues)[0];
+  issue.metadata.source="manual";
+  issue.description="原始独立 Issue";
+  issue.status="done";
+  f.setState(s);
+  f.setFields({"System.Description":"新 TFS 正文"});
+  const r=f.run();
+  assert.equal(r.exit,0,r.stderr);
+  assert.equal(r.result.skipped.length,1);
+  assert.equal(r.result.updated.length,0);
+  assert.equal(issueOf(f).description,"原始独立 Issue");
+  assert.equal(issueOf(f).status,"done");
 });
