@@ -34,6 +34,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import base64
 import json
 import subprocess
@@ -210,6 +211,8 @@ def main() -> None:
     pat, pat_kind = resolve_pat(ws_slug)
     print(f"TFS_PAT 策略: {pat_kind}")
     inject = {"TFS_URL": TFS_URL, "TFS_COLLECTION": TFS_COLLECTION, "TFS_PAT": pat}
+    # 目标 TFS Project 必须由管理员明确配置，不根据 Multica Project 推断。
+    record_project = os.environ.get("TFS_PROJECT", "").strip()
 
     out = run_read(["multica", "agent", "list", "--workspace-id", ws_id, "--output", "json"])
     if out.returncode != 0:
@@ -268,7 +271,12 @@ def main() -> None:
 
         # 只增不改：键存在即视为用户已配置（含空字符串），一律保留；
         # 仅补不存在的键。--force-tfs-pat 时 TFS_PAT 例外，按策略重写（纠错用）
-        missing = [k for k in TFS_KEYS if k not in current]
+        desired = dict(inject)
+        if name == "TFS Record Agent" and record_project:
+            desired["TFS_PROJECT"] = record_project
+        if name == "TFS Record Agent" and not current.get("TFS_PROJECT") and not record_project:
+            print("[WARN] TFS Record Agent 缺少 TFS_PROJECT；请明确配置目标 TFS Project")
+        missing = [k for k in desired if k not in current]
         forced = args.force_tfs_pat and current.get("TFS_PAT") != inject["TFS_PAT"]
         if not missing and not forced:
             skipped.append(name)
@@ -280,7 +288,7 @@ def main() -> None:
             updated.append((name, changed, True))
             continue
 
-        merged = {**inject, **current}  # current 在后：既有键（含既有 TFS 键）优先
+        merged = {**desired, **current}  # current 在后：既有键（含既有 TFS 键）优先
         if args.force_tfs_pat:
             merged["TFS_PAT"] = inject["TFS_PAT"]
         s = run(["multica", "agent", "env", "set", aid,
@@ -294,7 +302,7 @@ def main() -> None:
         v = run_read(["multica", "agent", "env", "get", aid,
                  "--workspace-id", ws_id, "--output", "json"])
         env = json.loads(v.stdout).get("custom_env") or {}
-        bad = [k for k in changed if env.get(k) != inject[k]]
+        bad = [k for k in changed if env.get(k) != desired[k]]
         if bad:
             failed.append((name, f"回读不一致: {bad}"))
         else:

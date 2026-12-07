@@ -94,4 +94,4 @@ Independent Verification 仍有实现缺口：受管配置未注册 Verify Agent
 
 ## TFS Record Agent 实施验证（2026-12-07）
 
-独立 Issue 事后补录见 [02](02-multica-delivery-lifecycle-design.md)。代码实施范围：Agent provisioning、workitem record、父项创建、现有 Task 机制复用、Sync 防循环。验证重点：需求/Bug 创建、身份和工时冲突、重复触发、父项未知结果、部分任务恢复、Commit 独占、同步无正文覆盖、原交付回归。真实 Multica Done Issue @mention、串行 Run、TFS 2018 必填字段和标签查询需 PoC；未完成真实环境验收不得声明生产可用。已有非补录父项认领和不同实际工时按需扩展；直接 Commit 无 PR 时也须核实完整 SHA、实际改动及独占归属。
+独立 Issue 事后补录见 [02](02-multica-delivery-lifecycle-design.md)。代码实施范围：Agent provisioning、workitem record、父项创建、现有 Task 机制复用、Sync 防循环。验证重点：需求/Bug 创建、身份和工时冲突、重复触发、父项未知结果、部分任务恢复、Commit 独占、同步无正文覆盖、原交付回归。真实 Multica Done Issue @mention、串行 Run、TFS 2018 必填字段和标签查询需 PoC；未完成真实环境验收不得声明生产可用。已有非补录父项认领按需扩展；实际工时与估算分别验证；直接 Commit 无 PR 时也须核实完整 SHA、实际改动及独占归属。

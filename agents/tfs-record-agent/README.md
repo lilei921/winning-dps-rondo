@@ -1,5 +1,5 @@
 # TFS Record Agent
 
-Human 在已完成的独立 Issue 中通过 @mention 触发，例如：`@TFS Record Agent 补录 TFS 需求、任务及工时，研发人 DOMAIN\\user。` 不加入 Squad，不设 Autopilot，不绑定 Skill。使用当前 TFS_PROJECT / PAT 配置；已有 PR 未登记时提供真实 TFS PR URL；无 PR 的直接交付使用真实 TFS Commit URL。
+Human 在已完成的独立 Issue 中通过 @mention 触发。不加入 Squad，不设 Autopilot，不绑定 Skill。配置目标 TFS_PROJECT 与现有 PAT；真实 PR/Commit 可作为成果引用，但不是任务补录的必要条件。
 
-执行 `rondo workitem record --inspect`，复用已有计划或准备 JSON 后执行 `rondo workitem record --plan <path>`。需求任务须具备真实业务 Commit；Bug 默认只补父项。首次计划中的 `assigned_to` 为已核实 TFS 身份。工时为估算回填。方案见 [02](../../02-multica-delivery-lifecycle-design.md)。
+首次执行 `rondo workitem record --inspect`，根据实际成果形成 JSON 计划并执行 `rondo workitem record --plan <path>`；已登记计划直接 `rondo workitem record` 恢复。Bug 默认只补父项，Human 要求时补任务。工时区分实际与估算。详见 [02](../../02-multica-delivery-lifecycle-design.md)。

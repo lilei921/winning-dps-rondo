@@ -253,3 +253,5 @@ rondo doctor --require network_baseline --network-sample 5 --network-interval 50
 - `--network-sample`、`--network-interval` 仅用于 `network_baseline`，必须配合 `--require network_baseline`。
 - 不指定 `--output json` 或 `--format json` 时输出人类可读的文本结果。
 
+
+`rondo workitem record [--issue <key-or-id>]` 恢复已登记计划；首次计划含 type、title、description、assigned_to、tasks，按需提供 pr_urls、commit_urls。任务含 summary、description、estimate_hours，可选 completed_hours、commits（repo_key、sha）。目标 TFS_PROJECT 显式配置。Commit 存在时核验独占，非代码任务不强制 Commit。
