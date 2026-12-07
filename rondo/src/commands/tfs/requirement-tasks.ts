@@ -43,7 +43,7 @@ export function validateRequirementTaskPlan(
   if (!input || typeof input !== "object" || Array.isArray(input) ||
       !Array.isArray(input.tasks) || input.tasks.length < 1 ||
       (approvedTasks !== null && (input.tasks.length > 5 || input.tasks.length > available.length))) {
-    throw new FailError("TFS 任务计划必须包含 1–5 项且不得超过真实可用 Commit 数量");
+    throw new FailError(approvedTasks === null ? "补录计划必须至少包含一项任务" : "TFS 任务计划必须包含 1–5 项且不得超过真实可用 Commit 数量");
   }
   const availableKeys = new Set(available.map(c => c.repo_key + "/" + c.sha.toLowerCase()));
   if ((approvedTasks !== null && !availableKeys.size) || availableKeys.size !== available.length) throw new UnknownError("可用业务 Commit 清单无效或重复");
@@ -76,7 +76,7 @@ export function validateRequirementTaskPlan(
       }
       const normalized = { repo_key: c.repo_key, sha: c.sha.toLowerCase() };
       const key = normalized.repo_key + "/" + normalized.sha;
-      if (!availableKeys.has(key)) throw new FailError(`Commit ${key} 不属于本 Change 已核验的 PR 代码交付`);
+      if (!availableKeys.has(key)) throw new FailError(`Commit ${key} 不属于已核验的业务交付成果`);
       if (used.has(key)) throw new FailError(`Commit ${key} 被重复分配给多个 TFS Task`);
       used.add(key);
       return normalized;

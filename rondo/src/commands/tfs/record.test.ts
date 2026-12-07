@@ -1,6 +1,9 @@
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { assertRecordIssue, normalizeRecordPlan, parseDirectCommitUrl } from "./record.js";
+import { assertRecordIssue, normalizeRecordPlan, parseDirectCommitUrl, executeRecord } from "./record.js";
+import { MulticaClient, type IssueRecord } from "../../clients/multica.js";
+import { TfsClient } from "../../tfs/client.js";
+import { UnknownError } from "../../cli/errors.js";
 import { recordIdentity, isRecordedTfsItem } from "./record-identity.js";
 const sha="a".repeat(40), repo={project:"P",repo:"R",projectId:"p",repoId:"r"};
 const available=[{repo_key:"R",sha,repo,message:"",changed_paths:["a.ts"]}];
@@ -39,4 +42,127 @@ test("direct commit URL requires exact collection and full SHA",()=>{
   assert.deepEqual(parseDirectCommitUrl(base+"/P/_git/R/commit/"+sha,base),{project:"P",repository:"R",sha});
   assert.equal(parseDirectCommitUrl(base+"/P/_git/R/commit/123",base),null);
   assert.equal(parseDirectCommitUrl("http://other/P/_git/R/commit/"+sha,base),null);
+});
+
+const recordInput={type:"需求",title:"数据排查",description:"排查现场数据问题",assigned_to:"developer",
+  tasks:[{summary:"核查数据",description:"比对原始记录",estimate_hours:8,completed_hours:6},
+         {summary:"验证结果",description:"复核口径",estimate_hours:2}]};
+const estimateKey="Microsoft.VSTS.Scheduling.OriginalEstimate";
+const remainingKey="Microsoft.VSTS.Scheduling.RemainingWork";
+const completedKey="Microsoft.VSTS.Scheduling.CompletedWork";
+
+function mockRecord(t: TestContext) {
+  const env={TFS_PAT:"fixture",TFS_PROJECT:"P",TFS_SERVER_URL:"http://tfs.test/tfs/C",MULTICA_SERVER_URL:"https://multica.test",MULTICA_WORKSPACE_ID:"w"};
+  const original=Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]]));
+  Object.assign(process.env,env);
+  t.after(()=>{ for(const [k,v] of Object.entries(original)) {if(v===undefined) delete process.env[k]; else process.env[k]=v;} });
+  const issue: IssueRecord={id:"i",identifier:"I-1",status:"done",assignee_id:"engineer",metadata:{}};
+  type FakeItem={id:number;fields:Record<string,any>;relations:Array<{rel:string;url:string}>};
+  const items:FakeItem[]=[];
+  const hidden=new Set<number>();
+  let attempts=0, patches=0, failure:"before-parent"|"lost-parent"|"lost-task"|"reject-parent"|undefined;
+  t.mock.method(MulticaClient.prototype,"getIssue",()=>structuredClone(issue));
+  t.mock.method(MulticaClient.prototype,"listComments",()=>[]);
+  t.mock.method(MulticaClient.prototype,"setMetadata",(_id:string,k:string,v:string)=>{
+    if(k==="tfs.record_plan" && failure==="before-parent" && JSON.parse(v).pending_create===0){
+      failure=undefined; throw new UnknownError("中断于创建标记写入前");
+    }
+    issue.metadata![k]=v;
+  });
+  const visible=()=>items.filter(x=>!hidden.has(x.id));
+  t.mock.method(TfsClient.prototype,"getWitApi",async()=>({
+    queryByWiql:async({query}:{query:string})=>{
+      const ids=query.match(/\bIN \(([\d,]+)\)/)?.[1]?.split(",").map(Number);
+      const id=query.match(/\[System.Id\] = (\d+)/)?.[1];
+      const tag=query.match(/CONTAINS '([^']+)'/)?.[1];
+      return {workItems:visible().filter(x=>ids?ids.includes(x.id):id?x.id===Number(id):tag?String(x.fields["System.Tags"]??"").split(";").map(s=>s.trim()).includes(tag):false).map(x=>({id:x.id}))};
+    },
+    getWorkItem:async(id:number)=>structuredClone(items.find(x=>x.id===id)),
+  }));
+  t.mock.method(TfsClient.prototype,"rawRequest",async(raw:string,method:string,body:string|null=null)=>{
+    const u=new URL(raw), path=u.pathname;
+    if(method==="GET" && u.searchParams.has("ids")){
+      const ids=u.searchParams.get("ids")!.split(",").map(Number);
+      return {statusCode:200,body:JSON.stringify({value:visible().filter(x=>ids.includes(x.id)).map(x=>({...x,relations:x.relations.filter(rel=>!hidden.has(Number(rel.url.split("/").at(-1))))}))})};
+    }
+    const doc=JSON.parse(body??"[]");
+    if(method==="POST"){
+      attempts++;
+      const type=decodeURIComponent(path.split("$").at(-1)!);
+      if(failure==="reject-parent"&&type==="需求"){failure=undefined;return {statusCode:400,body:"invalid required field"};}
+      const item:FakeItem={id:100+items.length,fields:{"System.WorkItemType":type,"System.TeamProject":"P","System.State":"已建议"},relations:[]};
+      for(const op of doc){
+        if(op.path.startsWith("/fields/"))item.fields[op.path.slice(8)]=op.value;
+        else if(op.path==="/relations/-")item.relations.push(op.value);
+      }
+      items.push(item);
+      const parentId=Number(item.relations[0]?.url.split("/").at(-1));
+      const parent=items.find(x=>x.id===parentId);
+      if(parent)parent.relations.push({rel:"System.LinkTypes.Hierarchy-Forward",url:"http://tfs.test/wi/"+item.id});
+      if((failure==="lost-parent"&&type==="需求")||(failure==="lost-task"&&type==="任务")){
+        failure=undefined;hidden.add(item.id);throw new UnknownError("POST 结果未知");
+      }
+      return {statusCode:200,body:JSON.stringify(item)};
+    }
+    if(method==="PATCH"){
+      patches++;
+      const item=items.find(x=>x.id===Number(path.split("/").at(-1)))!;
+      for(const op of doc)if(op.path.startsWith("/fields/"))item.fields[op.path.slice(8)]=op.value;
+      return {statusCode:200,body:JSON.stringify(item)};
+    }
+    throw new Error("unexpected "+method+" "+raw);
+  });
+  return {issue,items,hidden,get attempts(){return attempts},get patches(){return patches},fail:(value:typeof failure)=>{failure=value;},saved:()=>JSON.parse(issue.metadata!["tfs.record_plan"])};
+}
+test("真实 record 执行闭环：无 Commit、任务描述、实际/估算工时及重复执行",async t=>{
+  const f=mockRecord(t);
+  const result=await executeRecord("i",false,recordInput);
+  assert.equal(result.result,"PASS");
+  assert.equal(f.issue.metadata!.source,"issue");
+  assert.equal(f.issue.metadata!["tfs.id"],"100");
+  assert.equal(f.issue.status,"done");
+  assert.equal(f.issue.assignee_id,"engineer");
+  assert.equal(f.items.length,3);
+  assert.equal(f.items[0].fields["System.State"],"已解决");
+  assert.equal(f.items[1].fields[estimateKey],8);
+  assert.equal(f.items[1].fields[completedKey],6);
+  assert.equal(f.items[2].fields[completedKey],2);
+  assert.equal(f.items[1].fields[remainingKey],0);
+  assert.match(f.items[1].fields["System.Description"],/比对原始记录/);
+  assert.equal(f.saved().pending_create,undefined);
+  const patches=f.patches;
+  await executeRecord("i",false);
+  assert.equal(f.attempts,3);
+  assert.equal(f.patches,patches);
+  f.items[1].fields[completedKey]=7;
+  await assert.rejects(executeRecord("i",false),/工时/);
+  assert.equal(f.items[1].fields[completedKey],7);
+});
+test("已保存计划但未发起父项创建：无需清计划即可恢复",async t=>{
+  const f=mockRecord(t); f.fail("before-parent");
+  await assert.rejects(executeRecord("i",false,recordInput),/中断/);
+  assert.equal(f.attempts,0);assert.equal(f.saved().pending_create,undefined);
+  await executeRecord("i",false);assert.equal(f.attempts,3);
+});
+test("明确拒绝父项创建：清除创建标记、允许修正计划",async t=>{
+  const f=mockRecord(t);f.fail("reject-parent");
+  await assert.rejects(executeRecord("i",false,recordInput),/明确拒绝/);
+  assert.equal(f.saved().pending_create,undefined);
+  assert.equal(f.items.length,0);
+  await executeRecord("i",false,{...recordInput,title:"修正后标题"});
+  assert.equal(f.items[0].fields["System.Title"],"修正后标题");
+});
+for(const kind of ["lost-parent","lost-task"] as const) test("未知创建："+kind+" 未回读前不重发，确认后恢复",async t=>{
+  const f=mockRecord(t);f.fail(kind);
+  await assert.rejects(executeRecord("i",false,recordInput),/POST 结果未知/);
+  assert.equal(f.saved().pending_create,kind==="lost-parent"?0:1);
+  const attempts=f.attempts;
+  await assert.rejects(executeRecord("i",false),/禁止/);
+  assert.equal(f.attempts,attempts);
+  f.hidden.clear();
+  const result=await executeRecord("i",false);
+  assert.equal(result.result,"PASS");
+  assert.equal(f.attempts,3);
+  assert.equal(f.items.length,3);
+  assert.equal(f.saved().pending_create,undefined);
 });

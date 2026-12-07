@@ -36,7 +36,8 @@ export async function cmdQuery(opts: { wiql: string; project?: string }): Promis
     { onBeforeRetry: () => client.rebuildTransport(), what: 'WIQL 查询' },
   );
 
-  if (!queryResult.workItems || queryResult.workItems.length === 0) {
+  if (!Array.isArray(queryResult.workItems)) throw new UnknownError("WIQL 未返回可确认的工作项清单");
+  if (queryResult.workItems.length === 0) {
     return [];
   }
 
@@ -53,6 +54,7 @@ export async function cmdQuery(opts: { wiql: string; project?: string }): Promis
     if (!Array.isArray(parsed?.value)) {
       throw new UnknownError(`getWorkItems 第 ${i / WORKITEM_BATCH + 1} 批返回缺少 value 数组（服务端异常，可重试）`);
     }
+    if (parsed.value.length !== batchIds.length || new Set(parsed.value.map((wi:any)=>wi.id)).size !== batchIds.length || parsed.value.some((wi:any)=>!batchIds.includes(wi.id))) throw new UnknownError("工作项批量回读身份不完整");
     items.push(...parsed.value);
   }
 

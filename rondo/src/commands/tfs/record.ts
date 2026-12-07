@@ -287,7 +287,7 @@ export function registerTfsRecord(group:Command): void {
     .action(async (args:{issue?:string;inspect?:boolean;plan?:string;prUrl:string[];commitUrl:string[]})=>{
       markLeafExecuted();
       try {
-        if ((args.inspect && args.plan) || (!args.inspect && (args.prUrl.length || args.commitUrl.length))) throw new FailError("使用 --inspect [--pr-url <url>] [--commit-url <url>] 或 --plan <path>");
+        if ((args.inspect && args.plan) || (!args.inspect && (args.prUrl.length || args.commitUrl.length))) throw new FailError("使用 --inspect [--pr-url <url>] [--commit-url <url>]、--plan <path> 或无参数恢复");
         const input=args.plan ? JSON.parse(readFileSync(args.plan,"utf8")) : undefined;
         const result=await executeRecord(resolveIssueRef(args.issue),Boolean(args.inspect),input,args.prUrl.length?args.prUrl:undefined,args.commitUrl.length?args.commitUrl:undefined);
         process.stdout.write(JSON.stringify(result,null,2)+"\n");
