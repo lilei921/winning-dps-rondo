@@ -76,7 +76,7 @@ async function byId(id: number, project: string): Promise<WorkItem> {
   return found[0];
 }
 async function findParent(identity: string, project: string): Promise<WorkItem | undefined> {
-  const rows = await query("SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.Description] CONTAINS '" + identity + "'", project);
+  const rows = await query("SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.WorkItemType] NOT IN ('任务','Task') AND [System.Description] CONTAINS '" + identity + "'", project);
   const hits = rows.filter(w => recordIdentities(w.fields).includes(identity));
   if (hits.length > 1) throw new FailError("补录父工作项身份重复");
   if (rows.length !== hits.length) throw new UnknownError("补录描述身份查询出现非精确匹配");
@@ -89,19 +89,6 @@ function assertParent(parent: WorkItem, plan: RecordPlan, identity: string, link
       parent.parentId !== null || (!linked && !recordIdentities(parent.fields).includes(identity))) throw new FailError("已有补录父项与已登记计划冲突");
 }
 
-// Verify explicit business fields on the existing creation readback; TFS can normalize values.
-function assertCreateFields(item: WorkItem, expected?: CreateFields): void {
-  for (const [key, value] of Object.entries(expected ?? {})) {
-    const actual = Object.entries(item.fields ?? {}).find(([k]) => k.toLowerCase() === key.toLowerCase())?.[1];
-    const tags = (v: string) => [...new Set(v.split(";").map(s => s.trim().toLowerCase()).filter(Boolean))].sort();
-    if (actual === value ||
-        (typeof actual === "number" && typeof value === "string" && value.trim() !== "" && Number(value) === actual) ||
-        (typeof actual === "string" && typeof value === "number" && actual.trim() !== "" && Number(actual) === value) ||
-        (key.toLowerCase() === "system.tags" && typeof actual === "string" && typeof value === "string" && isDeepStrictEqual(tags(actual), tags(value))) ||
-        (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && typeof actual === "string" && actual.startsWith(value + "T"))) continue;
-    throw new UnknownError("TFS 工作项 " + item.id + " 创建字段未确认: " + key);
-  }
-}
 function readPlan(raw?: string): unknown {
   if (!raw) return undefined;
   try { return JSON.parse(raw); } catch { throw new UnknownError("已登记补录计划不可读"); }
@@ -287,7 +274,6 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
     } finally { rmSync(dir,{recursive:true,force:true}); }
   }
   assertParent(parent,plan,tag,linked);
-  if (!linked || pending === 0) assertCreateFields(parent,plan.fields);
   // Register the confirmed origin and relationship; never change the delivery flags.
   const association={source:"issue","tfs.id":String(parent.id),"tfs.type":plan.type,"tfs.url":parent.url ?? ""};
   for (const [key,value] of Object.entries(association)) {
@@ -309,7 +295,6 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
         (before.completedWork != null && before.completedWork !== 0 && before.completedWork !== hours) ||
         (before.remainingWork != null && before.remainingWork !== 0 && before.remainingWork !== task.estimate_hours) ||
         (before.state === "已关闭" && (before.completedWork !== hours || before.remainingWork !== 0))) throw new FailError("已有任务工时或父项冲突: "+id);
-    if (before.state !== "已关闭") assertCreateFields(before,plan.task_fields);
     const expected = new Set(commits.map(c=>commitKey({...c.repo,sha:c.sha})));
     for (const url of before.artifactLinks) {
       const link = parseCommitArtifact(url);

@@ -89,7 +89,7 @@ test("非法 initial_status 整体拒绝，未创建 Issue", t => {
 
 test("补录父项即使还未登记 Issue 关联也不反向创建 Issue", t=>{
   const f=fixture(t,"todo");
-  f.setFields({"System.Description":"<p>Multica Issue ID: i</p><p>Multica-Record-"+"a".repeat(64)+"</p>","System.Tags":"AI-ANALYSIS; Ai处理"});
+  f.setFields({"System.Description":"<p>Multica Issue: I-1</p><p>Multica Issue ID: i</p><p>Multica-Record-"+"a".repeat(64)+"</p>","System.Tags":"AI-ANALYSIS; Ai处理"});
   const r=f.run();
   assert.equal(r.exit,0,r.stderr);
   assert.equal(r.result.created.length,0);
@@ -118,14 +118,14 @@ test("已有非 TFS 来源关联不覆盖原始正文",t=>{
 
 test("补录项不占用 50 项同步额度",t=>{
   const f=fixture(t,"backlog");
-  const rows=Array.from({length:51},(_,i)=>({id:i+1,type:"Bug",title:"工作项 "+i,url:"http://tfs/wi/"+(i+1),state:"活动",changedDate:"2026-12-07T00:00:00Z",fields:i<50?{"System.Description":"Multica Issue ID: i\nMultica-Record-"+"a".repeat(64)}:{},attachments:[]}));
+  const rows=Array.from({length:51},(_,i)=>({id:i+1,type:"Bug",title:"工作项 "+i,url:"http://tfs/wi/"+(i+1),state:"活动",changedDate:"2026-12-07T00:00:00Z",fields:i<50?{"System.Description":"Multica Issue: I-1\nMultica Issue ID: i\nMultica-Record-"+"a".repeat(64)}:{},attachments:[]}));
   f.setRows(rows);
   const r=f.run(); assert.equal(r.exit,0,r.stderr);assert.equal(r.result.skipped.length,50);assert.equal(r.result.created.length,1);
 });
 
 test("Workspace 内其他 Project 的已关联独立 Issue 以 source 为准，不创建或覆盖",t=>{
   const f=fixture(t,"todo");
-  f.setState({...f.state(),issues:{"I-1":{id:"independent",identifier:"I-1",project_id:"other-project",status:"done",description:"原始独立 Issue",metadata:{source:"issue","tfs.id":"265137"}}}});
+  f.setState({...f.state(),issues:{"I-1":{id:"independent",identifier:"I-1",project_id:"other-project",status:"done",description:"原始独立 Issue",metadata:{source:"issue","tfs.id":"265137","tfs.url":"http://tfs/wi/265137"}}}});
   f.setFields({"System.Description":"人工修改后的 TFS 描述"});
   const r=f.run();
   assert.equal(r.exit,0,r.stderr);assert.equal(r.result.skipped.length,1);assert.equal(r.result.created.length,0);assert.equal(r.result.updated.length,0);
@@ -135,8 +135,31 @@ test("Workspace 内其他 Project 的已关联独立 Issue 以 source 为准，�
 test("已关联的 TFS 来源优先于正文中的补录身份",t=>{
   const f=fixture(t,"backlog");
   assert.equal(f.run().exit,0);
-  f.setFields({"System.Description":"Multica Issue ID: i\nMultica-Record-"+"a".repeat(64)});
+  f.setFields({"System.Description":"Multica Issue: I-1\nMultica Issue ID: i\nMultica-Record-"+"a".repeat(64)});
   const r=f.run();
   assert.equal(r.exit,0,r.stderr);assert.equal(r.result.updated.length,1);assert.equal(r.result.created.length,0);
   assert.equal(issueOf(f).metadata.source,"tfs");
+});
+
+test("same tfs.id with a different TFS URL is an association conflict",t=>{
+  const f=fixture(t,"todo");
+  f.setState({...f.state(),issues:{"I-1":{id:"independent",identifier:"I-1",project_id:"other-project",status:"done",description:"原始独立 Issue",metadata:{source:"issue","tfs.id":"265137","tfs.url":"http://other-tfs/wi/265137"}}}});
+  const r=f.run();
+  assert.equal(r.exit,3,r.stderr);assert.match(r.result.reason,/TFS URL 冲突/);
+  assert.equal(r.result.created.length,0);assert.equal(r.result.updated.length,0);
+  assert.equal(issueOf(f).description,"原始独立 Issue");
+});
+test("associated TFS source requires a confirmed target Project",t=>{
+  const f=fixture(t,"backlog");
+  assert.equal(f.run().exit,0);
+  const s=f.state();delete Object.values(s.issues)[0].project_id;f.setState(s);
+  const r=f.run();assert.equal(r.exit,3,r.stderr);assert.match(r.result.reason,/Project/);assert.equal(r.result.updated.length,0);
+});
+test("missing source with a complete record identity must not be classified as TFS",t=>{
+  const f=fixture(t,"backlog");
+  assert.equal(f.run().exit,0);
+  const s=f.state();delete Object.values(s.issues)[0].metadata.source;f.setState(s);
+  f.setFields({"System.Description":"Multica Issue: I-1\nMultica Issue ID: i\nMultica-Record-"+"a".repeat(64)});
+  const r=f.run();assert.equal(r.exit,3,r.stderr);assert.match(r.result.reason,/缺少 source/);assert.equal(r.result.updated.length,0);
+  assert.equal(issueOf(f).metadata.source,undefined);
 });

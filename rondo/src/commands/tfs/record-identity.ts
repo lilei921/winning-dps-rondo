@@ -11,8 +11,10 @@ export function recordIdentity(server: string, workspace: string, issueId: strin
 // System.Tags is exclusively business data; it is neither written nor consulted for record identity.
 export function recordIdentities(fields?: Record<string, unknown>): string[] {
   const description = fields?.["System.Description"];
-  if (typeof description !== "string" || !description.includes("Multica Issue ID:")) return [];
-  return [...description.matchAll(/(?:^|[>\s])(Multica-Record-[0-9a-f]{64})(?=$|[<\s])/g)].map(m => m[1]);
+  if (typeof description !== "string") return [];
+  // Match the complete consecutive block emitted by record, not unrelated text fragments.
+  const lines = description.replace(/<\/?(?:p|div)\b[^>]*>|<br\s*\/?\s*>/gi, "\n");
+  return [...lines.matchAll(/(?:^|\n)[ \t]*Multica Issue: [^\r\n<>]+\s*\r?\n\s*Multica Issue ID: [^\r\n<>]+\s*\r?\n\s*(Multica-Record-[0-9a-f]{64})[ \t]*(?=\r?\n|$)/g)].map(m => m[1]);
 }
 export function isRecordedTfsItem(fields?: Record<string, unknown>): boolean {
   return recordIdentities(fields).length > 0;

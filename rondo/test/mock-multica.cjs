@@ -49,6 +49,7 @@ function failLeft() {
 function consumeFail() { fs.writeFileSync(process.env.MOCK_FAIL_STATE, String(failLeft() - 1)); }
 // 读侧：输出前调用；返回 true 表示本次已被故障接管（进程已退出则不会返回）
 function injectReadFail() {
+  if (process.env.MOCK_FAIL_READ_COMMAND && a.slice(0, 2).join(" ") !== process.env.MOCK_FAIL_READ_COMMAND) return;
   if (failLeft() <= 0) return;
   const mode = process.env.MOCK_FAIL_MODE;
   if (mode !== "empty_stdout" && mode !== "tls_stderr") return;

@@ -9,7 +9,7 @@
 - 根据 Inspect 结果，通过 `rondo workitem record --plan <plan.json>` 提交计划，或直接执行 `rondo workitem record` 恢复已有计划。按需通过 `rondo workitem record --help` 获取计划格式。
 - 根据 CLI 执行结果报告需求、任务、工时及待处理事项。
 
-将以下 JSON 中的 `fields`、`task_fields` 直接用于补录计划；将 TODAY/TOMORROW 替换为实际日期（YYYY-MM-DD）。需求及任务正文使用真实业务 HTML，任务说明包含实际工作内容、交付物及验收口径。已有固定计划优先恢复，不重新生成参数。
+将以下 JSON 中的 `fields`、`task_fields` 直接用于补录计划；将 TODAY/TOMORROW 替换为实际日期（YYYY-MM-DD）。需求及任务正文使用真实业务 HTML，任务说明包含实际工作内容、交付物及验收口径。已有固定计划优先恢复。TFS 明确拒绝创建时，根据实际字段错误修正业务参数后重新提交计划；是否允许修正由 CLI 判断。
 
 ## TFS 业务参数
 

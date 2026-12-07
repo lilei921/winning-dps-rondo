@@ -39,10 +39,12 @@ test("stable description identity excludes reverse sync without using business t
   const a=recordIdentity("https://host/","w","i");
   assert.equal(a,recordIdentity("https://host","w","i"));
   assert.notEqual(a,recordIdentity("https://host","other","i"));
-  assert.equal(isRecordedTfsItem({"System.Description":"<p>Multica Issue ID: i</p><p>"+a+"</p>","System.Tags":"AI-ANALYSIS"}),true);
+  assert.equal(isRecordedTfsItem({"System.Description":"<p>Multica Issue: I-1</p><p>Multica Issue ID: i</p><p>"+a+"</p>","System.Tags":"AI-ANALYSIS"}),true);
   assert.equal(isRecordedTfsItem({"System.Tags":"Multica-Record; "+a}),false);
   assert.equal(isRecordedTfsItem({"System.Description":a}),false);
-  assert.equal(isRecordedTfsItem({"System.Description":"Multica Issue ID: i\n"+a+"0"}),false);
+  assert.equal(isRecordedTfsItem({"System.Description":"Multica Issue: I-1\nMultica Issue ID: i\n"+a+"0"}),false);
+  assert.equal(isRecordedTfsItem({"System.Description":"Multica Issue: I-1\nMultica Issue ID: i\n其他业务正文\n"+a}),false);
+  assert.equal(isRecordedTfsItem({"System.Description":"<div>Multica Issue: I-1</div><div>Multica Issue ID: i</div><div>"+a+"</div>"}),true);
 });
 
 test("direct commit URL requires exact collection and full SHA",()=>{
@@ -86,7 +88,7 @@ function mockRecord(t: TestContext) {
       const ids=query.match(/\bIN \(([\d,]+)\)/)?.[1]?.split(",").map(Number);
       const id=query.match(/\[System.Id\] = (\d+)/)?.[1];
       const identity=query.match(/\[System.Description\] CONTAINS '([^']+)'/)?.[1];
-      return {workItems:visible().filter(x=>ids?ids.includes(x.id):id?x.id===Number(id):identity?String(x.fields["System.Description"]??"").includes(identity):false).map(x=>({id:x.id}))};
+      return {workItems:visible().filter(x=>ids?ids.includes(x.id):id?x.id===Number(id):identity?String(x.fields["System.Description"]??"").includes(identity)&&(!query.includes("[System.WorkItemType] NOT IN")||!["任务","Task"].includes(x.fields["System.WorkItemType"])):false).map(x=>({id:x.id}))};
     },
     getWorkItem:async(id:number)=>structuredClone(items.find(x=>x.id===id)),
   }));
@@ -232,7 +234,7 @@ test("record rejects Bug plans and existing Bug associations without external wr
 test("record rejects an existing Bug parent with a record identity without creating a requirement",async t=>{
   const f=mockRecord(t);
   const tag=recordIdentity("https://multica.test","w","i");
-  f.items.push({id:100,fields:{"System.WorkItemType":"Bug","System.TeamProject":"P","System.Description":"Multica Issue ID: i\n"+tag},relations:[]});
+  f.items.push({id:100,fields:{"System.WorkItemType":"Bug","System.TeamProject":"P","System.Description":"Multica Issue: I-1\nMultica Issue ID: i\n"+tag},relations:[]});
   await assert.rejects(executeRecord("i",false,recordInput),/已有补录父项类型、项目或层级冲突/);
   assert.equal(f.attempts,0);assert.equal(f.patches,0);
   assert.deepEqual(f.issue.metadata,{});
@@ -400,16 +402,24 @@ test("rejected first task permits only task_fields correction before any child e
   assert.equal(f.items[2].fields["System.Tags"],"new");
   await assert.rejects(executeRecord("i",false,{...recordInput,task_fields:{"System.Tags":"changed"}}),/计划不同/);
 });
-test("explicit fields readback accepts TFS normalization but rejects actual mismatch",async t=>{
+test("TFS native field normalization does not block confirmed creation",async t=>{
   const f=mockRecord(t);f.fail("normalize-fields");
   assert.equal((await executeRecord("i",false,{...recordInput,fields:{"Microsoft.VSTS.Common.Priority":"1","Microsoft.VSTS.Scheduling.FinishDate":"2026-12-08","System.Tags":"AI-ANALYSIS; Ai处理"}})).result,"PASS");
 });
-test("field mismatch retains pending parent and prevents child creation",async t=>{
+test("TFS accepted business field changes do not become a CLI execution gate",async t=>{
   const f=mockRecord(t);f.fail("wrong-field");
-  await assert.rejects(executeRecord("i",false,{...recordInput,fields:{"RaD.Center":"医院平台-数据平台"}}),/创建字段未确认/);
-  assert.equal(f.saved().pending_create,0);
-  assert.equal(f.attempts,1);
-  assert.equal(f.issue.metadata!["tfs.id"],undefined);
-  await assert.rejects(executeRecord("i",false),/创建字段未确认/);
-  assert.equal(f.attempts,1);
+  assert.equal((await executeRecord("i",false,{...recordInput,fields:{"RaD.Center":"医院平台-数据平台"}})).result,"PASS");
+  assert.equal(f.items[0].fields["RaD.Center"],"其他中心");
+  assert.equal(f.saved().pending_create,undefined);
+  assert.equal(f.issue.metadata!["tfs.id"],"100");
+  assert.equal((await executeRecord("i",false)).result,"PASS");
+  assert.equal(f.attempts,3);
+});
+
+test("unlinked parent identity query ignores child descriptions containing the same identity",async t=>{
+  const f=mockRecord(t);
+  const tag=recordIdentity("https://multica.test","w","i");
+  f.items.push({id:999,fields:{"System.WorkItemType":"任务","System.TeamProject":"P","System.Description":"Multica Record: "+tag},relations:[]});
+  assert.equal((await executeRecord("i",false,recordInput)).result,"PASS");
+  assert.equal(f.attempts,3);
 });
