@@ -67,6 +67,10 @@ async function queryWorkItems(tfs: TfsClient, wiql: string): Promise<WorkItem[]>
     // 正文内嵌的 TFS attachment 图片在此并入附件列表，后续正文渲染与物化管线统一消费
     items.push(withInlineImages(wi as WorkItem));
   });
+  return items;
+}
+
+function limitSyncItems(items: WorkItem[]): WorkItem[] {
   const limit = MAX_ITEMS_PER_RUN;
   if (items.length > limit) {
     log(`查询结果 ${items.length} 项，本次只处理前 ${limit} 项`);
@@ -593,7 +597,10 @@ class MulticaClient {
 
 async function reconcile(client: MulticaClient, tfs: TfsClient, wiql: string): Promise<SyncResult> {
   const result: SyncResult = { created: [], updated: [], skipped: [], failed: [] };
-  const items = await queryWorkItems(tfs, wiql);
+  const queried = await queryWorkItems(tfs, wiql);
+  for (const wi of queried) if (isRecordedTfsItem(wi.fields)) result.skipped.push({tfs_id:String(wi.id),reason:"Multica 事后补录工作项"});
+  const items = limitSyncItems(queried.filter(wi=>!isRecordedTfsItem(wi.fields)));
+  if (!items.length) return result;
   client.resolveIntakeAgentId(); // 任何创建/写入前预检当前工作区的唯一准入 Agent
 
   for (const [index, wi] of items.entries()) {
@@ -602,11 +609,6 @@ async function reconcile(client: MulticaClient, tfs: TfsClient, wiql: string): P
     let createdThisRun = false;
     let stage = "lookup";
     try {
-      // 补录父项在登记 Issue 关联之前也不能成为新的同步入口。
-      if (isRecordedTfsItem(wi.fields)) {
-        result.skipped.push({ tfs_id: tfsId, reason: "Multica 事后补录工作项" });
-        continue;
-      }
       const existing = client.findByTfsId(tfsId);
       if (existing === null) {
         stage = "create";
@@ -629,7 +631,7 @@ async function reconcile(client: MulticaClient, tfs: TfsClient, wiql: string): P
       issueId = String(existing.id);
       stage = "metadata";
       const current = existing.metadata ?? {};
-      if (current.source !== "tfs" && current["tfs.intake_pending"] !== "true") {
+      if (current.source !== undefined && current.source !== "tfs") {
         result.skipped.push({ tfs_id: tfsId, issue_id: issueId, reason: "非 TFS 来源 Issue，不覆盖原始正文" });
         continue;
       }
@@ -639,10 +641,7 @@ async function reconcile(client: MulticaClient, tfs: TfsClient, wiql: string): P
       const bodyStale = current["tfs.body_at"] !== String(wi.changedDate);
       const intakePending = current["tfs.intake_pending"] === "true";
       // 崩溃若发生在 tfs.id / pending 写入之后、其他来源键写入之前，只补齐初始化事实。
-      if (intakePending && current.source !== "tfs") {
-        if (current.source != null) throw new UnknownError(`Issue ${issueId} pending 来源冲突，停止收口`);
-        client.setMetadata(issueId, { source: "tfs" });
-      }
+      if (current.source === undefined) client.setMetadata(issueId, { source: "tfs" });
       // 附件待物化判定：解析既有正文映射，当前 TFS 附件存在无副本链接者（旧清单行/新附件 → 一次性补齐）
       const existingBody = String(existing.description ?? "");
       // 仅识别旧版 create 写入的模板前缀，避免误改正文中合法的字面 \\n。

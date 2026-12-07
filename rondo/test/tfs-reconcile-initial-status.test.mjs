@@ -25,6 +25,7 @@ function fixture(t, initialStatus) {
   return {
     state() { return JSON.parse(readFileSync(statePath, "utf8")); },
     setState(value) { writeFileSync(statePath, JSON.stringify(value)); },
+    setRows(value) { writeFileSync(queryFile,JSON.stringify(value)); },
     setFields(fields) { const rows=JSON.parse(readFileSync(queryFile,"utf8")); rows[0].fields=fields; rows[0].changedDate="2026-12-07T00:00:00Z"; writeFileSync(queryFile,JSON.stringify(rows)); },
     run() {
       writeFileSync(callsFile, "");
@@ -113,4 +114,11 @@ test("已有非 TFS 来源关联不覆盖原始正文",t=>{
   assert.equal(issueOf(f).description,"原始独立 Issue");
   assert.equal(issueOf(f).status,"done");
   assert.equal(issueOf(f).metadata.source,"issue");
+});
+
+test("补录项不占用 50 项同步额度",t=>{
+  const f=fixture(t,"backlog");
+  const rows=Array.from({length:51},(_,i)=>({id:i+1,type:"Bug",title:"工作项 "+i,url:"http://tfs/wi/"+(i+1),state:"活动",changedDate:"2026-12-07T00:00:00Z",fields:i<50?{"System.Tags":"Multica-Record"}:{},attachments:[]}));
+  f.setRows(rows);
+  const r=f.run(); assert.equal(r.exit,0,r.stderr);assert.equal(r.result.skipped.length,50);assert.equal(r.result.created.length,1);
 });

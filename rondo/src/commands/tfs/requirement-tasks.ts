@@ -3,6 +3,7 @@ import { unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FailError, UnknownError } from "../../cli/errors.js";
+import { WorkItemCreateRejected } from "../../tfs/api/workitem.js";
 import type { Clients } from "./writeback.js";
 
 export interface TfsDeliveryTask { id: number; title?: string | null; parentId?: number | null; project?: string | null; state?: string | null }
@@ -27,6 +28,7 @@ export function extractTaskText(tasksText: string, ref: string): string | null {
 export interface PlannedCommit { repo_key: string; sha: string }
 export interface PlannedTask {
   summary: string; estimate_hours: number; source_refs: string[]; commits: PlannedCommit[];
+  description?: string; completed_hours?: number;
 }
 export interface RequirementTaskPlan { tasks: PlannedTask[] }
 
@@ -39,12 +41,12 @@ export function validateRequirementTaskPlan(
 ): RequirementTaskPlan {
   const input = value as { tasks?: unknown };
   if (!input || typeof input !== "object" || Array.isArray(input) ||
-      !Array.isArray(input.tasks) || input.tasks.length < 1 || input.tasks.length > 5 ||
-      input.tasks.length > available.length) {
+      !Array.isArray(input.tasks) || input.tasks.length < 1 ||
+      (approvedTasks !== null && (input.tasks.length > 5 || input.tasks.length > available.length))) {
     throw new FailError("TFS 任务计划必须包含 1–5 项且不得超过真实可用 Commit 数量");
   }
   const availableKeys = new Set(available.map(c => c.repo_key + "/" + c.sha.toLowerCase()));
-  if (!availableKeys.size || availableKeys.size !== available.length) throw new UnknownError("可用业务 Commit 清单无效或重复");
+  if ((approvedTasks !== null && !availableKeys.size) || availableKeys.size !== available.length) throw new UnknownError("可用业务 Commit 清单无效或重复");
   const titles = new Set<string>(); const used = new Set<string>();
   const tasks: PlannedTask[] = input.tasks.map((raw: unknown, index: number) => {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new FailError(`TFS 任务 ${index + 1} 的结构非法`);
@@ -55,8 +57,8 @@ export function validateRequirementTaskPlan(
     }
     titles.add(summary.toLowerCase());
     const estimate = task.estimate_hours;
-    if (typeof estimate !== "number" || !Number.isFinite(estimate) || estimate < 0.5 || estimate > 4) {
-      throw new FailError(`TFS 任务 ${index + 1} estimate_hours 必须为 0.5–4h`);
+    if (typeof estimate !== "number" || !Number.isFinite(estimate) || (approvedTasks !== null ? estimate < 0.5 || estimate > 4 : estimate <= 0)) {
+      throw new FailError(`TFS 任务 ${index + 1} estimate_hours ${approvedTasks === null ? "必须为正数" : "必须为 0.5–4h"}`);
     }
     const refs = task.source_refs ?? [];
     if (!Array.isArray(refs) || (approvedTasks !== null && (!refs.length ||
@@ -64,10 +66,11 @@ export function validateRequirementTaskPlan(
         (approvedTasks === null && refs.length > 0)) {
       throw new FailError(`TFS 任务 ${index + 1} source_refs 与当前来源契约不一致`);
     }
-    if (!Array.isArray(task.commits) || !task.commits.length || task.commits.length > available.length) {
+    const refsToCommits = approvedTasks === null ? task.commits ?? [] : task.commits;
+    if (!Array.isArray(refsToCommits) || (approvedTasks !== null && !refsToCommits.length) || refsToCommits.length > available.length) {
       throw new FailError(`TFS 任务 ${index + 1} 缺少独占业务 Commit`);
     }
-    const commits = task.commits.map(c => {
+    const commits = refsToCommits.map(c => {
       if (!c || typeof c.repo_key !== "string" || !fullSha(c.sha)) {
         throw new FailError(`TFS 任务 ${index + 1} Commit 身份无效`);
       }
@@ -78,6 +81,12 @@ export function validateRequirementTaskPlan(
       used.add(key);
       return normalized;
     });
+    if (approvedTasks === null) {
+      if (typeof task.description !== "string" || !task.description.trim()) throw new FailError("补录任务需要真实工作内容描述");
+      const hours=task.completed_hours;
+      if (hours !== undefined && (typeof hours !== "number" || !Number.isFinite(hours) || hours < 0)) throw new FailError("completed_hours 必须为非负数");
+      return {summary, estimate_hours:estimate, source_refs:[], commits, description:task.description.trim(), ...(hours === undefined ? {} : {completed_hours:hours})};
+    }
     return { summary, estimate_hours: estimate, source_refs: [...new Set(refs)], commits };
   });
   return { tasks };
@@ -157,6 +166,7 @@ function verifyPlannedChildren(
 export async function ensurePlannedDeliveryTasks(
   clients: Pick<Clients, "tfsQuery" | "tfsCreateTask">,
   issueKey: string, changeRef: string | null, parentId: number, plan: RequirementTaskPlan,
+  hooks?: {beforeCreate(index:number):void; afterCreate(index:number):void; rejected(index:number):void},
 ): Promise<{ids: number[]; created: number[]; reused: number[]}> {
   const created: number[] = [];
   let latest = await plannedChildren(clients, parentId);
@@ -168,19 +178,22 @@ export async function ensurePlannedDeliveryTasks(
     const descriptionFile = join(tmpdir(), `rondo-planned-task-${process.pid}-${i + 1}.md`);
     writeFileSync(descriptionFile, [
       taskIdentity(parentId, issueKey, i + 1),
-      ...(changeRef === null ? ["Multica Record: " + issueKey, "工时为研发工作量估算回填"] : [
+      ...(changeRef === null ? ["Multica Record: " + issueKey, plan.tasks[i].description ?? plan.tasks[i].summary, plan.tasks[i].completed_hours === undefined ? "工时为研发工作量估算回填" : "完成工时依据已确认实际投入"] : [
         `OpenSpec Change: ${changeRef}`, `OpenSpec Task refs: ${plan.tasks[i].source_refs.join(", ")}`]),
     ].join("\n"), "utf8");
     try {
       // If POST result is unknown, stop. Next run discovers the relation by marker, never blindly re-POST.
-      const createdTask = await clients.tfsCreateTask({
+      hooks?.beforeCreate(i);
+      let createdTask;
+      try { createdTask = await clients.tfsCreateTask({
         title, parent: parentId, project: latest.parent.project, descriptionFile,
         estimate: plan.tasks[i].estimate_hours,
-      });
+      }); } catch(error) { if (error instanceof WorkItemCreateRejected || error instanceof FailError) hooks?.rejected(i); throw error; }
       latest = await plannedChildren(clients, parentId);
       const confirmed = verifyPlannedChildren(latest.children, plan, parentId, issueKey, changeRef, initialTitle);
       if (confirmed[i]?.id !== createdTask.id) throw new UnknownError("TFS 创建响应与父链稳定身份回读不一致");
       created.push(createdTask.id);
+      hooks?.afterCreate(i);
     } finally { try { unlinkSync(descriptionFile); } catch { /* best effort */ } }
   }
   latest = await plannedChildren(clients, parentId);

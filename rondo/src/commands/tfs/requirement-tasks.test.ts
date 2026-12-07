@@ -133,7 +133,7 @@ test("计划可不选与本次业务任务无关的 PR Commit，但不可伪造�
 
 test("独立 Issue 的子任务不伪造 OpenSpec，响应丢失仍按稳定身份恢复", async () => {
   const tfs=fakeTfs();
-  const plan=validateRequirementTaskPlan({tasks:[{summary:"补录",estimate_hours:2,commits:[candidate(0)]}]},null,available(1));
+  const plan=validateRequirementTaskPlan({tasks:[{summary:"补录",description:"实际工作",estimate_hours:2,commits:[candidate(0)]}]},null,available(1));
   tfs.loseNextResponse();
   await assert.rejects(ensurePlannedDeliveryTasks(tfs.clients as any,"record-stable-id",null,42,plan),UnknownError);
   const again=await ensurePlannedDeliveryTasks(tfs.clients as any,"record-stable-id",null,42,plan);
