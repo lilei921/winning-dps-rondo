@@ -257,7 +257,7 @@ Agent 绑定的是**某台机器的** runtime，workspace 里可同时存在多�
 
 跳过时输出形如 `[SKIP] 禁用 runtime skills：Agent 绑定的 runtime 均已不在该 workspace，跳过禁用`。
 
-**跳过声明**：`workspace-config/provisioning.json` 的 `runtime_skill_exclusions` 按 Agent 名称或 ID 声明不参与禁用的 Skill（当前为 Mika / Yaki / Mika-wsl 保留 `ego-browser`）。同步脚本读取后以 `--exclude AGENT:SKILL` 透传给 `disable_runtime_skills.py`；命中时输出 `[SKIP] 排除 <skill>`，其余 Skill 与 Agent 仍按上表处理。该声明只影响禁用动作，不改动机器上的 Skill 文件。
+**跳过声明**：`workspace-config/provisioning.json` 的 `runtime_skill_exclusions` 按 Agent 名称或 ID 声明不参与禁用的 Skill（当前为 Mika / Yaki / Mika-wsl 保留 `ego-browser`，Weekly Reporter 保留 `summarize-ai-work-week`）。同步脚本读取后以 `--exclude AGENT:SKILL` 透传给 `disable_runtime_skills.py`；命中时输出 `[SKIP] 排除 <skill>`，其余 Skill 与 Agent 仍按上表处理。该声明只影响禁用动作，不改动机器上的 Skill 文件。
 
 需要无条件执行或彻底关闭时用 `--disable-runtime-skills always|never`。
 
