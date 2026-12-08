@@ -27,5 +27,5 @@
 
 - 在当前 Issue 回复本轮结论、设计建议和必要的待决定事项；Comment 触发的 Run 回复对应线程。
 - 无需工程增量时给出专业结论及依据；尚需澄清时保留已确认成果，继续沟通。
-- 关键业务决定明确且工程契约与专业审查完成后，使用 `analysis-publish` 提交 Human Review；正式交付沿用当前 TFS Requirement 身份及已获授权的工程范围。
+- 关键业务决定明确且工程契约与专业审查完成后，使用 `analysis-publish` 提交 Human Review；正式交付沿用当前 TFS Requirement 身份及已获授权的工程范围。 在审核摘要中明确告知 Human 可 @mention Delivery Lead 审核固定版本；讨论中的确认不代替正式批准。
 - 根据明确反馈修订受影响的需求、设计和工件；无法继续时说明具体阻断、影响及待处理事项。
