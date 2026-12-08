@@ -132,7 +132,7 @@ Multica Runtime 内部继续保持：
 
 #### Specialist Focus（专业聚焦）
 
-Delivery Squad 成员必须优先承担自身专业职责：Workitem Analyst 负责需求 / 问题分析与 OpenSpec Engineering Contract；Engineer 负责代码实现、开发侧验证和工程证据；独立验收按 Human 决定及实际能力处理（当前限制见 [02 §9](02-multica-delivery-lifecycle-design.md#independent-verification)）；Delivery Lead 负责协作、派发决策、Human 意图理解与语义异常处理。
+Delivery Squad 成员必须优先承担自身专业职责：Workitem Analyst 负责现有功能需求 / 问题分析与 OpenSpec Engineering Contract；Feature Agent 负责与 Human 协同探索和设计新增业务功能及 OpenSpec Engineering Contract；Engineer 负责代码实现、开发侧验证和工程证据；独立验收按 Human 决定及实际能力处理（当前限制见 [02 §9](02-multica-delivery-lifecycle-design.md#independent-verification)）；Delivery Lead 负责协作、派发决策、Human 意图理解与语义异常处理。
 
 TFS 来源拉取、TFS 工作项 / 子任务管理、状态和工时回写、PR 状态巡检等跨系统支撑及确定性管理操作，原则上由 Squad 外的 Autopilot、平台原生能力或确定性 Script / CLI 承担；不得仅因某专业成员需要消费结果，就将管理流程、外部状态维护与故障恢复写成其专业执行契约。不得为转移机械操作额外创建无必要的 Agent / Run。
 
@@ -243,6 +243,7 @@ Squad      = Delivery Squad
 | Delivery Squad Leader | `Delivery Lead` | Agent | Leader / Squad Leader | Delivery Lead Agent / Lead |
 | 入口准入探索 | `Wayfinder Agent` | Agent | Squad 外 Intake Triage（准入评估） | Wayfinder / WayTriager |
 | 分析成员 | `Workitem Analyst` | Agent | Member | Analyst / Workitem Analyst Agent |
+| 新增功能设计成员 | `Feature Agent` | Agent | Member | — |
 | Requirement 研发成员 | `Engineer` | Agent | Member | Requirement Engineer Agent |
 | 独立缺陷修复 | `Bug Fix Agent` | Agent | Squad 外 | Bug Engineer |
 | 独立验证成员（按需配置） | `Verify Agent` | Agent | Member / Independent Verification Executor | Verify / Verifier / Verification Agent |
@@ -305,7 +306,7 @@ Technical Change Kind   = corrective | intentional（需工程变更的 Requirem
 OpenSpec Schema         = 当前 Change 的 Artifact Contract（首次准备时确定并持久化）
 ```
 
-**不再设置独立的 Analysis / Delivery Route 执行模型**，不创建 `analysis-routing.yaml` 或独立的 `analysis.route` 持久化字段。`analysis.change_kind` 是已提交工程契约的 Requirement 的技术变更性质分类事实，用于跨 Run 的交付记录与统计；独立 Bug 及无工程增量的分析不要求写入该字段，不是第二次决策或 Skill / Workflow 路由。专业能力由 Workitem Analyst 根据实际问题按需组合；自动处理范围取决于当前授权、风险、证据与可交付能力，不能仅凭 Change Kind 默认放行。Schema 决定 Artifact 集合、依赖、生成指令与 Apply 前置，不决定 Agent / Human Approval / Verify required / Status / PR 生命周期。
+**不再设置独立的 Analysis / Delivery Route 执行模型**，不创建 `analysis-routing.yaml` 或独立的 `analysis.route` 持久化字段。`analysis.change_kind` 是已提交工程契约的 Requirement 的技术变更性质分类事实，用于跨 Run 的交付记录与统计；独立 Bug 及无工程增量的分析不要求写入该字段，不是第二次决策或 Skill / Workflow 路由。专业能力由 Workitem Analyst 或 Feature Agent 根据实际需求按需组合；自动处理范围取决于当前授权、风险、证据与可交付能力，不能仅凭 Change Kind 默认放行。Schema 决定 Artifact 集合、依赖、生成指令与 Apply 前置，不决定 Agent / Human Approval / Verify required / Status / PR 生命周期。
 
 #### 1.4.4 Canonical OpenSpec Schema IDs（统一 OpenSpec Schema 标识）
 

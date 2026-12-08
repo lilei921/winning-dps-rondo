@@ -227,7 +227,7 @@ test("正式项目配置根仓分支，并为受管源码 Agent 声明 MCP", () 
   const m = JSON.parse(readFileSync(fileURLToPath(new URL("../../workspace-config/provisioning.json", import.meta.url)), "utf8"));
   assert.ok(m.project.workspace_branch.trim());
   assert.deepEqual(m.mcp_servers.map(s => s.name), names);
-  for (const dir of ["wayfinder-agent", "bug-fix-agent", "workitem-analyst", "engineer"]) {
+  for (const dir of ["wayfinder-agent", "bug-fix-agent", "workitem-analyst", "feature-agent", "engineer"]) {
     const a = m.agents.find(a => a.dir === dir);
     assert.deepEqual(a.mcp_servers, names);
   }

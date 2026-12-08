@@ -96,7 +96,7 @@ tasks.md 是同一 Change 的工程任务列表，使用唯一数字编号（如
 
 | 操作 | Owner | 边界 |
 |---|---|---|
-| 准备及修订分析工件 | Workitem Analyst | 形成真实可审核契约；按反馈修改 |
+| 准备及修订分析工件 | Workitem Analyst / Feature Agent | 形成真实可审核契约；按反馈修改 |
 | 提交 Human Review | Rondo openspec submit-review | 校验并发布本次 Change，记录固定来源 |
 | 批准/豁免 | Human；Lead 按决定执行 workitem approve | 绑定确定的审核版本 |
 | 读取批准版本 | Engineer / openspec read | 不以当前可变分支代替批准 Commit |

@@ -17,9 +17,10 @@
 |---|---|
 | TFS Sync Agent | 按 WIQL 同步 TFS 来源至 Multica |
 | Wayfinder Agent | 准入判断、记录 Decision、执行交接 |
-| Delivery Squad | Requirement 的协作容器；Delivery Lead + Workitem Analyst + Engineer |
+| Delivery Squad | Requirement 的协作容器；Delivery Lead + Workitem Analyst + Feature Agent + Engineer |
 | Delivery Lead | 语义协调、Human Approval 登记、原生交接与异常处理 |
-| Workitem Analyst | 分析、工程增量判断、必要 OpenSpec 准备 |
+| Workitem Analyst | 现有功能需求与问题分析、工程增量判断、必要 OpenSpec 准备 |
+| Feature Agent | 新增业务功能需求探索、Human 多轮协同设计、必要 OpenSpec 准备 |
 | Engineer | 获批 Change 的实施、验证、研发工件发布及 PR |
 | Bug Fix Agent | 独立 Bug 诊断、修复、验证和 PR；不使用 OpenSpec |
 | PR Status Sync Agent | 巡检已登记 PR，按事实触发最终收口及必要 TFS 子任务规划 |
@@ -32,7 +33,12 @@
 flowchart TD
   T[TFS Work Item] --> W[Wayfinder]
   W -->|accepted: Bug| B[Bug Fix Agent]
-  W -->|accepted: Requirement| A[Delivery Squad / Analyst]
+  W -->|accepted: Requirement| L[Delivery Squad / Lead]
+  L -->|现有功能需求| A[Workitem Analyst]
+  L -->|新增业务功能| FA[Feature Agent]
+  FA <-->|多轮协同设计| HU[Human]
+  FA -->|无需工程增量| N
+  FA -->|有工程增量且设计明确| R
   W -->|needs_human| H[blocked]
   W -->|unsupported| U[unsupported]
   A -->|无需工程增量| N[普通 Comment / 语义协调]
@@ -72,7 +78,7 @@ TFS Sync Agent 直接执行 `rondo workitem sync-issue --wiql "<query>"`，WIQL 
 
 准入仅核实 Business Scope、Repository Discovery、Processing Capability：
 - 业务属于支持范围；定位能够支撑后续处理的仓库即可，不要求确定最终全部修改文件或完整根因。
-- Bug 支持；Requirement 支持现有功能优化和 Bug 类诉求，暂不支持新增业务功能。新增代码不等于新增业务功能。
+- Bug 支持；Requirement 支持现有功能优化、Bug 类诉求及当前业务与工程范围内可开展协同设计的新增业务功能。新增代码不等于新增业务功能。
 - 已授权的远程只读 MCP、Resource label 及源码作为证据；可信已有 Decision 可复用，按变化增量重评。
 
 在当前 Issue 使用 `/note` 记录 Decision、依据、来源版本和必要 Evidence。确认已登记后执行 `rondo workitem apply-decision --decision <accepted|needs_human|unsupported>`。
@@ -103,7 +109,9 @@ TFS Sync Agent 直接执行 `rondo workitem sync-issue --wiql "<query>"`，WIQL 
 
 <a id="section-5-3"></a>
 
-Workitem Analyst 按 [03](03-workitem-analysis-design.md) 判断是否需要工程变更：无增量回流普通 Comment；有增量提交工程契约审核；关键事实或授权不足报告阻断。
+Delivery Lead 按实际业务意图选择专业成员：Workitem Analyst 分析现有功能需求与问题，Feature Agent 与 Human 协同探索和设计新增业务功能。两者按 [03](03-workitem-analysis-design.md) 判断工程增量：无增量回流普通 Comment；有增量且需求与方案明确后提交工程契约审核；关键事实或授权不足时澄清或报告实际阻断。
+
+Feature Agent 复用当前 TFS Requirement 与原 Issue 的 Comment / Thread、@mention、Run。正常多轮沟通保持 `in_progress`，每轮记录实际结论与待决事项后结束，由 Human @mention 继续；不新增状态、子 Issue 或会话服务。正式审核与研发仍使用既有 TFS ID、Change Identity、Gate、Human Approval 和交付契约。
 
 `rondo openspec submit-review` 完成确定性检查、固定版本发布与审核状态确认。Gate 及工程契约见 [05 §8](05-openspec-schema-implementation-design.md#openspec-schema-section-15)，专业摘要与异常处理见 [03 §12](03-workitem-analysis-design.md#analysis-section-12)。
 
@@ -117,7 +125,7 @@ Human 审核对象为固定 `analysis.source`；Lead 理解真实 Human 评论�
 rondo workitem approve --comment-id <id> --commit <sha> --verify-required <true|false> [--waive-tasks <refs>]
 ```
 
-批准须对应当前审核 Commit；豁免必须是 Human 明确批准的完整任务集合。CLI 登记 `analysis.human_approval`、回读并将适用 Requirement 转入 in_progress，不自行启动 Run。Lead 根据决定原生 @mention Engineer。拒绝或要求实质修订时，交 Analyst 定向修改并重新提交固定审核版本；模糊授权先澄清。专业 Gate PASS 不能替代 Human Approval，普通建议不能视为批准。
+批准须对应当前审核 Commit；豁免必须是 Human 明确批准的完整任务集合。CLI 登记 `analysis.human_approval`、回读并将适用 Requirement 转入 in_progress，不自行启动 Run。Lead 根据决定原生 @mention Engineer。拒绝或要求实质修订时，协调原专业成员获得修订授权，将审核中的 Issue 恢复为 in_progress 后定向修改并重新提交固定审核版本；模糊授权先澄清。专业 Gate PASS 不能替代 Human Approval，普通建议不能视为批准。
 
 <a id="development-materialization"></a>
 
@@ -135,7 +143,7 @@ Engineer 对获批 Change 的真实实现、验证、Code Review、Tasks 进度�
 
 ## 9. Independent Verification
 
-Analyst 按 [03 §10](03-workitem-analysis-design.md#analysis-section-10) 提出专业建议，Human 决定，Lead 负责理解决定及协调。Requirement 通过 `workitem approve --verify-required true|false` 登记明确决定；独立 Bug 消费已有 `verify_agent.required` 字符串事实。数据类型及批准绑定见 [01 §1.8](01-multica-openspec-design-guideline.md#issue-metadata-design)。独立验收应针对真实候选版本与批准要求，不替代开发侧验证和 Code Review，也不默认新增 Stage 或工件。
+Workitem Analyst 或 Feature Agent 按 [03 §10](03-workitem-analysis-design.md#analysis-section-10) 提出专业建议，Human 决定，Lead 负责理解决定及协调。Requirement 通过 `workitem approve --verify-required true|false` 登记明确决定；独立 Bug 消费已有 `verify_agent.required` 字符串事实。数据类型及批准绑定见 [01 §1.8](01-multica-openspec-design-guideline.md#issue-metadata-design)。独立验收应针对真实候选版本与批准要求，不替代开发侧验证和 Code Review，也不默认新增 Stage 或工件。
 
 **当前实现限制：** provisioning 未注册 Verify Agent，且 Rondo 尚无可消费的 Independent Verification PASS 闭环。Requirement 的 `analysis.human_approval.verify_agent_required=true` 或 Bug 的 `verify_agent.required="true"` 时，现行 Finalize 校验返回 UNKNOWN，阻断自动收口；即使已人工组织验收，也不能据此直接通过现行 CLI。PR Materialize 本身不以该独立 PASS 为 Gate。需要独立验收时报告能力缺口并由 Human 协调，不擅自改变验收要求、不伪造 PASS 或跳过 Finalize。实现见 [requirement-mode.ts](rondo/src/commands/delivery/requirement-mode.ts)、[bug/finalize-facts.ts](rondo/src/commands/bug/finalize-facts.ts)；待实现项见 [07](07-multica-openspec-implementation-roadmap.md)。
 

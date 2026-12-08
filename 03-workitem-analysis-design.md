@@ -7,7 +7,7 @@
 
 ## 1. 目标与完成标准
 
-Workitem Analyst 对准确、可实施、可验证的专业结论负责，而非默认生产 Change。使用当前 Issue、有效 Evidence 和必要源码定位实际问题，区分事实、假设、建议与授权决定。
+Workitem Analyst 与 Feature Agent 对准确、可实施、可验证的专业结论负责，而非默认生产 Change。使用当前 Issue、有效 Evidence 和必要源码定位实际问题，区分事实、假设、建议与授权决定。
 
 | 专业判断 | 合适产出 |
 |---|---|
@@ -19,11 +19,15 @@ Workitem Analyst 对准确、可实施、可验证的专业结论负责，而非
 
 ## 2. Role 与边界
 
-[Workitem Analyst Instructions](agents/workitem-analyst/instructions.md) 持有角色、长期专业目标及交付责任。按实际任务自主使用六个绑定 Skill：codebase-explorer、bug-analysis、requirement-analysis、spec-preparation、analysis-publish、native-workspace。不是固定流水线。Agent 不负责生产代码实施、研发派发、TFS 工作项管理、Human Approval 或 PR。普通专业分析无需执行发布 CLI。
+[Workitem Analyst Instructions](agents/workitem-analyst/instructions.md) 持有角色、长期专业目标及交付责任。按实际任务自主使用六个绑定 Skill：codebase-explorer、bug-analysis、requirement-analysis、spec-preparation、analysis-publish、native-workspace。不是固定流水线。
+
+[Feature Agent Instructions](agents/feature-agent/instructions.md) 负责新增业务功能的需求探索与 Human 协同设计，复用 codebase-explorer、requirement-analysis、spec-preparation、analysis-publish、native-workspace；两位成员平级，按业务意图选择，不默认重复分析。
+
+两个 Agent 均不负责生产代码实施、研发派发、TFS 工作项管理、Human Approval 或 PR。普通专业分析无需执行发布 CLI。
 
 ## 3. 来源管理类型与技术语义
 
-TFS Type 是外部管理事实，不由 Agent 改写。Wayfinder 按来源类型路由，Bug 直接交 Bug Fix Agent，不使用 OpenSpec；Requirement 才进入本分析职责。Requirement 内部既可能恢复既定行为，也可能改变预期行为：
+TFS Type 是外部管理事实，不由 Agent 改写。Wayfinder 按来源类型路由，Bug 直接交 Bug Fix Agent，不使用 OpenSpec；Requirement 才进入本分析职责；新增业务功能由 Feature Agent 与 Human 协同设计，使用 intentional-change。Requirement 内部既可能恢复既定行为，也可能改变预期行为：
 
 | Technical Change Kind | Schema | 适用 |
 |---|---|---|
@@ -79,6 +83,14 @@ TFS Type 是外部管理事实，不由 Agent 改写。Wayfinder 按来源类型
 
 不强制 requirement-analysis.md 或结构化三段报告；无变更时在普通 Comment 给出专业结论。
 
+### 新增业务功能的人机协同设计
+
+Feature Agent 以 Human 的业务构想为起点，主动调查可核实事实，提出有依据的产品与技术设计建议，仅沟通影响业务目标、功能行为、范围、方案及验收的关键选择。按照反馈逐步收敛，复用有效决定和证据；不固定沟通轮次或方案数量。
+
+当前 Issue Comment / Thread 保存关键已确认决定、建议、证据引用及待决事项；需要回复时结束本轮，由 Human 原生 @mention 继续。跨 Run 读取原 Issue 的相关历史，不以旧 Run 本地文件为长期事实。需求与方案足以形成工程契约时，使用现有 intentional-change Schema、Repository Scope 及专业审查准备正式审核版本；必要的交互说明放入相应工件或按需 Supporting Artifact，不新增强制 PRD 或过程文件。正式发布前不把讨论中的建议当作已批准要求；无增量可回流普通 Comment。
+
+当前正式研发以 TFS Requirement 为入口，不将独立、无 TFS ID 的 Issue 直接接入此审核链路。
+
 <a id="openspec-change-contract"></a>
 <a id="analysis-section-09"></a>
 
@@ -102,7 +114,7 @@ TFS Type 是外部管理事实，不由 Agent 改写。Wayfinder 按来源类型
 
 专业审查检查结论和工件是否准确、完整、一致、可实施、可验证；核实范围、方案、验收、任务与必要验证是否真实对应。修正发现的阻塞，保留真实结论、风险与引用。不强制 ai-review.md、ai_review Metadata、facts.json 或 Review Verdict 文件。
 
-专业 Review 不由确定性 Gate 代替；最终 Gate 的检查范围、固定版本证据及失败边界由 [05 §8](05-openspec-schema-implementation-design.md#openspec-schema-section-15) 维护。Analyst 消费实际结果并定向修订，不重复 CLI 检查或额外持久化 Gate 工件。
+专业 Review 不由确定性 Gate 代替；最终 Gate 的检查范围、固定版本证据及失败边界由 [05 §8](05-openspec-schema-implementation-design.md#openspec-schema-section-15) 维护。专业成员消费实际结果并定向修订，不重复 CLI 检查或额外持久化 Gate 工件。
 
 <a id="analysis-section-12"></a>
 
@@ -126,7 +138,7 @@ Human 要求修订时仅修改受影响结论及关联工件，复用仍有效�
 
 ## 14. 实施资产
 
-- [Workitem Analyst](agents/workitem-analyst/instructions.md)、[Wayfinder](agents/wayfinder-agent/instructions.md)
+- [Workitem Analyst](agents/workitem-analyst/instructions.md)、[Feature Agent](agents/feature-agent/instructions.md)、[Wayfinder](agents/wayfinder-agent/instructions.md)
 - [受管 Skills](skills/README.md)、[provisioning.json](workspace-config/provisioning.json)
 - [Repository Scope parser](rondo/src/commands/analysis/repository-scope.ts)、[submit-review](rondo/src/commands/openspec/submit-review.ts)、[resolve-identity](rondo/src/commands/openspec/resolve-identity.ts)、[CLI reference](rondo/COMMANDS.md)
 

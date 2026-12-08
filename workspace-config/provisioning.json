@@ -79,6 +79,23 @@
       ]
     },
     {
+      "dir": "feature-agent",
+      "name": "Feature Agent",
+      "mcp_servers": [
+        "remote-codegraph",
+        "remote-filesystem",
+        "remote-ripgrep"
+      ],
+      "visibility": "workspace",
+      "skills": [
+        "codebase-explorer",
+        "requirement-analysis",
+        "spec-preparation",
+        "analysis-publish",
+        "native-workspace"
+      ]
+    },
+    {
       "dir": "engineer",
       "name": "Engineer",
       "mcp_servers": [
@@ -138,7 +155,11 @@
     "members": [
       {
         "name": "Workitem Analyst",
-        "role": "负责分析需求与纠正性问题，并完成 OpenSpec 研发准备"
+        "role": "负责现有功能需求与纠正性问题分析，并完成 OpenSpec 研发准备"
+      },
+      {
+        "name": "Feature Agent",
+        "role": "负责与 Human 协同探索和设计新增业务功能，并完成 OpenSpec 研发准备"
       },
       {
         "name": "Engineer",
