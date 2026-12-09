@@ -31,7 +31,7 @@ CLI 负责最终 Gate（含 OpenSpec Strict Validation）、Git 发布、事实�
 rondo openspec validate --change-ref <change_ref> --openspec-root "<root>"
 ```
 
-发布确认后，在当前 Issue Comment 提供必要的目标/方案、影响范围、专业审查结论、Independent Verification 建议（`true` / `false`）、依据及必要验证重点、风险/待决事项、固定 Git 来源（仓库、分支、完整 Commit、Change ID）及 Gate 结果。通过固定来源引用工件，默认不另行导出或上传附件，Human 明确要求时除外。
+发布确认后，在当前 Issue Comment 提供必要的目标/方案、影响范围、专业审查结论、Independent Verification 建议（`true` / `false`）、依据及必要验证重点、风险/待决事项、固定 Git 来源（仓库、分支、完整 Commit、Change ID）及 Gate 结果。通过固定来源引用工件，说明 Human 可 @mention Delivery Lead 对当前固定版本作出审核决定；讨论中的确认不代替正式批准。默认不另行导出或上传附件，Human 明确要求时除外。
 
 使用 Multica 原生 Comment（Comment 触发的 Run 回复本次触发线程，线程回复使用 `--parent <comment-id>`）：
 

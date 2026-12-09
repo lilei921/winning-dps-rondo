@@ -27,7 +27,7 @@ Workitem Analyst 与 Feature Agent 对准确、可实施、可验证的专业结
 
 ## 3. 来源管理类型与技术语义
 
-TFS Type 是外部管理事实，不由 Agent 改写。Wayfinder 按来源类型路由，Bug 直接交 Bug Fix Agent，不使用 OpenSpec；Requirement 才进入本分析职责；新增业务功能由 Feature Agent 与 Human 协同设计，使用 intentional-change。Requirement 内部既可能恢复既定行为，也可能改变预期行为：
+TFS Type 是外部管理事实，不由 Agent 改写。Wayfinder 按来源类型路由，Bug 直接交 Bug Fix Agent，不使用 OpenSpec；Requirement 才进入本分析职责；新增业务功能由 Feature Agent 与 Human 协同设计。Requirement 内部既可能恢复既定行为，也可能改变预期行为：
 
 | Technical Change Kind | Schema | 适用 |
 |---|---|---|
@@ -85,9 +85,9 @@ TFS Type 是外部管理事实，不由 Agent 改写。Wayfinder 按来源类型
 
 ### 新增业务功能的人机协同设计
 
-Feature Agent 以 Human 的业务构想为起点，主动调查可核实事实，提出有依据的产品与技术设计建议，仅沟通影响业务目标、功能行为、范围、方案及验收的关键选择。按照反馈逐步收敛，复用有效决定和证据；不固定沟通轮次或方案数量。
+Feature Agent 以 Human 的业务构想为起点，主动调查可核实事实，提出有依据的产品与技术设计建议，仅沟通影响业务目标、功能行为、范围、方案及验收的关键选择。根据沟通进展呈现已经形成的功能结构、业务规则、交互、技术方案及待决事项，使 Human 能够理解、评估、确认和调整设计；按反馈逐步完善，复用有效决定和证据，不固定沟通轮次、方案数量或呈现形式。
 
-当前 Issue Comment / Thread 保存关键已确认决定、建议、证据引用及待决事项；需要回复时结束本轮，由 Human 原生 @mention 继续。跨 Run 读取原 Issue 的相关历史，不以旧 Run 本地文件为长期事实。需求与方案足以形成工程契约时，使用现有 intentional-change Schema、Repository Scope 及专业审查准备正式审核版本；必要的交互说明放入相应工件或按需 Supporting Artifact，不新增强制 PRD 或过程文件。正式发布前不把讨论中的建议当作已批准要求；无增量可回流普通 Comment。
+当前 Issue Comment / Thread 保存关键已确认决定、建议、证据引用及待决事项；需要回复时结束本轮，由 Human 原生 @mention 继续。跨 Run 按需读取原 Issue 相关 Comment / Thread 及有效工程成果，不依赖旧 Run 本地文件。需求与方案足以形成工程契约时，按实际变更性质选择适用 Schema（新增业务能力使用 intentional-change），完成 Repository Scope 及专业审查，准备正式审核版本；必要的交互说明放入相应工件或按需 Supporting Artifact，不新增强制 PRD 或过程文件。正式发布前不把讨论中的建议当作已批准要求；无增量可回流普通 Comment。
 
 当前正式研发以 TFS Requirement 为入口，不将独立、无 TFS ID 的 Issue 直接接入此审核链路。
 

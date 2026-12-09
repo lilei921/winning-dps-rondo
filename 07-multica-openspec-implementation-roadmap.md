@@ -101,6 +101,6 @@ Independent Verification 仍有实现缺口：受管配置未注册 Verify Agent
 新增功能采用 TFS Requirement 入口，复用现有 CLI、Schema、审核与交付机制。仓内 Agent、Roster、Skill/MCP 绑定及设计一致性可检查；实际 Workspace 供给及真实 Multica 验收待完成。重点验证：
 
 - 新增功能通过 Wayfinder 后交 Delivery Squad，Lead 选 Feature Agent；现有功能及 Bug 原路径不变。
-- Human 在同一 Issue 至少两轮 @mention，Agent 读取相关历史、复用决定、在原线程回复且正常等待不阻塞；不同 Run 不依赖旧本地临时文件。
-- 未明确的关键业务决定不进入正式审核；明确后发布唯一 intentional-change，固定 analysis.source；Human 审核要求修订时回到原成员并重新固定版本。
+- Human 在同一 Issue 至少两轮 @mention，Agent 按需读取相关历史、复用决定、呈现并增量完善设计、在原线程回复且正常等待不阻塞；不同 Run 不依赖旧本地临时文件。核对实际 Comment / Reply 触发结果，不产生循环唤醒或重复委派。
+- 未明确的关键业务决定不进入正式审核；明确后发布唯一 intentional-change，固定 analysis.source；Human 审核要求修订时，Lead 确认授权、以 no-start 恢复审核状态后仅使用一个原生触发入口回到原成员，重新固定版本。核实修订期间不批准待替换版本或派发 Engineer；验证并发反馈、审批与修订是否可能造成旧版本放行。
 - Human Approval 后沿用 Engineer、PR 与 TFS 收口；未获批准不得推进研发。无工程增量仅返回专业结论。独立无 TFS ID 的 Issue 不在本次范围内。

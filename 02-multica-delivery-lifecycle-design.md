@@ -78,7 +78,7 @@ TFS Sync Agent 直接执行 `rondo workitem sync-issue --wiql "<query>"`，WIQL 
 
 准入仅核实 Business Scope、Repository Discovery、Processing Capability：
 - 业务属于支持范围；定位能够支撑后续处理的仓库即可，不要求确定最终全部修改文件或完整根因。
-- Bug 支持；Requirement 支持现有功能优化、Bug 类诉求及当前业务与工程范围内可开展协同设计的新增业务功能。新增代码不等于新增业务功能。
+- Bug 支持；Requirement 支持当前业务与工程能力范围内的需求分析、设计及研发。
 - 已授权的远程只读 MCP、Resource label 及源码作为证据；可信已有 Decision 可复用，按变化增量重评。
 
 在当前 Issue 使用 `/note` 记录 Decision、依据、来源版本和必要 Evidence。确认已登记后执行 `rondo workitem apply-decision --decision <accepted|needs_human|unsupported>`。
@@ -125,7 +125,7 @@ Human 审核对象为固定 `analysis.source`；Lead 理解真实 Human 评论�
 rondo workitem approve --comment-id <id> --commit <sha> --verify-required <true|false> [--waive-tasks <refs>]
 ```
 
-批准须对应当前审核 Commit；豁免必须是 Human 明确批准的完整任务集合。CLI 登记 `analysis.human_approval`、回读并将适用 Requirement 转入 in_progress，不自行启动 Run。Lead 根据决定原生 @mention Engineer。拒绝或要求实质修订时，协调原专业成员获得修订授权，将审核中的 Issue 恢复为 in_progress 后定向修改并重新提交固定审核版本；模糊授权先澄清。专业 Gate PASS 不能替代 Human Approval，普通建议不能视为批准。
+批准须对应当前审核 Commit；豁免必须是 Human 明确批准的完整任务集合。CLI 登记 `analysis.human_approval`、回读并将适用 Requirement 转入 in_progress，不自行启动 Run。Lead 根据决定原生 @mention Engineer。拒绝时不推进研发；Human 要求实质修订时，Lead 确认修订授权，按需使用 `multica issue status <issue> in_progress --no-start` 恢复审核中的 Issue，确认后原生 @mention 原专业成员定向修改并重新提交固定审核版本。修订期间不依据待替换版本登记批准或派发研发；新版本须获得明确批准。模糊授权先澄清。专业 Gate PASS 不能替代 Human Approval，普通建议不能视为批准。
 
 <a id="development-materialization"></a>
 
