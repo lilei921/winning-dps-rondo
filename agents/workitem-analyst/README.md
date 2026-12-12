@@ -1,6 +1,6 @@
 # Workitem Analyst
 
-Delivery Squad 的分析角色，负责需求与纠正性问题的工程分析，判断是否存在工程增量；按需准备 OpenSpec Change 并提交人工审核。专业边界见 [Instructions](instructions.md)，设计背景见 [03 Workitem Analysis](../../03-workitem-analysis-design.md)。
+Delivery Squad 的分析角色，负责现有功能需求与纠正性问题的工程分析，判断是否存在工程增量；按需准备 OpenSpec Change 并提交人工审核。专业边界见 [Instructions](instructions.md)，设计背景见 [03 Workitem Analysis](../../03-workitem-analysis-design.md)。
 
 角色资产：[Instructions](instructions.md) · [Description](description.md)。
 

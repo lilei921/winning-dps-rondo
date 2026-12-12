@@ -2,7 +2,7 @@
 
 本目录维护 Multica Squad 的协作指令，当前入口为 [squad-instructions.md](squad-instructions.md)。
 
-当前 [Manifest](../workspace-config/provisioning.json) 登记的 **Delivery Squad**：Leader 为 `Delivery Lead`，Members 为 `Workitem Analyst` 与 `Engineer`。Wayfinder Agent、Bug Fix Agent、TFS Sync Agent、PR Status Sync Agent 不属于该 Squad。
+当前 [Manifest](../workspace-config/provisioning.json) 登记的 **Delivery Squad**：Leader 为 `Delivery Lead`，Members 为 `Workitem Analyst`、`Feature Agent` 与 `Engineer`。Wayfinder Agent、Bug Fix Agent、TFS Sync Agent、PR Status Sync Agent 不属于该 Squad。
 
 Squad Instructions 描述成员选择、`@mention` 交接和需要 Human Decision 时的协调边界；专业执行义务归属各自的 [Agent Instructions](../agents/README.md) 及所绑定的 [Skills](../skills/README.md)，不在 Squad 文档中重复维护。
 
