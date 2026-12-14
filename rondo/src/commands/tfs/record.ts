@@ -216,6 +216,7 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
   const savedPlan = saved ? Object.fromEntries(Object.entries(saved).filter(([k])=>k!=="pending_create" && k!=="assigned_to")) : undefined;
   const submitted = input === undefined ? savedPlan : input;
   if (!inspect && submitted === undefined) throw new FailError("首次补录需要 --plan <path>");
+  const submittedFields = inspect ? undefined : recordFields(object(submitted),project);
   const tag = recordIdentity(runtime.multica_server_url!, runtime.workspace_id!, issue.id);
   const linkedId = md["tfs.id"];
   if (linkedId && (!/^\d+$/.test(linkedId) || !Number.isSafeInteger(Number(linkedId)) || Number(linkedId) <= 0)) throw new FailError("Issue TFS 关联 ID 非法");
@@ -226,7 +227,7 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
   const fixed = Boolean(savedPlan && (parent || pending !== undefined || md["tfs.id"]));
   if (inspect && fixed && (extraUrls?.length || extraCommits?.length)) throw new FailError("已有固定补录计划，不再追加 PR 或 Commit");
   const sourcePlan = inspect ? (fixed ? savedPlan! : {...savedPlan, pr_urls:extraUrls ?? savedPlan?.pr_urls, commit_urls:extraCommits ?? savedPlan?.commit_urls}) : object(submitted);
-  const fields = !inspect || fixed ? recordFields(sourcePlan,project) : undefined;
+  const fields = inspect && fixed ? recordFields(sourcePlan,project) : submittedFields;
   const support = fields !== undefined && isSupportRecord(fields);
   const registered = !fixed || support ? registeredPrs(md.pr).map(p => p.pr_url) : [];
   const urls = readUrls(sourcePlan,fixed ? [] : registered);
