@@ -147,6 +147,9 @@ export async function processIssue(
   const issueKey = issue.identifier ?? issue.id;
   const pendingRaw = md["finalize.pending"];
   const currentPrRaw = md["pr"];
+  // An independent Issue must never enter standard TFS delivery, even with registered PRs.
+  if (md.source === "issue" || (md.source === undefined && !md["tfs.id"] && !pendingRaw)) return null;
+  if (md.source !== undefined && md.source !== "tfs") return null;
   // done 的交付已完成：仅交由 finalize 清理残留 pending，不重新判断 PR 或改变已完成状态。
   if (issue.status === "done") {
     return pendingRaw

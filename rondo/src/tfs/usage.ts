@@ -28,8 +28,8 @@ export const TFS_API_USAGE = `TFS API 命令用法
   rondo workitem comment --id <n> --text-file <f> [--project <p>]
   rondo workitem link-commits --id <n> --repo <name|id> --sha <sha,sha,...> [--project <p>]
           (把 commit 以 Artifact Link 挂到工作项;幂等,已链接跳过;failed 非空 → exit 2)
-  rondo workitem create --type <类型> --title <t> --parent <父id>
-            [--description-file <f>] [--estimate <小时>] [--project <p>]
+  rondo workitem create --type <类型> --title <t> [--parent <父id>]
+            [--description-file <f>] [--estimate <小时>] [--assigned-to <identity>] [--project <p>]
   rondo workitem download-attachment --url <附件url> --out <目录> [--name <文件名>]
           (gzip 存储自动按 magic 解压;同名覆盖幂等)
 `;

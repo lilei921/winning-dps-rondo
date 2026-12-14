@@ -23,14 +23,14 @@
     "Wayfinder Agent": {
       "primary_runtime_id": "a35e3e28-0fd8-44d3-b39c-af9eb326e4bf",
       "primary_runtime_name": "Claude (lileipc)",
-      "fallback_runtime_id": "15b27db6-56bc-401c-8491-84dcda80eed1",
-      "fallback_runtime_name": "Claude (vayne)"
+      "fallback_runtime_id": "61f51cb9-0401-4acd-b30d-2b88a108605b",
+      "fallback_runtime_name": "Codex (vayne)"
     },
     "Workitem Analyst": {
       "primary_runtime_id": "c0ae7474-866b-4bd1-b869-a361ab6d8be3",
       "primary_runtime_name": "Codex (lileipc)",
-      "fallback_runtime_id": "15b27db6-56bc-401c-8491-84dcda80eed1",
-      "fallback_runtime_name": "Claude (vayne)"
+      "fallback_runtime_id": "61f51cb9-0401-4acd-b30d-2b88a108605b",
+      "fallback_runtime_name": "Codex (vayne)"
     },
     "Bug Fix Agent": {
       "primary_runtime_id": "15b27db6-56bc-401c-8491-84dcda80eed1",
@@ -43,6 +43,12 @@
       "primary_runtime_name": "Claude (lileipc)",
       "fallback_runtime_id": "15b27db6-56bc-401c-8491-84dcda80eed1",
       "fallback_runtime_name": "Claude (vayne)"
+    },
+    "TFS Record Agent": {
+      "primary_runtime_id": "15b27db6-56bc-401c-8491-84dcda80eed1",
+      "primary_runtime_name": "Claude (vayne)",
+      "fallback_runtime_id": "a35e3e28-0fd8-44d3-b39c-af9eb326e4bf",
+      "fallback_runtime_name": "Claude (lileipc)"
     }
   },
   "multica_server_url": "http://172.17.1.97:8080",

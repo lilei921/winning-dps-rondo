@@ -38,7 +38,7 @@ rondo doctor --help
 | `runtime` | `get-context`、`check-checkout`、`check-daemon`、`reconcile` | Runtime / Daemon、Checkout 检查及主备协调 |
 | `openspec` | `resolve-identity`、`install-schema`、`validate`、`read`、`submit-review`、`publish` | OpenSpec Change、Schema 与工程工件管理 |
 | `repo` | `get`、`get-branch`、`fetch`、`push`、`prepare-archive` | Git 仓库查询、准备与受控操作 |
-| `workitem` | `sync-issue`、`apply-decision`、`approve`、`finalize`、`writeback`、`set-state`、`comment`、`create`、`link-commits`、`download-attachment` | 工作项同步、准入、批准、收口及回写操作 |
+| `workitem` | `sync-issue`、`apply-decision`、`approve`、`finalize`、`writeback`、`record`、`set-state`、`comment`、`create`、`link-commits`、`download-attachment` | 工作项同步、准入、批准、收口及回写操作 |
 | 顶级 | `doctor` | 环境体检 |
 
 ## 3. OpenSpec
@@ -127,6 +127,9 @@ rondo workitem apply-decision [--issue <key-or-id>] --decision <accepted|needs_h
 rondo workitem approve [--issue <key-or-id>] --comment-id <ID> --commit <SHA> --verify-required true|false [--waive-tasks 3.1,3.2]
 rondo workitem finalize --phase prepare|complete --issue <KEY> [--root-repo <path>]
 rondo workitem writeback --issue <KEY> [--root-repo <path>] [--inspect | --task-plan <plan.json>]
+rondo workitem record [--issue <key-or-id>] --inspect [--pr-url <url>] [--commit-url <url>]
+rondo workitem record [--issue <key-or-id>] --plan <plan.json>
+rondo workitem record [--issue <key-or-id>]
 ```
 
 | 命令 | 功能 |
@@ -136,10 +139,13 @@ rondo workitem writeback --issue <KEY> [--root-repo <path>] [--inspect | --task-
 | `workitem approve` | 根据真实 Human 评论、获批 Commit 和明确的独立验收决定登记 Human Approval；按需记录完整任务豁免集合，并回读后将审核中的 Requirement 转入 `in_progress`，不启动 Run |
 | `workitem finalize` | `prepare` 核验交付并准备收口；`complete` 在外部回写完成后核验并结束交付 |
 | `workitem writeback` | 按交付事实回写 TFS 工作项、任务状态、工时及关联信息 |
+| `workitem record` | Human 触发的待审核或已完成独立 Issue 事后 TFS 需求及子任务补录，不参与 Finalize |
 
 `workitem sync-issue` 使用当前 Multica Runtime 与 `RONDO_PROJECT_TITLE`，每轮按 Title 唯一解析目标 Project；默认新建 Issue 停放 `backlog`，显式 `todo` 在初始化完成后激活。每轮最多处理 50 项。
 
 `workitem approve` 使用当前 Multica Runtime，要求 Gate 已通过，并核对真实成员批准评论、获批 Commit 及明确的独立验收决定；`--waive-tasks` 记录 Human 明确批准的完整任务豁免集合，并按固定批准版 Tasks 核验编号。同一评论可幂等重试，不允许改写已登记决定。成功回读后将审核中的 Issue 转入 `in_progress`，不发 Mention、不启动 Run，也不要求 Registry、Agent 或 Run 身份参数。
+
+`workitem record` 接受 `in_review` 或 `done` 的独立 Issue，不改变 Issue 状态。首次计划含 `title`、`description`、`tasks`，按需提供 `pr_urls`、`commit_urls`；CLI 固定创建需求，无需传入 `type`，显式非需求类型拒绝。任务含 `summary`、`description`、`estimate_hours`，必填 `commits`（`repo_key`、`sha`），可选 `completed_hours`。目标 `TFS_PROJECT` 显式配置，新建工作项指派当前 PAT 对应账号。可选 `fields`（需求）与 `task_fields`（所有任务）传递 TFS Reference Name 对应的 JSON 标量字段，支持业务 Tags、研发中心、产品、Area/Iteration、日期等；不覆盖 CLI 管理字段，不写技术性 Tag。父项已关联、尚无任何子项且无未确认创建时，仅允许修正 task_fields。每项任务至少关联一个真实独占 Commit，任务数不得超过可用 Commit 数，无可用 Commit 不创建工作项。无 `--inspect` 或 `--plan` 时恢复已登记计划；已有外部写入或未确认创建时仅使用固定计划内的 PR/Commit 范围。
 
 `workitem apply-decision` 的映射规则：
 
@@ -169,7 +175,7 @@ rondo workitem finalize --phase complete --issue <KEY> --root-repo <path>
 ```bash
 rondo workitem set-state --id <id> --state <state> [--complete-with-estimate] [--project <project>]
 rondo workitem comment --id <id> --text-file <path> [--project <project>]
-rondo workitem create --type <type> --title <title> --parent <id> [--description-file <path>] [--estimate <hours>] [--project <project>]
+rondo workitem create --type <type> --title <title> [--parent <id>] [--description-file <path>] [--estimate <hours>] [--assigned-to <identity>] [--project <project>]
 rondo workitem link-commits --id <id> --repo <name|id> --sha <sha,sha,...> [--project <project>]
 rondo workitem download-attachment --url <attachment-url> --out <directory> [--name <file>]
 ```
@@ -178,7 +184,7 @@ rondo workitem download-attachment --url <attachment-url> --out <directory> [--n
 | --- | --- |
 | `workitem set-state` | 将 Work Item 更新到目标状态；`--complete-with-estimate` 同时核对并填写完成工时 |
 | `workitem comment` | 读取本地文件内容并写入 TFS Work Item History |
-| `workitem create` | 创建并关联父 Work Item 下的子工作项，可设置预估工时 |
+| `workitem create` | 创建需求/Bug 父项或关联父 Work Item 的子任务，可设置任务估时和人员 |
 | `workitem link-commits` | 将指定 Commit 通过 Artifact Link 关联到 Work Item，重复关联可跳过 |
 | `workitem download-attachment` | 下载工作项附件，按文件内容识别并解压 gzip 数据 |
 

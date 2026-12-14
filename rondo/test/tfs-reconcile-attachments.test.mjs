@@ -47,14 +47,14 @@ const uploads = r => r.calls.filter(a => a.includes("--attachment"));
 const creates = r => r.calls.filter(a => a[0] === "issue" && a[1] === "create");
 
 // 准入清单首读失败必须自行恢复，不能让只读瞬断阻断整轮同步或重复创建。
-for (const mode of ["tls_stderr", "empty_stdout"]) {
-  test(`准入 Agent 查询瞬断 ${mode}：退避恢复且只创建一个 Issue`, t => {
+for (const command of ["issue list", "agent list"]) for (const mode of ["tls_stderr", "empty_stdout"]) {
+  test(`${command} 查询瞬断 ${mode}：退避恢复且只创建一个 Issue`, t => {
     const f = fixture(t, [wi(265136)]);
     const failure = join(f.dir, "remaining-failures.txt");
     writeFileSync(failure, "1");
-    const first = f.run({ MOCK_FAIL_MODE: mode, MOCK_FAIL_STATE: failure });
+    const first = f.run({ MOCK_FAIL_MODE: mode, MOCK_FAIL_STATE: failure, MOCK_FAIL_READ_COMMAND: command });
     assert.equal(first.exit, 0, first.stderr);
-    assert.equal(first.calls.filter(a => a[0] === "agent" && a[1] === "list").length, 2);
+    assert.equal(first.calls.filter(a => a.slice(0, 2).join(" ") === command).length, 2);
     assert.equal(creates(first).length, 1);
     assert.equal(first.result.created.length, 1);
     assert.equal(Object.keys(f.state().issues).length, 1);

@@ -9,6 +9,7 @@ Normally invoked through ../sync_workspace.py; can also be run directly:
   python3 disable_runtime_skills.py --apply
   python3 disable_runtime_skills.py --profile staging --apply
   python3 disable_runtime_skills.py --agent-id UUID --apply
+  python3 disable_runtime_skills.py --exclude "Mika:ego-browser" --apply
 
 By default, credentials, server URL, and workspace ID are read from the local
 Multica CLI profile (~/.multica/config.json). Explicit flags and environment
@@ -227,6 +228,33 @@ def already_disabled(agent: dict[str, Any], skill: dict[str, Any]) -> bool:
     )
 
 
+def parse_exclusions(specs: list[str]) -> dict[str, set[str]]:
+    """解析 --exclude "AGENT:SKILL"，AGENT 可为 Agent 名称或 ID，SKILL 为 Skill 的 key 或 name。"""
+    result: dict[str, set[str]] = {}
+    for spec in specs:
+        agent, separator, skill = spec.partition(":")
+        if not separator or not agent.strip() or not skill.strip():
+            raise ValueError(f"无效的 --exclude 参数 {spec!r}，格式应为 AGENT:SKILL")
+        result.setdefault(agent.strip(), set()).add(skill.strip())
+    return result
+
+
+def excluded_keys(agent: dict[str, Any], exclusions: dict[str, set[str]]) -> set[str]:
+    """按 Agent 名称或 ID 取出需要跳过的 Skill 标识。"""
+    matched: set[str] = set()
+    for name in (agent.get("name"), agent.get("id")):
+        if name:
+            matched |= exclusions.get(str(name), set())
+    return matched
+
+
+def is_excluded(skill: dict[str, Any], excluded: set[str]) -> bool:
+    """Skill 的 key 或 name 命中排除清单即跳过，兼容 provider/universal 两种 root。"""
+    return bool(excluded) and (
+        str(skill.get("key") or "") in excluded or str(skill.get("name") or "") in excluded
+    )
+
+
 def load_cli_profile(profile: str) -> dict[str, Any]:
     """Reuse the configuration saved by `multica login` for this OS user."""
     if profile in (".", "..") or "/" in profile or "\\" in profile:
@@ -288,6 +316,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--workspace-id", help="Workspace UUID (overrides CLI profile / MULTICA_WORKSPACE_ID)")
     parser.add_argument("--server-url", help="Multica API URL (overrides CLI profile / MULTICA_SERVER_URL)")
     parser.add_argument("--agent-id", action="append", dest="agent_ids", default=[], metavar="UUID", help="Only this Agent; repeat to select several")
+    parser.add_argument(
+        "--exclude", action="append", dest="excludes", default=[], metavar="AGENT:SKILL",
+        help='Skip disabling this runtime skill for the Agent (name or ID); repeat to exclude several. e.g. "Mika:ego-browser"',
+    )
     parser.add_argument("--apply", action="store_true", help="Actually disable skills (default: preview only)")
     parser.add_argument("--discovery-timeout", type=float, default=60, metavar="SECONDS", help="Runtime skill discovery timeout, default 60s")
     return parser.parse_args()
@@ -300,6 +332,7 @@ def main() -> int:
         return 2
     try:
         server_url, workspace_id, token = resolve_configuration(args)
+        exclusions = parse_exclusions(args.excludes)
     except ValueError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
@@ -378,11 +411,20 @@ def main() -> int:
                     raise
 
             skills = runtime_cache[runtime_id]
-            pending = [s for s in skills if not already_disabled(agent, s)]
+            excluded = excluded_keys(agent, exclusions)
+            skipped_skills = [s for s in skills if is_excluded(s, excluded)]
+            pending = [
+                s for s in skills
+                if not is_excluded(s, excluded) and not already_disabled(agent, s)
+            ]
+            suffix = f" | excluded: {len(skipped_skills)}" if skipped_skills else ""
             print(
                 f"\nAgent: {agent.get('name', agent_id)} [{agent_id}]\n"
-                f"  Runtime: {runtime_id} | discovered: {len(skills)} | to disable: {len(pending)}"
+                f"  Runtime: {runtime_id} | discovered: {len(skills)} | to disable: {len(pending)}{suffix}"
             )
+            for skill in skipped_skills:
+                label = f"{skill.get('name') or skill['key']} ({skill['root']}:{skill['key']})"
+                print(f"  [SKIP] 排除 {label}（--exclude）")
             for skill in pending:
                 label = f"{skill.get('name') or skill['key']} ({skill['root']}:{skill['key']})"
                 planned += 1

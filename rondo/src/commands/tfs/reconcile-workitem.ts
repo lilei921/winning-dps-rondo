@@ -9,6 +9,7 @@ import { TfsClient } from "../../clients/tfs.js";
 import { resolveMulticaRuntime, type MulticaRuntime } from "../../clients/runtime-context.js";
 import { MulticaClient as SharedMulticaClient } from "../../clients/multica.js";
 import { attachmentIdentity } from "../../tfs/attachments.js";
+import { isRecordedTfsItem } from "./record-identity.js";
 
 const REQUIRED_WI_FIELDS = ["id", "type", "title", "url", "state", "changedDate"] as const;
 
@@ -66,11 +67,6 @@ async function queryWorkItems(tfs: TfsClient, wiql: string): Promise<WorkItem[]>
     // 正文内嵌的 TFS attachment 图片在此并入附件列表，后续正文渲染与物化管线统一消费
     items.push(withInlineImages(wi as WorkItem));
   });
-  const limit = MAX_ITEMS_PER_RUN;
-  if (items.length > limit) {
-    log(`查询结果 ${items.length} 项，本次只处理前 ${limit} 项`);
-    return items.slice(0, limit);
-  }
   return items;
 }
 
@@ -487,27 +483,52 @@ class MulticaClient {
     }
   }
 
-  /** 按 metadata tfs.id 查找既有 Delivery Issue。返回 null 表示不存在。 */
-  findByTfsId(tfsId: string): IssueRecord | null {
+  /** 在 Workspace 内按 tfs.id 查找既有关联；仅目标 Project 可更新 TFS 来源 Issue。 */
+  findByTfsId(wi: WorkItem): IssueRecord | null {
+    const tfsId = String(wi.id);
     // 实测（0.6.1，2026-10-14）：--metadata 走 pflag StringSlice（CSV 解析），
     // 裸双引号报 bare " in non-quoted-field；正确形式是 CSV 全引用：
     //   "tfs.id=""256462"""  →  解析出 tfs.id="256462"（双引号强制 string 匹配，
     //   与 metadata set --type string 的存储类型对齐；不带引号会按 number 嗅探、匹配不上）。
     const out = this.client.run(
       ["issue", "list",
-       "--project", this.project,
        "--metadata", `"tfs.id=""${tfsId}"""`,
        ...this.ws(),
        "--output", "json"],
-      `查找 Issue(tfs.id=${tfsId})`,
+      `查找 Issue(tfs.id=${tfsId})`, { transient: true },
     );
-    const issues: IssueRecord[] = Array.isArray(out)
+    const issues: IssueRecord[] | undefined = Array.isArray(out)
       ? out
-      : ((out as { issues?: IssueRecord[] }).issues ?? []);
+      : (out as { issues?: IssueRecord[] } | null)?.issues;
+    if (!Array.isArray(issues) || issues.some(i => !i?.id || String(i.metadata?.["tfs.id"]) !== tfsId)) {
+      throw new UnknownError("tfs.id 查询结果不可确认");
+    }
     if (issues.length > 1) {
       throw new UnknownError(`tfs.id=${tfsId} 命中 ${issues.length} 个 Issue，身份不唯一`);
     }
-    return issues[0] ?? null;
+    const issue = issues[0];
+    if (!issue) return null;
+    const md = issue.metadata!;
+    const tfsSource = md.source === undefined || md.source === "tfs";
+    if (tfsSource && issue.project_id !== this.project) {
+      throw new UnknownError("TFS 来源 Issue 的 Multica Project 不匹配或不可确认: " + tfsId);
+    }
+    // Reuse the existing URL, rather than assume that an ID is unique across Collections.
+    if (md["tfs.url"]) {
+      const identity = (value: string) => {
+        try {
+          const url = new URL(value);
+          return url.origin + decodeURI(url.pathname).replace(/\/+$/, "");
+        } catch { throw new UnknownError("TFS 工作项 URL 不可确认: " + tfsId); }
+      };
+      if (identity(md["tfs.url"]) !== identity(wi.url)) {
+        throw new UnknownError("tfs.id 命中但 TFS URL 冲突: " + tfsId);
+      }
+    } else if (!tfsSource || (md.source === "tfs" && md["tfs.intake_pending"] !== "true")) {
+      // An unfinished native sync can have tfs.id before tfs.url; preserve that recovery path only.
+      throw new UnknownError("TFS 关联缺少 URL: " + tfsId);
+    }
+    return issue;
   }
 
   createIssue(wi: WorkItem, onCreated: (issue: IssueRecord) => void): IssueRecord {
@@ -593,15 +614,34 @@ class MulticaClient {
 async function reconcile(client: MulticaClient, tfs: TfsClient, wiql: string): Promise<SyncResult> {
   const result: SyncResult = { created: [], updated: [], skipped: [], failed: [] };
   const items = await queryWorkItems(tfs, wiql);
-  client.resolveIntakeAgentId(); // 任何创建/写入前预检当前工作区的唯一准入 Agent
-
+  let processed = 0;
   for (const [index, wi] of items.entries()) {
+    if (processed >= MAX_ITEMS_PER_RUN) {
+      log(`本次已处理 ${MAX_ITEMS_PER_RUN} 项，剩余工作项下次同步`);
+      break;
+    }
     const tfsId = String(wi.id);
     let issueId: string | undefined;
     let createdThisRun = false;
     let stage = "lookup";
     try {
-      const existing = client.findByTfsId(tfsId);
+      const existing = client.findByTfsId(wi);
+      // Source is authoritative for a confirmed association; description only covers the unlinked window.
+      if (existing && existing.metadata?.source !== undefined && existing.metadata.source !== "tfs") {
+        result.skipped.push({tfs_id:tfsId, issue_id:String(existing.id), reason:"非 TFS 来源 Issue，不覆盖原始正文"});
+        continue;
+      }
+      if (isRecordedTfsItem(wi.fields)) {
+        if (existing && existing.metadata?.source === undefined) {
+          throw new UnknownError("已关联 Issue 缺少 source，且 TFS 存在补录身份: " + tfsId);
+        }
+        if (!existing) {
+          result.skipped.push({tfs_id:tfsId, reason:"Multica 事后补录工作项"});
+          continue;
+        }
+      }
+      processed++;
+      client.resolveIntakeAgentId(); // 任何创建/写入前预检当前工作区的唯一准入 Agent
       if (existing === null) {
         stage = "create";
         const created = client.createIssue(wi, issue => { issueId = String(issue.id); createdThisRun = true; });
@@ -629,10 +669,7 @@ async function reconcile(client: MulticaClient, tfs: TfsClient, wiql: string): P
       const bodyStale = current["tfs.body_at"] !== String(wi.changedDate);
       const intakePending = current["tfs.intake_pending"] === "true";
       // 崩溃若发生在 tfs.id / pending 写入之后、其他来源键写入之前，只补齐初始化事实。
-      if (intakePending && current.source !== "tfs") {
-        if (current.source != null) throw new UnknownError(`Issue ${issueId} pending 来源冲突，停止收口`);
-        client.setMetadata(issueId, { source: "tfs" });
-      }
+      if (current.source === undefined) client.setMetadata(issueId, { source: "tfs" });
       // 附件待物化判定：解析既有正文映射，当前 TFS 附件存在无副本链接者（旧清单行/新附件 → 一次性补齐）
       const existingBody = String(existing.description ?? "");
       // 仅识别旧版 create 写入的模板前缀，避免误改正文中合法的字面 \\n。

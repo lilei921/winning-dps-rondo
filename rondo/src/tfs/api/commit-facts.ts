@@ -75,6 +75,23 @@ export async function prChangedCommits(client: TfsClient, repo: VerifiedRepo, pr
   return changed;
 }
 
+/** A direct-delivery commit needs a real repository, exact SHA and actual changes. */
+export async function verifiedChangedCommit(client: TfsClient, repo: VerifiedRepo, sha: string): Promise<PrChangedCommit> {
+  if (!fullSha(sha)) throw new UnknownError("Commit 必须为完整 SHA");
+  sha = sha.toLowerCase();
+  const url = gitUrl(client, repo, "commits/" + sha);
+  url.searchParams.set("api-version", "4.1");
+  const info = await getJson(client,url,"核对直接交付 Commit");
+  if (info?.commitId?.toLowerCase() !== sha) throw new UnknownError("直接交付 Commit 身份不可确认");
+  const changesUrl = gitUrl(client, repo, "commits/" + sha + "/changes");
+  changesUrl.searchParams.set("api-version","4.1");
+  const changes = await getJson(client,changesUrl,"核对直接交付 Commit 变更");
+  if (!Array.isArray(changes?.changes) || !changes.changes.length) throw new UnknownError("直接交付 Commit 无可核验变更");
+  return {sha, changed_paths:[...new Set(changes.changes.map((c:any)=>c?.item?.path)
+    .filter((path:unknown):path is string=>typeof path==="string" && path.length>0))] as string[],
+    message:typeof info.comment==="string"?info.comment.split("\n")[0].slice(0,200):""};
+}
+
 /** All linked Work Items across the Collection, then verify direct ArtifactLink for each Task.
  * A missing workItems collection or inaccessible Work Item is UNKNOWN, not an empty owner set.
  */

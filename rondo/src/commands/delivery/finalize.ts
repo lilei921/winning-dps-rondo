@@ -441,6 +441,7 @@ async function main(argv: string[]): Promise<number> {
     const issue = client.getIssue(args.issue);
     const md = issue.metadata ?? {};
     const issueKey = issue.identifier ?? args.issue;
+    if (md.source === "issue") throw new FailError("独立 Issue 补录不进入正式 Finalize");
     const steps: Record<string, StepResult> = {};
 
     // 0. 已 done：先核对对应交付事实，再清 pending；不重放副作用。

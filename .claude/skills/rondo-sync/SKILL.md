@@ -257,6 +257,8 @@ Agent 绑定的是**某台机器的** runtime，workspace 里可同时存在多�
 
 跳过时输出形如 `[SKIP] 禁用 runtime skills：Agent 绑定的 runtime 均已不在该 workspace，跳过禁用`。
 
+**跳过声明**：`workspace-config/provisioning.json` 的 `runtime_skill_exclusions` 按 Agent 名称或 ID 声明不参与禁用的 Skill（当前为 Mika / Yaki / Mika-wsl 保留 `ego-browser`，Weekly Reporter 保留 `summarize-ai-work-week`）。同步脚本读取后以 `--exclude AGENT:SKILL` 透传给 `disable_runtime_skills.py`；命中时输出 `[SKIP] 排除 <skill>`，其余 Skill 与 Agent 仍按上表处理。该声明只影响禁用动作，不改动机器上的 Skill 文件。
+
 需要无条件执行或彻底关闭时用 `--disable-runtime-skills always|never`。
 
 同理，缺省不改动既有 Agent 的绑定；确需批量换绑时显式传 `--runtime-id`，Vayne 除外。
@@ -323,3 +325,5 @@ node --test test/workspace-root-layout.test.mjs test/workspace-environment.test.
 ```
 
 这些回归使用临时目录与模拟 CLI，不访问真实平台。用户只要求维护同步能力时，先完成本地验证；实际发布按其指定的 workspace 范围执行。
+
+TFS Record Agent 创建父项需要目标 `TFS_PROJECT`。同步前在当前 shell 显式设置该环境变量，`provision_agent_tfs_env.py` 仅为该 Agent 补齐缺失键；已配置值保留，未指定则告警，不从 Multica Project Title 推断。

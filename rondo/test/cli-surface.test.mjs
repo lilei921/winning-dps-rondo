@@ -23,7 +23,7 @@ const TREE = {
   runtime: ["get-context", "check-checkout", "check-daemon", "reconcile"],
   openspec: ["resolve-identity", "install-schema", "validate", "read", "submit-review", "publish"],
   repo: ["get", "get-branch", "fetch", "push", "prepare-archive"],
-  workitem: ["sync-issue", "apply-decision", "approve", "finalize", "writeback", "set-state", "comment", "create", "link-commits", "download-attachment"],
+  workitem: ["sync-issue", "apply-decision", "approve", "finalize", "writeback", "record", "set-state", "comment", "create", "link-commits", "download-attachment"],
 };
 
 test("全部命令组:bare 调用 exit 64,stderr 帮助列出全部叶子", () => {
