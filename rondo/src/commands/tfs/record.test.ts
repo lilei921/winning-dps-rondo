@@ -1,6 +1,7 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { assertRecordIssue, normalizeRecordPlan, parseDirectCommitUrl, executeRecord } from "./record.js";
+import { validateRequirementTaskPlan } from "./requirement-tasks.js";
 import { MulticaClient, type IssueRecord } from "../../clients/multica.js";
 import { TfsClient } from "../../tfs/client.js";
 import { UnknownError } from "../../cli/errors.js";
@@ -422,4 +423,65 @@ test("unlinked parent identity query ignores child descriptions containing the s
   f.items.push({id:999,fields:{"System.WorkItemType":"任务","System.TeamProject":"P","System.Description":"Multica Record: "+tag},relations:[]});
   assert.equal((await executeRecord("i",false,recordInput)).result,"PASS");
   assert.equal(f.attempts,3);
+});
+
+const supportFields={"Microsoft.VSTS.CMMI.RequirementType":"支持单"};
+const supportTaskFields={"Microsoft.VSTS.Common.Discipline":"环境搭建/现场支持"};
+const supportInput={title:"现场支持",description:"恢复现场运行",fields:supportFields,task_fields:supportTaskFields,
+  tasks:[{summary:"排查",description:"核查日志并定位异常",estimate_hours:2,completed_hours:1.5},
+    {summary:"恢复",description:"调整环境并验证",estimate_hours:1}]};
+
+test("支持单无 Commit 补录、工时及幂等恢复",async t=>{
+  const f=mockRecord(t);
+  const result=await executeRecord("i",false,supportInput);
+  assert.equal(result.result,"PASS");
+  assert.equal(f.items.length,3);
+  assert.equal(f.items[0].fields["Microsoft.VSTS.CMMI.RequirementType"],"支持单");
+  assert.equal(f.items[0].fields["System.State"],"已解决");
+  for(const item of f.items.slice(1)){
+    assert.equal(item.fields["Microsoft.VSTS.Common.Discipline"],"环境搭建/现场支持");
+    assert.equal(item.fields["System.State"],"已关闭");
+    assert.equal(item.fields[remainingKey],0);
+    assert.equal(item.relations.some(x=>x.rel==="ArtifactLink"),false);
+  }
+  assert.equal(f.items[1].fields[completedKey],1.5);
+  assert.equal(f.items[2].fields[completedKey],1);
+  assert.deepEqual(f.saved().tasks.map((x:any)=>x.commits),[[],[]]);
+  const patches=f.patches;
+  assert.equal((await executeRecord("i",false)).result,"PASS");
+  assert.equal(f.attempts,3);
+  assert.equal(f.patches,patches);
+});
+
+test("现场支持分类不完整、带 PR/Commit 或非法任务时拒绝写入",async t=>{
+  const f=mockRecord(t);
+  for(const plan of [
+    {...supportInput,fields:{}},
+    {...supportInput,task_fields:{}},
+    {...supportInput,pr_urls:["http://tfs.test/pr"]},
+    {...supportInput,commit_urls:[commitUrl(sha)]},
+    {...supportInput,tasks:[{...supportInput.tasks[0],commits:[{repo_key:"R",sha}]}]},
+    {...supportInput,tasks:[]},
+    {...supportInput,tasks:[{...supportInput.tasks[0],estimate_hours:0}]}
+  ]) await assert.rejects(executeRecord("i",false,plan),/分类|交付成果|Commit|任务|estimate_hours/);
+  assert.equal(f.attempts,0);
+  assert.deepEqual(f.issue.metadata,{});
+});
+
+test("支持单部分创建失败可恢复，分类回读异常不关闭任务",async t=>{
+  const f=mockRecord(t);f.fail("reject-task");
+  await assert.rejects(executeRecord("i",false,supportInput),/明确拒绝/);
+  assert.equal(f.items.length,1);
+  assert.equal((await executeRecord("i",false)).result,"PASS");
+  assert.equal(f.items.length,3);
+  f.items[1].fields["Microsoft.VSTS.Common.Discipline"]="其他";
+  await assert.rejects(executeRecord("i",false),/分类未回读确认/);
+  f.items[1].fields["Microsoft.VSTS.Common.Discipline"]="环境搭建/现场支持";
+  f.items[0].fields["Microsoft.VSTS.CMMI.RequirementType"]="功能性的";
+  await assert.rejects(executeRecord("i",false),/分类未回读确认/);
+  assert.equal(f.items.length,3);
+});
+
+test("正式研发不允许使用无 Commit 校验策略",()=>{
+  assert.throws(()=>validateRequirementTaskPlan(supportInput,"- [x] 1. 实现",[],"none"),/仅无代码交付/);
 });

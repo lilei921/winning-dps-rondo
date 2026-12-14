@@ -37,16 +37,18 @@ const taskIdentity = (parent: number, issueKey: string, number: number): string 
   `Multica Delivery Task: ${issueKey}/${number} (parent=${parent})`;
 
 export function validateRequirementTaskPlan(
-  value: unknown, approvedTasks: string | null, available: PlannedCommit[],
+  value: unknown, approvedTasks: string | null, available: PlannedCommit[], commitPolicy: "required" | "none" = "required",
 ): RequirementTaskPlan {
+  const noCommits = commitPolicy === "none";
+  if (noCommits && (approvedTasks !== null || available.length !== 0)) throw new FailError("仅无代码交付的独立 Issue 补录可免除 Commit");
   const input = value as { tasks?: unknown };
   if (!input || typeof input !== "object" || Array.isArray(input) ||
       !Array.isArray(input.tasks) || input.tasks.length < 1 ||
-      input.tasks.length > available.length || (approvedTasks !== null && input.tasks.length > 5)) {
-    throw new FailError(approvedTasks === null ? "补录计划必须至少包含一项任务且不得超过真实可用 Commit 数量" : "TFS 任务计划必须包含 1–5 项且不得超过真实可用 Commit 数量");
+      (!noCommits && input.tasks.length > available.length) || (approvedTasks !== null && input.tasks.length > 5)) {
+    throw new FailError(noCommits ? "支持单补录计划必须至少包含一项任务" : approvedTasks === null ? "补录计划必须至少包含一项任务且不得超过真实可用 Commit 数量" : "TFS 任务计划必须包含 1–5 项且不得超过真实可用 Commit 数量");
   }
   const availableKeys = new Set(available.map(c => c.repo_key + "/" + c.sha.toLowerCase()));
-  if (!availableKeys.size || availableKeys.size !== available.length) throw new UnknownError("可用业务 Commit 清单无效或重复");
+  if ((!noCommits && !availableKeys.size) || availableKeys.size !== available.length) throw new UnknownError("可用业务 Commit 清单无效或重复");
   const titles = new Set<string>(); const used = new Set<string>();
   const tasks: PlannedTask[] = input.tasks.map((raw: unknown, index: number) => {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new FailError(`TFS 任务 ${index + 1} 的结构非法`);
@@ -66,8 +68,9 @@ export function validateRequirementTaskPlan(
         (approvedTasks === null && refs.length > 0)) {
       throw new FailError(`TFS 任务 ${index + 1} source_refs 与当前来源契约不一致`);
     }
-    const refsToCommits = task.commits;
-    if (!Array.isArray(refsToCommits) || !refsToCommits.length || refsToCommits.length > available.length) {
+    const refsToCommits = noCommits && task.commits === undefined ? [] : task.commits;
+    if (noCommits && (!Array.isArray(refsToCommits) || refsToCommits.length !== 0)) throw new FailError(`支持单任务 ${index + 1} 不得包含 Commit`);
+    if (!Array.isArray(refsToCommits) || (!noCommits && !refsToCommits.length) || refsToCommits.length > available.length) {
       throw new FailError(`TFS 任务 ${index + 1} 缺少独占业务 Commit`);
     }
     const commits = refsToCommits.map(c => {
@@ -178,7 +181,7 @@ export async function ensurePlannedDeliveryTasks(
     const descriptionFile = join(tmpdir(), `rondo-planned-task-${process.pid}-${i + 1}.md`);
     writeFileSync(descriptionFile, [
       taskIdentity(parentId, issueKey, i + 1),
-      ...(changeRef === null ? ["Multica Record: " + issueKey, plan.tasks[i].description ?? plan.tasks[i].summary, plan.tasks[i].completed_hours === undefined ? "工时为研发工作量估算回填" : "完成工时依据已确认实际投入"] : [
+      ...(changeRef === null ? ["Multica Record: " + issueKey, plan.tasks[i].description ?? plan.tasks[i].summary, plan.tasks[i].completed_hours === undefined ? "工时为工作量估算回填" : "完成工时依据已确认实际投入"] : [
         `OpenSpec Change: ${changeRef}`, `OpenSpec Task refs: ${plan.tasks[i].source_refs.join(", ")}`]),
     ].join("\n"), "utf8");
     try {

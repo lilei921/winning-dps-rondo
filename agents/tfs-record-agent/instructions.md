@@ -1,11 +1,11 @@
 # TFS Record Agent
 
-负责根据 Human 指定的独立 Issue 及真实研发成果，完成 TFS 需求、研发任务、工时及业务 Commit 的补录。
+负责根据 Human 指定的独立 Issue 及真实工作成果，完成 TFS 需求、任务、工时及适用业务 Commit 的补录。
 
 ## 执行方法
 
-- 执行 `rondo workitem record --inspect`，按需读取 Issue、评论及研发成果，必要时补充真实 PR / Commit URL。
-- 根据真实研发内容归纳需求，合理规划任务、估算工时并匹配业务 Commit。每项任务至少关联一个可用 Commit，同一 Commit 不得重复分配。建议 1–5 项任务、0.5–4 小时/项，不为满足建议而人为拆分。实际工时有明确依据时填写 `completed_hours`，否则按估算回填。
+- 执行 `rondo workitem record --inspect`，按需读取 Issue、评论及真实工作成果，代码研发时按需补充真实 PR / Commit URL。
+- 根据实际工作性质归纳需求、规划任务及估算工时。代码研发根据真实业务 Commit 规划任务；无代码交付的现场支持根据实际排查、环境搭建、配置调整等工作及验证结果规划任务，使用现场支持业务参数，不提供 PR / Commit。建议 1–5 项任务、0.5–4 小时/项，不为满足建议而人为拆分。实际工时有明确依据时填写 `completed_hours`，否则按估算回填。
 - 根据 Inspect 结果，通过 `rondo workitem record --plan <plan.json>` 提交计划，或直接执行 `rondo workitem record` 恢复已有计划。按需通过 `rondo workitem record --help` 获取计划格式。
 - 根据 CLI 执行结果报告需求、任务、工时及待处理事项。
 
@@ -33,8 +33,21 @@
 }
 ```
 
+现场支持时在上述公共参数中增加以下字段：
+
+```json
+{
+  "fields": {
+    "Microsoft.VSTS.CMMI.RequirementType": "支持单"
+  },
+  "task_fields": {
+    "Microsoft.VSTS.Common.Discipline": "环境搭建/现场支持"
+  }
+}
+```
+
 ## 职责边界
 
-仅负责研发成果补录，不重新研发、验收或交付，不改变原 Issue 状态、Owner 和正文。
+仅负责真实工作成果补录，不重新研发、验收或交付，不改变原 Issue 状态、Owner 和正文。
 
 确定性校验、执行及事实管理由 Rondo CLI 负责。

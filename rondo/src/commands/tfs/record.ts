@@ -56,8 +56,24 @@ function recordFields(p: Record<string, unknown>, project: string) {
   const fields = normalizeCreateFields(p.fields), taskFields = normalizeCreateFields(p.task_fields);
   return {type:"需求" as const, title, description, project, ...(fields === undefined ? {} : {fields}), ...(taskFields === undefined ? {} : {task_fields:taskFields})};
 }
+const requirementTypeField = "Microsoft.VSTS.CMMI.RequirementType";
+const disciplineField = "Microsoft.VSTS.Common.Discipline";
+function fieldValue(fields: Record<string, unknown> | undefined, key: string): unknown {
+  return Object.entries(fields ?? {}).find(([name]) => name.toLowerCase() === key.toLowerCase())?.[1];
+}
+function isSupportRecord(plan: Pick<RecordPlan, "fields" | "task_fields">): boolean {
+  const support = fieldValue(plan.fields, requirementTypeField) === "支持单";
+  const discipline = fieldValue(plan.task_fields, disciplineField) === "环境搭建/现场支持";
+  if (support !== discipline) throw new FailError("现场支持业务分类不一致：需求类型与任务专业必须同时匹配");
+  return support;
+}
+function assertSupportField(item: WorkItem, field: string, expected: string): void {
+  if (fieldValue(item.fields, field) !== expected) throw new UnknownError("现场支持业务分类未回读确认: " + item.id + " / " + field);
+}
 function completeRecordPlan(p: Record<string, unknown>, fields: ReturnType<typeof recordFields>, available: Available[], knownUrls: string[], directUrls: string[]): RecordPlan {
-  const tasks = validateRequirementTaskPlan(p, null, available).tasks;
+  const support = isSupportRecord(fields);
+  if (support && (knownUrls.length || directUrls.length || available.length)) throw new FailError("现场支持补录不得包含 PR 或 Commit 交付成果");
+  const tasks = validateRequirementTaskPlan(p, null, available, support ? "none" : "required").tasks;
   if (tasks.some(t => fields.title.length + 3 + t.summary.length > 255)) throw new FailError("父项与任务拼接标题超过 255 字符");
   return {...fields, pr_urls: knownUrls, commit_urls: directUrls, tasks};
 }
@@ -204,6 +220,8 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
   const sourcePlan = inspect ? (fixed ? savedPlan! : {...savedPlan, pr_urls:extraUrls ?? savedPlan?.pr_urls, commit_urls:extraCommits ?? savedPlan?.commit_urls}) : object(submitted);
   const urls = readUrls(sourcePlan, fixed ? [] : registeredPrs(issue.metadata?.pr).map(p => p.pr_url));
   const directUrls=readDirectUrls(sourcePlan.commit_urls);
+  const support = fields !== undefined && isSupportRecord(fields);
+  if (support && (urls.length || directUrls.length || registeredPrs(issue.metadata?.pr).length)) throw new FailError("现场支持补录不得包含 PR 或 Commit 交付成果");
   const available = await inspectCommits(api, urls, directUrls);
   if (inspect) return {result:"PASS", issue, comments:multica.listComments(issue.id), project,
     parent:parent ?? null, saved_plan:savedPlan ?? null, pending_create:pending ?? null, pr_urls:urls, commit_urls:directUrls,
@@ -214,6 +232,7 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
     // Only shared task business fields may be corrected before the first child exists, with no unknown POST.
     const withoutTaskFields = (value: Record<string, unknown>) => Object.fromEntries(Object.entries(value).filter(([k]) => k !== "task_fields"));
     if (!linked || pending !== undefined || !Array.isArray(parent?.childIds) || parent.childIds.length !== 0 ||
+        isSupportRecord(recordFields(savedPlan,project)) !== support ||
         !isDeepStrictEqual(withoutTaskFields(savedPlan), withoutTaskFields({...plan}))) {
       throw new FailError("已登记且存在写入的补录计划不同，不自动覆盖");
     }
@@ -223,7 +242,7 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
   const assertFresh = () => {
     const latest = multica.getIssue(issue.id);
     assertRecordIssue(latest);
-    if (latest.id !== issue.id || latest.metadata?.source !== md.source || (!fixed && latest.metadata?.pr !== md.pr) ||
+    if (latest.id !== issue.id || latest.metadata?.source !== md.source || ((!fixed || support) && latest.metadata?.pr !== md.pr) ||
         (latest.metadata?.[RECORD_PLAN] ?? "") !== (md[RECORD_PLAN] ?? "") ||
         ["tfs.id","tfs.type","tfs.url"].some(key=>latest.metadata?.[key] !== md[key])) throw new UnknownError("补录期间 Issue 身份或关联变化");
     return latest;
@@ -244,6 +263,7 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
       return await cmdWorkItemCreate({...o,project:o.project ?? project,type:"任务",assignedTo,fields:plan.task_fields}) as WorkItem;
     },
   };
+  if (support && parent) assertSupportField(parent, requirementTypeField, "支持单");
   const priorIds = parent ? await findExistingPlannedTasks(adapter,tag,null,parent.id,plan) : plan.tasks.map(()=>null);
   // Before any creation, verify all selected commits are unowned or already owned by the exact planned child.
   for (let i=0;i<selected.length;i++) for (const c of selected[i]) {
@@ -274,6 +294,7 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
     } finally { rmSync(dir,{recursive:true,force:true}); }
   }
   assertParent(parent,plan,tag,linked);
+  if (support) assertSupportField(parent, requirementTypeField, "支持单");
   // Register the confirmed origin and relationship; never change the delivery flags.
   const association={source:"issue","tfs.id":String(parent.id),"tfs.type":plan.type,"tfs.url":parent.url ?? ""};
   for (const [key,value] of Object.entries(association)) {
@@ -291,6 +312,7 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
     const id = materialized.ids[i], task = plan.tasks[i], commits=selected[i];
     const hours=task.completed_hours ?? task.estimate_hours;
     const before = await byId(id,project);
+    if (support) assertSupportField(before, disciplineField, "环境搭建/现场支持");
     if (before.parentId !== parent.id || !["已建议","活动","已解决","已关闭"].includes(before.state ?? "") || before.originalEstimate !== task.estimate_hours || !Array.isArray(before.artifactLinks) ||
         (before.completedWork != null && before.completedWork !== 0 && before.completedWork !== hours) ||
         (before.remainingWork != null && before.remainingWork !== 0 && before.remainingWork !== task.estimate_hours) ||
@@ -307,6 +329,7 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
     assertFresh();
     if (before.state !== "已关闭") await cmdWorkItemSetState({id,state:"已关闭",...(task.completed_hours === undefined ? {completeWithEstimate:true} : {completedHours:hours}),project});
     const after = await byId(id,project);
+    if (support) assertSupportField(after, disciplineField, "环境搭建/现场支持");
     if (after.state !== "已关闭" || after.originalEstimate !== task.estimate_hours ||
         after.completedWork !== hours || after.remainingWork !== 0) throw new UnknownError("任务工时或状态未确认: "+id);
     if (!Array.isArray(after.artifactLinks) || after.artifactLinks.some(url=>{const link=parseCommitArtifact(url);return !link || !expected.has(commitKey(link));}) || commits.some(c=>!hasExactArtifactLink(after.artifactLinks,{...c.repo,sha:c.sha}))) throw new UnknownError("任务 Commit 关联未确认: "+id);
@@ -314,11 +337,13 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
   assertFresh();
   const target = "已解决";
   const current = await byId(parent.id,project);
+  if (support) assertSupportField(current, requirementTypeField, "支持单");
   if (current.state !== target && !["已验证","已关闭"].includes(current.state ?? "")) {
     if (!["已建议","活动","已分析"].includes(current.state ?? "")) throw new FailError("父项当前状态不允许自动推进");
     await cmdWorkItemSetState({id:parent.id,state:target,project});
   }
   const finalParent = await byId(parent.id,project);
+  if (support) assertSupportField(finalParent, requirementTypeField, "支持单");
   if (![target,"已验证","已关闭"].includes(finalParent.state ?? "")) throw new UnknownError("TFS 父项状态未确认");
   const finalIssue = assertFresh();
   return {result:"PASS",issue:issue.identifier ?? issue.id,parent:{id:parent.id,url:parent.url,state:finalParent.state},tasks:materialized.ids.map((id,i)=>({id,summary:plan.tasks[i].summary,estimate_hours:plan.tasks[i].estimate_hours,completed_hours:plan.tasks[i].completed_hours ?? plan.tasks[i].estimate_hours,hours_basis:plan.tasks[i].completed_hours === undefined ? "estimated" : "actual"})),issue_status:finalIssue.status};
@@ -357,7 +382,8 @@ export function registerTfsRecord(group:Command): void {
 }
 
 首次执行 --inspect，使用返回的 pr_urls / commit_urls 及 commits 中的 repo_key、完整 sha 生成计划。
-新建计划仅使用 owners 为空的业务 Commit，每项任务至少关联一个 Commit，同一 Commit 不重复分配。
+代码研发计划仅使用 owners 为空的业务 Commit，每项任务至少关联一个 Commit，同一 Commit 不重复分配。
+ 现场支持：fields 中 Microsoft.VSTS.CMMI.RequirementType=支持单，task_fields 中 Microsoft.VSTS.Common.Discipline=环境搭建/现场支持；两者同时匹配，不提供 PR/Commit，任务 commits 可省略。
 pr_urls、commit_urls 按需提供；已登记 PR 自动纳入首次计划。
 estimate_hours 为正数；completed_hours 可选，有明确实际工时时填写，否则按估算回填。
 fields 为需求附加字段，task_fields 为所有子任务附加字段（TFS Reference Name → JSON 标量）；按实际配置填值，日期使用明确日期，不覆盖 CLI 管理的标题、正文、状态、人员、工时及关系字段。
