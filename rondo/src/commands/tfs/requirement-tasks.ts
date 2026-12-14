@@ -133,7 +133,7 @@ async function plannedChildren(
 
 function verifyPlannedChildren(
   children: PlannedWorkItem[], plan: RequirementTaskPlan, parentId: number, issueKey: string, changeRef: string | null,
-  parentTitle: string,
+  parentTitle: string, validateTask?: (task: PlannedWorkItem) => void,
 ): Array<PlannedWorkItem | undefined> {
   const titles = plan.tasks.map(t => `${parentTitle} - ${t.summary}`);
   if (titles.some(t => t.length > 255) || new Set(titles).size !== titles.length) {
@@ -156,6 +156,7 @@ function verifyPlannedChildren(
     if (!task && children.some(t => t.title === titles[i])) {
       throw new FailError(`已有同名 TFS 子任务但无稳定身份: ${titles[i]}`);
     }
+    if (task) validateTask?.(task);
     found.push(task);
   }
   if (children.some(t => String(t.fields?.["System.Description"] ?? "")
@@ -169,13 +170,13 @@ function verifyPlannedChildren(
 export async function ensurePlannedDeliveryTasks(
   clients: Pick<Clients, "tfsQuery" | "tfsCreateTask">,
   issueKey: string, changeRef: string | null, parentId: number, plan: RequirementTaskPlan,
-  hooks?: {beforeCreate(index:number):void; afterCreate(index:number):void; rejected(index:number):void},
+  hooks?: {beforeCreate(index:number):void; afterCreate(index:number):void; rejected(index:number):void; validateTask?: (task: PlannedWorkItem) => void},
 ): Promise<{ids: number[]; created: number[]; reused: number[]}> {
   const created: number[] = [];
   let latest = await plannedChildren(clients, parentId);
   const initialTitle = latest.parent.title!;
   for (let i = 0; i < plan.tasks.length; i++) {
-    const found = verifyPlannedChildren(latest.children, plan, parentId, issueKey, changeRef, initialTitle);
+    const found = verifyPlannedChildren(latest.children, plan, parentId, issueKey, changeRef, initialTitle, hooks?.validateTask);
     if (found[i]) continue;
     const title = `${initialTitle} - ${plan.tasks[i].summary}`;
     const descriptionFile = join(tmpdir(), `rondo-planned-task-${process.pid}-${i + 1}.md`);
@@ -193,14 +194,14 @@ export async function ensurePlannedDeliveryTasks(
         estimate: plan.tasks[i].estimate_hours,
       }); } catch(error) { if (error instanceof WorkItemCreateRejected || error instanceof FailError) hooks?.rejected(i); throw error; }
       latest = await plannedChildren(clients, parentId);
-      const confirmed = verifyPlannedChildren(latest.children, plan, parentId, issueKey, changeRef, initialTitle);
+      const confirmed = verifyPlannedChildren(latest.children, plan, parentId, issueKey, changeRef, initialTitle, hooks?.validateTask);
       if (confirmed[i]?.id !== createdTask.id) throw new UnknownError("TFS 创建响应与父链稳定身份回读不一致");
       created.push(createdTask.id);
       hooks?.afterCreate(i);
     } finally { try { unlinkSync(descriptionFile); } catch { /* best effort */ } }
   }
   latest = await plannedChildren(clients, parentId);
-  const all = verifyPlannedChildren(latest.children, plan, parentId, issueKey, changeRef, initialTitle);
+  const all = verifyPlannedChildren(latest.children, plan, parentId, issueKey, changeRef, initialTitle, hooks?.validateTask);
   if (all.some(v => !v)) throw new UnknownError("TFS 计划子任务未全部回读确认");
   const ids = all.map(v => v!.id);
   if (new Set(ids).size !== ids.length) throw new FailError("计划多个 TFS Task 认领了同一个 Work Item");
@@ -210,9 +211,9 @@ export async function ensurePlannedDeliveryTasks(
 /** Read only: existing stable identities, before any planned TFS creation or linkage. */
 export async function findExistingPlannedTasks(
   clients: Pick<Clients, "tfsQuery">, issueKey: string, changeRef: string | null,
-  parentId: number, plan: RequirementTaskPlan,
+  parentId: number, plan: RequirementTaskPlan, validateTask?: (task: PlannedWorkItem) => void,
 ): Promise<Array<number | null>> {
   const {parent,children} = await plannedChildren(clients, parentId);
-  return verifyPlannedChildren(children,plan,parentId,issueKey,changeRef,parent.title!)
+  return verifyPlannedChildren(children,plan,parentId,issueKey,changeRef,parent.title!,validateTask)
     .map(item => item?.id ?? null);
 }

@@ -72,7 +72,7 @@ function mockRecord(t: TestContext) {
   const items:FakeItem[]=[];
   const hidden=new Set<number>();
   const staleReverse=new Set<string>();
-  let attempts=0, patches=0, queries=0, identityReads=0, failure:"before-parent"|"lost-parent"|"lost-task"|"reject-parent"|"reject-task"|"before-association"|"normalize-fields"|"wrong-field"|undefined;
+  let attempts=0, patches=0, queries=0, identityReads=0, failure:"before-parent"|"lost-parent"|"lost-task"|"reject-parent"|"reject-task"|"before-association"|"normalize-fields"|"wrong-field"|"wrong-discipline"|undefined;
   t.mock.method(MulticaClient.prototype,"getIssue",()=>structuredClone(issue));
   t.mock.method(MulticaClient.prototype,"listComments",()=>[]);
   t.mock.method(MulticaClient.prototype,"setMetadata",(_id:string,k:string,v:string)=>{
@@ -134,6 +134,10 @@ function mockRecord(t: TestContext) {
       if (failure==="wrong-field" && type==="需求") {
         failure=undefined;
         item.fields["RaD.Center"]="其他中心";
+      }
+      if (failure==="wrong-discipline" && type==="任务") {
+        failure=undefined;
+        item.fields["Microsoft.VSTS.Common.Discipline"]="其他";
       }
       items.push(item);
       const parentId=Number(item.relations[0]?.url.split("/").at(-1));
@@ -484,4 +488,72 @@ test("支持单部分创建失败可恢复，分类回读异常不关闭任务",
 
 test("正式研发不允许使用无 Commit 校验策略",()=>{
   assert.throws(()=>validateRequirementTaskPlan(supportInput,"- [x] 1. 实现",[],"none"),/仅无代码交付/);
+});
+
+test("支持任务创建回读分类异常时立即停止，恢复前不创建下一项",async t=>{
+  const f=mockRecord(t);f.fail("wrong-discipline");
+  await assert.rejects(executeRecord("i",false,supportInput),/分类未回读确认/);
+  assert.equal(f.attempts,2);
+  assert.equal(f.items.length,2);
+  assert.equal(f.patches,0);
+  assert.equal(f.saved().pending_create,1);
+  await assert.rejects(executeRecord("i",false),/分类未回读确认/);
+  assert.equal(f.attempts,2);
+  f.items[1].fields["Microsoft.VSTS.Common.Discipline"]="环境搭建/现场支持";
+  assert.equal((await executeRecord("i",false)).result,"PASS");
+  assert.equal(f.attempts,3);
+  assert.equal(f.saved().pending_create,undefined);
+});
+
+test("支持单已登记 PR 拒绝首次补录；固定计划新增 PR 时 Inspect 与恢复一致",async t=>{
+  const f=mockRecord(t);
+  const pr=JSON.stringify([{repo_key:"R",pr_id:123,pr_url:"http://tfs.test/tfs/C/P/_git/R/pullrequest/123"}]);
+  f.issue.metadata!.pr=pr;
+  await assert.rejects(executeRecord("i",false,supportInput),/交付成果/);
+  assert.equal(f.attempts,0);
+  assert.equal(f.issue.metadata!["tfs.record_plan"],undefined);
+  delete f.issue.metadata!.pr;
+  await executeRecord("i",false,supportInput);
+  const saved=f.saved(), patches=f.patches;
+  assert.equal((await executeRecord("i",true)).result,"PASS");
+  f.issue.metadata!.pr=pr;
+  await assert.rejects(executeRecord("i",true),/交付成果/);
+  await assert.rejects(executeRecord("i",false),/交付成果/);
+  assert.deepEqual(f.saved(),saved);
+  assert.equal(f.attempts,3);
+  assert.equal(f.patches,patches);
+});
+
+for(const kind of ["lost-parent","lost-task"] as const) test("支持单未知创建："+kind+" 未回读前不重发",async t=>{
+  const f=mockRecord(t);f.fail(kind);
+  await assert.rejects(executeRecord("i",false,supportInput),/POST 结果未知/);
+  assert.equal(f.saved().pending_create,kind==="lost-parent"?0:1);
+  const attempts=f.attempts;
+  await assert.rejects(executeRecord("i",false),/禁止/);
+  assert.equal(f.attempts,attempts);
+  f.hidden.clear();
+  assert.equal((await executeRecord("i",false)).result,"PASS");
+  assert.equal(f.attempts,3);
+  assert.equal(f.saved().pending_create,undefined);
+});
+
+test("支持单固定计划不得变更分类；普通业务字段仍可修正",async t=>{
+  const f=mockRecord(t);f.fail("reject-task");
+  await assert.rejects(executeRecord("i",false,supportInput),/明确拒绝/);
+  const attempts=f.attempts;
+  await assert.rejects(executeRecord("i",false,{...supportInput,task_fields:{}}),/分类/);
+  assert.equal(f.attempts,attempts);
+  assert.equal((await executeRecord("i",false,{...supportInput,task_fields:{...supportTaskFields,"System.Tags":"changed"}})).result,"PASS");
+  assert.equal(f.items[1].fields["System.Tags"],"changed");
+});
+
+test("支持单已有计划外 Commit 时不创建或收口后续任务",async t=>{
+  const f=mockRecord(t);f.fail("lost-task");
+  await assert.rejects(executeRecord("i",false,supportInput),/POST 结果未知/);
+  f.hidden.clear();
+  f.items[1].relations.push({rel:"ArtifactLink",url:commitArtifactUrl({...repo,sha})});
+  const attempts=f.attempts;
+  await assert.rejects(executeRecord("i",false),/计划外 Commit/);
+  assert.equal(f.attempts,attempts);
+  assert.equal(f.patches,0);
 });
