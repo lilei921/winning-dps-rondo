@@ -22,13 +22,13 @@
 
 | Skill | 方法边界 | 当前绑定 |
 |---|---|---|
-| [codebase-explorer](skills/codebase-explorer/SKILL.md) | 工程上下文、调用关系与影响定位 | Wayfinder、Analyst、Bug Fix |
+| [codebase-explorer](skills/codebase-explorer/SKILL.md) | 工程上下文、调用关系与影响定位 | Wayfinder、Analyst、Feature Agent、Bug Fix |
 | [bug-analysis](skills/bug-analysis/SKILL.md) | 需求中纠正性工程问题的分析 | Analyst |
-| [requirement-analysis](skills/requirement-analysis/SKILL.md) | 需求澄清、行为与工程增量识别 | Analyst |
-| [spec-preparation](skills/spec-preparation/SKILL.md) | 确需变更时准备最小 OpenSpec 契约 | Analyst |
-| [analysis-publish](skills/analysis-publish/SKILL.md) | 提交审核所需的发布与异常处理 | Analyst |
+| [requirement-analysis](skills/requirement-analysis/SKILL.md) | 需求澄清、行为与工程增量识别 | Analyst、Feature Agent |
+| [spec-preparation](skills/spec-preparation/SKILL.md) | 确需变更时准备最小 OpenSpec 契约 | Analyst、Feature Agent |
+| [analysis-publish](skills/analysis-publish/SKILL.md) | 提交审核所需的发布与异常处理 | Analyst、Feature Agent |
 | [diagnosing-bugs](skills/diagnosing-bugs/SKILL.md) | 直接 Bug 诊断与修复方法 | Bug Fix |
-| [native-workspace](skills/native-workspace/SKILL.md) | 按需准备原生 Checkout | Analyst、Engineer、Bug Fix |
+| [native-workspace](skills/native-workspace/SKILL.md) | 按需准备原生 Checkout | Analyst、Feature Agent、Engineer、Bug Fix |
 | [pull-request](skills/pull-request/SKILL.md) | 候选分支、PR 准备、物化及交付 | Engineer、Bug Fix |
 | [workitem-finalize](skills/workitem-finalize/SKILL.md) | 已确认 PR 终态后的归档、回写、完成 | PR Status Sync |
 
@@ -70,7 +70,7 @@ rondo repo get-branch --project <project> --repo <repo> --branch feature/<tfs.id
 
 ## 4. 按需组合与 MCP
 
-Wayfinder 的准入仅调查足够判断的业务范围、仓库及处理能力；已核实结论可被 Analyst / Bug Fix 复用。Analyst 根据当前 Issue 区分无变更、工程增量和证据不足，再按需使用分析、准备、发布能力。Engineer / Bug Fix 根据实际修改、工作区和交付事实选择必要方法，不固定调用全部 Skill。
+Wayfinder 的准入仅调查足够判断的业务范围、仓库及处理能力；已核实结论可被 Analyst / Feature Agent / Bug Fix 复用。Analyst 根据当前 Issue 区分无变更、工程增量和证据不足，再按需使用分析、准备、发布能力。Feature Agent 复用需求分析、准备、发布能力，与 Human 逐步形成新增功能的工程契约。Engineer / Bug Fix 根据实际修改、工作区和交付事实选择必要方法，不固定调用全部 Skill。
 
 Project Resource 的 label 用于候选仓库发现，实际源码决定实现归属。remote-codegraph 用于调用关系、Symbol 和影响探索，remote-filesystem 用于读取实际文件，remote-ripgrep 用于定向搜索；按需使用，不限定阶段，不要求先检出所有仓库、不将远程索引当作当前本地 Candidate 的真实验证。MCP 的配置与权限以 [mcps/README.md](mcps/README.md) 和 provisioning 为准。
 

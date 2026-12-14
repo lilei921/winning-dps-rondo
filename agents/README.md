@@ -10,7 +10,8 @@
 | --- | --- | --- |
 | Delivery Lead | 交付协调、阶段交接和异常处理 | [README](delivery-lead/README.md) · [Instructions](delivery-lead/instructions.md) · [Description](delivery-lead/description.md) |
 | Wayfinder Agent | Work Item 准入评估与受控移交 | [README](wayfinder-agent/README.md) · [Instructions](wayfinder-agent/instructions.md) · [Description](wayfinder-agent/description.md) |
-| Workitem Analyst | Requirement 分析与 OpenSpec Change 准备 | [README](workitem-analyst/README.md) · [Instructions](workitem-analyst/instructions.md) · [Description](workitem-analyst/description.md) |
+| Workitem Analyst | 现有功能需求与问题分析、OpenSpec Change 准备 | [README](workitem-analyst/README.md) · [Instructions](workitem-analyst/instructions.md) · [Description](workitem-analyst/description.md) |
+| Feature Agent | 新增功能需求探索、人机协同设计及 OpenSpec Change 准备 | [README](feature-agent/README.md) · [Instructions](feature-agent/instructions.md) · [Description](feature-agent/description.md) |
 | Engineer | 已批准 Change 的完整开发、验证和 PR 交付 | [README](engineer/README.md) · [Instructions](engineer/instructions.md) · [Description](engineer/description.md) |
 | Bug Fix Agent | Bug 诊断、修复、验证与 PR 交付 | [README](bug-fix-agent/README.md) · [Instructions](bug-fix-agent/instructions.md) · [Description](bug-fix-agent/description.md) |
 | TFS Sync Agent | TFS Work Item 与 Multica Issue 同步 | [README](tfs-sync-agent/README.md) · [Instructions](tfs-sync-agent/instructions.md) · [Autopilot Prompt](tfs-sync-agent/autopilot-prompt.md) |

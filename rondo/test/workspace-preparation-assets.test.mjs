@@ -8,12 +8,12 @@ const multica = fileURLToPath(new URL("../../", import.meta.url));
 const read = (path) => readFileSync(join(multica, path), "utf8");
 const skills = JSON.parse(read("workspace-config/provisioning.json"));
 
-test("native-workspace is the single preparation Skill for its three consumers", () => {
+test("native-workspace is the single preparation Skill for its four consumers", () => {
   assert.ok(!skills.managed_skills.includes("workspace-preparation"));
   assert.ok(skills.managed_skills.includes("native-workspace"));
   assert.deepEqual(
     skills.agents.filter(agent => agent.skills?.includes("native-workspace")).map(agent => agent.name).sort(),
-    ["Bug Fix Agent", "Engineer", "Workitem Analyst"],
+    ["Bug Fix Agent", "Engineer", "Feature Agent", "Workitem Analyst"],
   );
   const skill = read("skills/native-workspace/SKILL.md");
   assert.match(skill, /^---\r?\nname: native-workspace\r?\n/);
