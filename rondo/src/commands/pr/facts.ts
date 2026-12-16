@@ -1,9 +1,18 @@
 import { FailError, UnknownError } from "../../cli/errors.js";
+
+export interface ReviewFinding { resolved?: boolean; blocking?: boolean; risk_note?: string; risk_ref?: string }
+
+export function validReviewFindings(value: unknown): value is ReviewFinding[] {
+  return Array.isArray(value) && value.every(f => f && typeof f === "object" && !Array.isArray(f) &&
+    (f.resolved === true || (f.blocking === false &&
+      [f.risk_note, f.risk_ref].some(v => typeof v === "string" && v.trim()))));
+}
+
 export interface PrRecord {
   repo_key: string; repo_url: string; source_branch: string; target_branch: string;
   candidate_commit: string; title: string; description: string;
-  local_validation?: { result?: string; summary?: string; command?: string[]; exit_code?: number; candidate_commit?: string; source?: string };
-  code_review?: { result?: string; candidate_commit?: string; summary?: string; findings?: Array<{ resolved?: boolean; blocking?: boolean; risk_note?: string; risk_ref?: string }> };
+  local_validation?: { result?: string; exit_code?: number; summary?: string; evidence_refs?: string[]; candidate_commit?: string; source?: string };
+  code_review?: { result?: string; evidence_refs?: string[]; candidate_commit?: string; findings?: ReviewFinding[] };
   pr_id?: number;
   pr_url?: string;
 }

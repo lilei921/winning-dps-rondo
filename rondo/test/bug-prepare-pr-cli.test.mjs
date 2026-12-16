@@ -124,9 +124,19 @@ process.exit(r.status ?? 1);
   result(run(undefined, {}, join(dir, 'missing.json')), 3);
   assert.deepEqual(state(), initial);
 
-  const firstMulti = result(run(JSON.stringify(evidence), {}, '-', ['--required-repos','biz,sibling']), 0);
+  const rootCause = { ...evidence.root_cause, confidence: 'probable', remaining_risk: '并发场景未覆盖' };
+  const largeInput = { ...evidence,
+    root_cause: { ...rootCause, log: 'x'.repeat(9000) },
+    regression: { ...evidence.regression, command: ['node', '-e', 'x'.repeat(9000)] },
+  };
+  const firstMulti = result(run(JSON.stringify(largeInput), {}, '-', ['--required-repos','biz,sibling']), 0);
   assert.equal(firstMulti.ready_for_pr, false);
-  assert.deepEqual(JSON.parse(state().issues['I-1'].metadata['bug.required_repos']), ['biz','sibling']);
+  const firstMd = state().issues['I-1'].metadata;
+  assert.deepEqual(JSON.parse(firstMd['bug.required_repos']), ['biz','sibling']);
+  assert.ok(Buffer.byteLength(JSON.stringify(firstMd)) <= 8192);
+  const [firstPr] = JSON.parse(firstMd.pr);
+  assert.deepEqual(firstPr.root_cause, rootCause);
+  assert.deepEqual(firstPr.regression, evidence.regression);
   writeFileSync(statePath, JSON.stringify(initial));
   const failedWrite = result(run(JSON.stringify(evidence), { MOCK_FAIL_METADATA_KEY: 'pr' }), 3);
   assert.match(failedWrite.reason, /injected metadata set failure/);
@@ -144,12 +154,13 @@ process.exit(r.status ?? 1);
   assert.ok(!readdirSync(dir).includes('validation-ran'));
   const failing={...commandEvidence,validation:{...commandEvidence.validation,command:[process.execPath,'-e','process.exit(9)']}};
   result(run(JSON.stringify(failing)),2);
-  assert.equal(JSON.parse(state().issues['I-1'].metadata['pr'])[0].local_validation.result,'FAIL');
-  assert.equal(JSON.parse(state().issues['I-1'].metadata['pr'])[0].local_validation.exit_code,9);
+  assert.deepEqual(JSON.parse(state().issues['I-1'].metadata['pr'])[0].local_validation, {
+    result: 'FAIL', exit_code: 9, evidence_refs: evidence.validation.evidence_refs,
+  });
   result(run(JSON.stringify(evidence)),2);
   assert.equal(result(run(JSON.stringify(commandEvidence)), 0).ready_for_pr, true);
   assert.deepEqual(JSON.parse(state().issues['I-1'].metadata['pr'])[0].local_validation, {
-    ...commandEvidence.validation, result: 'PASS', exit_code: 0, candidate_commit: sha, source: 'rondo pr prepare',
+    result: 'PASS', exit_code: 0, evidence_refs: evidence.validation.evidence_refs,
   });
   const preparedState=state();
   const multi=state();
@@ -178,7 +189,7 @@ process.exit(r.status ?? 1);
   assert.deepEqual(record.root_cause,evidence.root_cause);
   assert.deepEqual(record.regression,evidence.regression);
   assert.deepEqual(record.local_validation,evidence.validation);
-  assert.deepEqual(record.code_review,{...evidence.code_review,candidate_commit:sha});
+  assert.deepEqual(record.code_review,{result:'PASS',evidence_refs:evidence.code_review.evidence_refs});
   assert.equal(JSON.parse(md.pr)[0].candidate_commit, sha);
   assert.equal(JSON.parse(md.pr)[0].repo_url, repoUrl);
   assert.equal(JSON.parse(md.pr)[0].target_branch, 'main');

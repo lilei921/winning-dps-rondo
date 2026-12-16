@@ -7,7 +7,7 @@ import { RemoteArtifactReader } from "../delivery/remote-artifacts.js";
 import { repositoryName, sameAnalysisSource, type AnalysisSource } from "../analysis/source.js";
 import { approvedChange, readDevelopmentCommit } from "../analysis/requirement-guard.js";
 import { readApprovedVerifyDecision } from "../delivery/verify-decision.js";
-import { readPrRecords, type PrRecord } from "../pr/facts.js";
+import { readPrRecords, validReviewFindings, type PrRecord } from "../pr/facts.js";
 
 export interface Completion {
   change_ref: string; branch: string; commit: string;
@@ -61,17 +61,17 @@ export function validateChangeDelivery(prep: PrRecord[], scope: string[], tfsId:
       throw new FailError("PR Preparation 缺少真实 Candidate 或 Engineer 专业描述: " + key);
     }
     const validation = entry.local_validation;
-    if (validation?.result !== "PASS" || validation.source !== "rondo pr prepare" ||
-        validation.exit_code !== 0 || validation.candidate_commit !== entry.candidate_commit ||
-        !validation.summary?.trim() || !Array.isArray(validation.command) || validation.command.length === 0 || validation.command.some(x=>typeof x!=="string"||!x.trim())) {
+    if (validation?.result !== "PASS" || validation.exit_code !== 0 ||
+        (validation.source !== undefined && validation.source !== "rondo pr prepare") ||
+        (validation.candidate_commit !== undefined && validation.candidate_commit !== entry.candidate_commit)) {
       throw new FailError("缺少与 Candidate 一致的 Rondo 实际执行验证结果: " + key);
     }
     const review = entry.code_review;
-    if (review?.result !== "PASS" || review.candidate_commit !== entry.candidate_commit || !review.summary?.trim() || !Array.isArray(review.findings)) {
+    if (review?.result !== "PASS" ||
+        (review.candidate_commit !== undefined && review.candidate_commit !== entry.candidate_commit)) {
       throw new FailError("Code Review 或 Blocking Findings 未通过: " + key);
     }
-    if (review.findings.some(f => !f || (f.resolved !== true &&
-        (f.blocking !== false || !(f.risk_note?.trim() || f.risk_ref?.trim()))))) {
+    if (review.findings !== undefined && !validReviewFindings(review.findings)) {
       throw new FailError("Code Review 存在未解决 Blocking Finding: " + key);
     }
     candidates[key] = entry.candidate_commit;

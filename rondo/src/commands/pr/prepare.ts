@@ -7,18 +7,16 @@ import { runAuthenticatedGit } from "../../clients/authenticated-git.js";
 import { authorizedCheckout } from "../repo/authorized-checkout.js";
 import { requireTargetBranch } from "../repo/checkout.js";
 import { projectBusinessRepository } from "../../clients/native-checkout.js";
-import { readBugEvidenceInput, validateBugEvidence } from "../bug/evidence.js";
+import { readBugEvidenceInput, validateBugEvidence, type BugEvidence } from "../bug/evidence.js";
 import { requiredBugRepos, assertBugReadyForPr } from "../bug/scope.js";
 import { verifyAndExecuteValidation, ValidationCommandError } from "./validation.js";
-import { readPrRecords } from "./facts.js";
+import { readPrRecords, validReviewFindings, type ReviewFinding } from "./facts.js";
 
 const filled = (v: unknown): v is string => typeof v === "string" && !!v.trim();
 type Fact = { result: "PASS"; summary: string; command?: string[]; evidence_refs?: string[] };
-type Finding = { resolved?: boolean; blocking?: boolean; risk_note?: string; risk_ref?: string };
-interface Facts {
-  validation: Omit<Fact, "result"> & { result?: "PASS" }; code_review: Fact & { findings: Finding[] };
+interface Facts extends Pick<BugEvidence, "expected_behavior" | "actual_behavior" | "root_cause" | "fix_summary" | "regression"> {
+  validation: Omit<Fact, "result"> & { result?: "PASS" }; code_review: Fact & { findings: ReviewFinding[] };
   blockers: string[]; description: string;
-  expected_behavior?: string; actual_behavior?: string; root_cause?: unknown; fix_summary?: string; regression?: Fact;
 }
 
 export function validatePrFacts(raw: unknown, bug: boolean): Facts {
@@ -32,12 +30,35 @@ export function validatePrFacts(raw: unknown, bug: boolean): Facts {
   if (v.command === undefined && v.result !== "PASS") throw new FailError("无验证命令的 Bug 必须提供真实 Validation PASS");
   if (review?.result !== "PASS" || !filled(review.summary)) throw new FailError("Code Review 缺少 PASS 或 summary");
   const findings = review.findings === undefined ? [] : review.findings;
-  if (!Array.isArray(findings) || findings.some(x => !x || typeof x !== "object" || Array.isArray(x) ||
-      (x.resolved !== true && (x.blocking !== false || (!filled(x.risk_note) && !filled(x.risk_ref))))))
+  if (!validReviewFindings(findings))
     throw new FailError("Code Review Findings 未解决或未记录风险");
   if (!Array.isArray(f.blockers) || f.blockers.length) throw new FailError("blockers 必须显式为空数组");
   if (!filled(f.description) || f.description.includes("补 TFS 工作项 id")) throw new FailError("缺少专业 PR Description");
+  if (Array.from(f.description).length > 200) throw new FailError("PR Description 不得超过 200 个字符，请精简后重新提交");
   return { ...f, code_review: { ...review, findings } };
+}
+
+/** 仅保存当前 Candidate 的检查结果、未解决风险和 Bug 必需证据。 */
+export function prCheckFacts(facts: Facts, bug: boolean, exitCode: number | undefined) {
+  const { code_review, validation } = facts;
+  const findings = code_review.findings.filter(f => f.resolved !== true).map(f => ({
+    blocking: f.blocking,
+    ...(filled(f.risk_note) && { risk_note: f.risk_note }),
+    ...(filled(f.risk_ref) && { risk_ref: f.risk_ref }),
+  }));
+  return {
+    code_review: {
+      result: code_review.result,
+      ...(findings.length > 0 && { findings }),
+      ...(bug && { evidence_refs: code_review.evidence_refs }),
+    },
+    local_validation: {
+      ...(exitCode === undefined
+        ? { result: validation.result, summary: validation.summary }
+        : { result: exitCode === 0 ? "PASS" : "FAIL", exit_code: exitCode }),
+      ...(bug && { evidence_refs: validation.evidence_refs }),
+    },
+  };
 }
 
 export function registerPrPrepare(group: Command): void {
@@ -64,17 +85,24 @@ export function registerPrPrepare(group: Command): void {
         }
         if (!bug && opts.requiredRepos !== undefined) throw new FailError("Requirement 使用已批准 Scope，不接受 --required-repos");
         let required: string[] = [];
-        const review = {result:"PASS", summary:facts.code_review.summary, findings:facts.code_review.findings,
-          candidate_commit:sha, ...(bug && {evidence_refs:facts.code_review.evidence_refs})};
-        const bugFacts = {expected_behavior:facts.expected_behavior, actual_behavior:facts.actual_behavior, root_cause:facts.root_cause,
-          fix_summary:facts.fix_summary, regression:facts.regression, code_review:review, blockers:facts.blockers};
+        const { expected_behavior, actual_behavior, fix_summary, root_cause, regression } = facts;
+        const bugFacts = {
+          expected_behavior, actual_behavior, fix_summary,
+          root_cause: root_cause && {
+            confidence: root_cause.confidence, summary: root_cause.summary, evidence_refs: root_cause.evidence_refs,
+            ...(filled(root_cause.remaining_risk) && { remaining_risk: root_cause.remaining_risk }),
+          },
+          regression: regression && {
+            result: regression.result, summary: regression.summary, evidence_refs: regression.evidence_refs,
+          },
+        };
         checkLocalCandidate(current.head);
         if (bug) {
-          const problems = validateBugEvidence({...bugFacts,local_validation:facts.validation},
+          const problems = validateBugEvidence({...bugFacts,local_validation:facts.validation,code_review:facts.code_review,blockers:facts.blockers},
             {issue:issue.identifier??issue.id,tfsId,repoKey:opts.repo,sha}, facts.validation.command !== undefined);
           if (problems.length) throw new FailError(problems.join("；"));
           const prior = readPrRecords(md.pr).find(x=>x.repo_key===opts.repo && x.candidate_commit===sha);
-          if (!facts.validation.command && (prior?.local_validation as {result?:string}|undefined)?.result==="FAIL")
+          if (!facts.validation.command && prior?.local_validation?.result==="FAIL")
             throw new FailError("当前 Candidate 已有命令验证失败事实，须重新执行验证命令");
           required = opts.requiredRepos !== undefined ? requiredBugRepos(JSON.stringify(opts.requiredRepos.split(",").map(x=>x.trim()))) :
             md["bug.required_repos"] ? requiredBugRepos(md["bug.required_repos"]) : [opts.repo];
@@ -111,9 +139,7 @@ export function registerPrPrepare(group: Command): void {
           return JSON.stringify([...after.filter(x=>x.repo_key!==opts.repo),entry]);
         };
         const prepIdentity = {repo_key:opts.repo,repo_url:repo.repo_url,source_branch:branch,target_branch:target,
-          candidate_commit:sha,title:opts.title,description:facts.description};
-        const {blockers:_, ...professional} = bugFacts;
-        const bugIdentity = {...prepIdentity,...professional};
+          candidate_commit:sha,title:opts.title,description:facts.description,...(bug && bugFacts)};
         const requiredJson=JSON.stringify(required);
         checkCandidate(current.head);
         if (facts.validation.command) {
@@ -125,10 +151,9 @@ export function registerPrPrepare(group: Command): void {
             try {
               const fresh=await refresh();
               checkCandidate(fresh.head,false);
-              const failure={result:"FAIL",summary:facts.validation.summary,command:facts.validation.command,
-                exit_code:e.exitCode,candidate_commit:sha,source:"rondo pr prepare",...(bug && {evidence_refs:facts.validation.evidence_refs})};
               const prior=readPrRecords(fresh.md.pr).find(x=>x.repo_key===opts.repo && x.candidate_commit===sha);
-              const entry={...(prior??(bug?bugIdentity:{...prepIdentity,code_review:review})),local_validation:failure};
+              const checks=prCheckFacts(facts,bug,e.exitCode);
+              const entry=prior ? {...prior,local_validation:checks.local_validation} : {...prepIdentity,...checks};
               const failed=replace(fresh,entry);
               if (bug && !md["bug.required_repos"]) client.setMetadata(issue.id,"bug.required_repos",requiredJson);
               client.setMetadata(issue.id,"pr",failed);
@@ -143,9 +168,7 @@ export function registerPrPrepare(group: Command): void {
         } else if (opts.validationCwd!==undefined) throw new FailError("无执行命令时不接受 --validation-cwd");
         const fresh=await refresh();
         checkCandidate(fresh.head);
-        const validation = {result:"PASS", summary:facts.validation.summary, ...(bug && {evidence_refs:facts.validation.evidence_refs}),
-          ...(facts.validation.command && {command:facts.validation.command, exit_code:0, candidate_commit:sha, source:"rondo pr prepare"})};
-        const prepared=replace(fresh,{...(bug?bugIdentity:{...prepIdentity,code_review:review}),local_validation:validation});
+        const prepared=replace(fresh,{...prepIdentity,...prCheckFacts(facts,bug,facts.validation.command ? 0 : undefined)});
         if(bug && !md["bug.required_repos"]) client.setMetadata(issue.id,"bug.required_repos",requiredJson);
         client.setMetadata(issue.id,"pr",prepared);
         const confirmed=client.getIssue(issue.id).metadata??{};
