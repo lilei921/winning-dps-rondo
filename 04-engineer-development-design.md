@@ -65,7 +65,7 @@ PR Prepare 时 Requirement 必须提供 validation.command；Bug 有适用本地
   "validation": {"command": ["npm", "test"], "summary": "实际验证范围及必要局限"},
   "code_review": {"result": "PASS", "summary": "针对候选版本的审查", "findings": []},
   "blockers": [],
-  "description": "变更、验证及剩余风险"
+  "description": "变更、验证结果及剩余风险（不超过 200 个字符）"
 }
 ```
 Bug 同时提供 expected_behavior、actual_behavior、fix_summary、root_cause（confirmed/probable、summary、evidence_refs，probable 补 remaining_risk）、regression（PASS、summary、evidence_refs）以及 validation/code_review 的证据引用。不得以未执行命令作为专业 Regression PASS。
@@ -74,7 +74,13 @@ Bug 同时提供 expected_behavior、actual_behavior、fix_summary、root_cause�
 rondo pr prepare --repo <repo_id> --root-repo "<root>" --candidate-commit <sha> --facts "<temporary-json>" --title "<title>"
 ```
 
-按需指定 --validation-cwd；多仓 Bug 首次用 --required-repos 固定必要仓集合。Requirement 只准备获批范围内实际修改的仓。真实命令失败不得登记成功；按实际结果恢复。CLI 在 Issue 的单一 `pr` JSON Array 中按 repo_key 登记准备事实，包含 repo_url、source_branch、target_branch、candidate_commit、title、description、local_validation、code_review 等；外部身份在 Materialize 成功后补充 pr_id/pr_url，不另建准备集合和当前 PR 集合。真实类型以 [facts.ts](rondo/src/commands/pr/facts.ts) 与 [prepare.ts](rondo/src/commands/pr/prepare.ts) 为准。
+按需指定 `--validation-cwd`。多仓 Bug 首次用 `--required-repos` 固定必要仓集合。Requirement 只准备获批范围内实际修改的仓。`description` 按 Unicode 码点计数，超长时由提交方精简，CLI 不截断正文。
+
+CLI 在 Issue 的 `pr` 数组中按 `repo_key` 整体替换准备记录。仓库、分支、`candidate_commit`、标题和描述与本次检查结果一同保存。换用新 Candidate 必须重新准备。Materialize 成功后补充 `pr_id` 和 `pr_url`。
+
+- `local_validation` 保存实际验证结果和命令退出码。命令失败登记 FAIL。Bug 使用替代验证时保留说明，省略退出码。
+- `code_review` 保存审查结果，仅为未解决的非阻塞风险保留 `blocking: false` 和风险说明或引用。
+- Bug 保留验证与审查的 `evidence_refs`、根因和回归等必要证据。具体结构见 [facts.ts](rondo/src/commands/pr/facts.ts) 和 [prepare.ts](rondo/src/commands/pr/prepare.ts)。
 
 ### 9.3 Materialize
 

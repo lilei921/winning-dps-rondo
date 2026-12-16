@@ -144,12 +144,13 @@ process.exit(r.status ?? 1);
   assert.ok(!readdirSync(dir).includes('validation-ran'));
   const failing={...commandEvidence,validation:{...commandEvidence.validation,command:[process.execPath,'-e','process.exit(9)']}};
   result(run(JSON.stringify(failing)),2);
-  assert.equal(JSON.parse(state().issues['I-1'].metadata['pr'])[0].local_validation.result,'FAIL');
-  assert.equal(JSON.parse(state().issues['I-1'].metadata['pr'])[0].local_validation.exit_code,9);
+  assert.deepEqual(JSON.parse(state().issues['I-1'].metadata['pr'])[0].local_validation, {
+    result: 'FAIL', exit_code: 9, evidence_refs: evidence.validation.evidence_refs,
+  });
   result(run(JSON.stringify(evidence)),2);
   assert.equal(result(run(JSON.stringify(commandEvidence)), 0).ready_for_pr, true);
   assert.deepEqual(JSON.parse(state().issues['I-1'].metadata['pr'])[0].local_validation, {
-    ...commandEvidence.validation, result: 'PASS', exit_code: 0, candidate_commit: sha, source: 'rondo pr prepare',
+    result: 'PASS', exit_code: 0, evidence_refs: evidence.validation.evidence_refs,
   });
   const preparedState=state();
   const multi=state();
@@ -178,7 +179,7 @@ process.exit(r.status ?? 1);
   assert.deepEqual(record.root_cause,evidence.root_cause);
   assert.deepEqual(record.regression,evidence.regression);
   assert.deepEqual(record.local_validation,evidence.validation);
-  assert.deepEqual(record.code_review,{...evidence.code_review,candidate_commit:sha});
+  assert.deepEqual(record.code_review,{result:'PASS',evidence_refs:evidence.code_review.evidence_refs});
   assert.equal(JSON.parse(md.pr)[0].candidate_commit, sha);
   assert.equal(JSON.parse(md.pr)[0].repo_url, repoUrl);
   assert.equal(JSON.parse(md.pr)[0].target_branch, 'main');

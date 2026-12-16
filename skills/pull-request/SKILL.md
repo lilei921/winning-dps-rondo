@@ -37,7 +37,7 @@ Fetch 不执行合并。
     "findings": []
   },
   "blockers": [],
-  "description": "专业 PR 描述：变更、验证及剩余风险"
+  "description": "用 200 个字符以内概述变更、验证结果及剩余风险"
 }
 ```
 

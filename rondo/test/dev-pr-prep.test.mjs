@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
-import { validatePrFacts } from "../dist/commands/pr/prepare.js";
+import { validatePrFacts, prCheckFacts } from "../dist/commands/pr/prepare.js";
 import { validateChangeDelivery } from "../dist/commands/openspec/change-completion.js";
 import { verifyAndExecuteValidation, ValidationCommandError } from "../dist/commands/pr/validation.js";
 const valid=()=>({validation:{command:[process.execPath,"-e","process.exit(0)"],summary:"actual validation"},code_review:{result:"PASS",summary:"review"},blockers:[],description:"professional description"});
@@ -18,6 +18,39 @@ test("common Facts enforce actual command for Requirement, allow Bug evidence-on
   assert.equal(validatePrFacts(valid(),false).validation.result,undefined);
   assert.equal(validatePrFacts(valid(),true).validation.result,undefined);
   for(const bad of [null,[],[""],["node",42]]) {f.validation.command=bad;assert.throws(()=>validatePrFacts(f,true),/command/);}
+});
+test("PR description accepts 200 Unicode code points unchanged and rejects 201 before validation",()=>{
+  const description = "验".repeat(198) + "A🚀";
+  for (const bug of [false, true]) {
+    assert.equal(validatePrFacts({...valid(), description}, bug).description, description);
+    assert.throws(() => validatePrFacts({...valid(), description: description + "改"}, bug), /200/);
+  }
+});
+test("Requirement stores only executed checks and unresolved risk details",()=>{
+  const input = valid();
+  input.validation.command.push("x".repeat(9000));
+  input.code_review.findings = [
+    {resolved:true, blocking:true, summary:"resolved"},
+    {blocking:false, risk_note:"known", summary:"detail"},
+    {blocking:false, risk_ref:"run:123"},
+  ];
+  const facts = validatePrFacts(input, false);
+  const checks = prCheckFacts(facts, false, 0);
+  assert.deepEqual(checks, {
+    local_validation:{result:"PASS",exit_code:0},
+    code_review:{result:"PASS",findings:[{blocking:false,risk_note:"known"},{blocking:false,risk_ref:"run:123"}]},
+  });
+  assert.deepEqual(prCheckFacts(facts,false,9).local_validation,{result:"FAIL",exit_code:9});
+  const sha = "a".repeat(40);
+  const entry = {repo_key:"biz",repo_url:"http://tfs.test/tfs/C/P/_git/biz",source_branch:"feature/12",
+    target_branch:"main",candidate_commit:sha,title:"change",description:input.description,...checks};
+  const gate = overrides => validateChangeDelivery([{...entry,...overrides}],["biz"],12);
+  assert.deepEqual(gate({}),{biz:sha});
+  assert.deepEqual(gate(prCheckFacts(validatePrFacts(valid(),false),false,0)),{biz:sha});
+  for (const local_validation of [{result:"PASS"},{result:"PASS",exit_code:9},{result:"FAIL",exit_code:0}])
+    assert.throws(()=>gate({local_validation}),/验证/);
+  for (const code_review of [undefined,{result:"FAIL"},{result:"PASS",findings:null},{result:"PASS",findings:[{blocking:false}]}])
+    assert.throws(()=>gate({code_review}),/Review/);
 });
 test("public PR Facts reject FAIL, unresolved blockers and nonblocking risk without evidence",()=>{
   for(const f of [

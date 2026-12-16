@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { FailError, UnknownError } from "../../cli/errors.js";
+import { validReviewFindings, type ReviewFinding } from "../pr/facts.js";
 
 interface ValidationFact {
   result?: string;
@@ -21,10 +22,8 @@ interface BugEvidence {
     remaining_risk?: string;
   };
   regression?: ValidationFact;
-  local_validation?: ValidationFact;
-  code_review?: ValidationFact & {
-    findings?: Array<{ resolved?: boolean; blocking?: boolean; risk_note?: string; risk_ref?: string }>;
-  };
+  local_validation?: ValidationFact & { exit_code?: number };
+  code_review?: ValidationFact & { findings?: ReviewFinding[] };
   blockers?: string[];
 }
 function record(raw: unknown): raw is Record<string, unknown> {
@@ -65,19 +64,16 @@ export function validateBugEvidence(
   for (const key of ["regression", "local_validation", "code_review"] as const) {
     const item = ev[key];
     if (!(commandPending && key === "local_validation" && item?.result === undefined) && item?.result !== "PASS") reasons.push(key + ".result 必须为 PASS");
-    if (!filled(item?.summary)) reasons.push(key + ".summary 缺失");
+    const needsSummary = !persisted || key === "regression" ||
+      (key === "local_validation" && ev.local_validation?.exit_code === undefined);
+    if (needsSummary && !filled(item?.summary)) reasons.push(key + ".summary 缺失");
     if (!refs(item?.evidence_refs)) reasons.push(key + ".evidence_refs 缺少可核查依据");
   }
-  const findings = ev.code_review?.findings ?? [];
-  if (!Array.isArray(findings)) reasons.push("code_review.findings 必须是数组");
-  else findings.forEach((f, i) => {
-    if (!record(f)) { reasons.push("code_review.findings[" + i + "] 非法"); return; }
-    if (f.resolved === true) return;
-    if (f.blocking !== false) reasons.push("code_review.findings[" + i + "] 存在未解决 Blocking Finding");
-    else if (!filled(f.risk_note) && !filled(f.risk_ref)) {
-      reasons.push("code_review.findings[" + i + "] 未说明 Non-blocking 风险");
-    }
-  });
+  if (persisted && ev.local_validation?.exit_code !== undefined && ev.local_validation.exit_code !== 0)
+    reasons.push("local_validation.exit_code 必须为 0");
+  const findings = ev.code_review?.findings;
+  if (findings !== undefined && !validReviewFindings(findings))
+    reasons.push("code_review.findings 非法、存在未解决的 Blocking Finding 或缺少风险说明");
   if (!persisted || ev.blockers !== undefined) {
     if (!Array.isArray(ev.blockers)) reasons.push("blockers 必须是数组");
     else if (ev.blockers.length > 0) reasons.push("存在未解决 blockers");
