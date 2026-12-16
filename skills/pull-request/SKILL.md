@@ -43,7 +43,7 @@ Fetch 不执行合并。
 
 按项目选择验证命令；Requirement 必须提供。提供 `validation.command` 时，由 `rondo pr prepare` 执行并登记实际结果，无需预填 `validation.result`。Bug 确无适用本地验证命令时可省略 command，此时须提供真实的 `result: PASS`、替代验证、证据引用及原因、范围、结果和局限；命令执行失败不得降级；当前 Candidate 存在命令验证失败事实时须重新执行验证命令。
 
-未解决的 Non-blocking Finding 标明 `blocking:false`，用 `risk_note` 简述具体问题、影响和未处理原因，或提供可独立核查的 `risk_ref`。
+未解决的非阻塞问题标记 `blocking: false`，通过 `risk_note` 简述剩余风险，或通过 `risk_ref` 引用已有风险说明。
 
 Bug 在同一 Facts 中补充 `expected_behavior`、`actual_behavior`、`fix_summary`、`root_cause`（confidence 为 confirmed/probable、summary、evidence_refs；probable 补充 remaining_risk）、`regression`（PASS、summary、evidence_refs），以及 validation / code_review 的 evidence_refs。证据应真实可核查；Regression、Code Review 等专业 PASS 必须有已确认的依据，不以尚未执行的命令作为成功证据。
 
