@@ -124,9 +124,19 @@ process.exit(r.status ?? 1);
   result(run(undefined, {}, join(dir, 'missing.json')), 3);
   assert.deepEqual(state(), initial);
 
-  const firstMulti = result(run(JSON.stringify(evidence), {}, '-', ['--required-repos','biz,sibling']), 0);
+  const rootCause = { ...evidence.root_cause, confidence: 'probable', remaining_risk: '并发场景未覆盖' };
+  const largeInput = { ...evidence,
+    root_cause: { ...rootCause, log: 'x'.repeat(9000) },
+    regression: { ...evidence.regression, command: ['node', '-e', 'x'.repeat(9000)] },
+  };
+  const firstMulti = result(run(JSON.stringify(largeInput), {}, '-', ['--required-repos','biz,sibling']), 0);
   assert.equal(firstMulti.ready_for_pr, false);
-  assert.deepEqual(JSON.parse(state().issues['I-1'].metadata['bug.required_repos']), ['biz','sibling']);
+  const firstMd = state().issues['I-1'].metadata;
+  assert.deepEqual(JSON.parse(firstMd['bug.required_repos']), ['biz','sibling']);
+  assert.ok(Buffer.byteLength(JSON.stringify(firstMd)) <= 8192);
+  const [firstPr] = JSON.parse(firstMd.pr);
+  assert.deepEqual(firstPr.root_cause, rootCause);
+  assert.deepEqual(firstPr.regression, evidence.regression);
   writeFileSync(statePath, JSON.stringify(initial));
   const failedWrite = result(run(JSON.stringify(evidence), { MOCK_FAIL_METADATA_KEY: 'pr' }), 3);
   assert.match(failedWrite.reason, /injected metadata set failure/);

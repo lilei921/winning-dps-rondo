@@ -7,17 +7,16 @@ import { runAuthenticatedGit } from "../../clients/authenticated-git.js";
 import { authorizedCheckout } from "../repo/authorized-checkout.js";
 import { requireTargetBranch } from "../repo/checkout.js";
 import { projectBusinessRepository } from "../../clients/native-checkout.js";
-import { readBugEvidenceInput, validateBugEvidence } from "../bug/evidence.js";
+import { readBugEvidenceInput, validateBugEvidence, type BugEvidence } from "../bug/evidence.js";
 import { requiredBugRepos, assertBugReadyForPr } from "../bug/scope.js";
 import { verifyAndExecuteValidation, ValidationCommandError } from "./validation.js";
 import { readPrRecords, validReviewFindings, type ReviewFinding } from "./facts.js";
 
 const filled = (v: unknown): v is string => typeof v === "string" && !!v.trim();
 type Fact = { result: "PASS"; summary: string; command?: string[]; evidence_refs?: string[] };
-interface Facts {
+interface Facts extends Pick<BugEvidence, "expected_behavior" | "actual_behavior" | "root_cause" | "fix_summary" | "regression"> {
   validation: Omit<Fact, "result"> & { result?: "PASS" }; code_review: Fact & { findings: ReviewFinding[] };
   blockers: string[]; description: string;
-  expected_behavior?: string; actual_behavior?: string; root_cause?: unknown; fix_summary?: string; regression?: Fact;
 }
 
 export function validatePrFacts(raw: unknown, bug: boolean): Facts {
@@ -86,8 +85,17 @@ export function registerPrPrepare(group: Command): void {
         }
         if (!bug && opts.requiredRepos !== undefined) throw new FailError("Requirement 使用已批准 Scope，不接受 --required-repos");
         let required: string[] = [];
-        const bugFacts = {expected_behavior:facts.expected_behavior, actual_behavior:facts.actual_behavior, root_cause:facts.root_cause,
-          fix_summary:facts.fix_summary, regression:facts.regression};
+        const { expected_behavior, actual_behavior, fix_summary, root_cause, regression } = facts;
+        const bugFacts = {
+          expected_behavior, actual_behavior, fix_summary,
+          root_cause: root_cause && {
+            confidence: root_cause.confidence, summary: root_cause.summary, evidence_refs: root_cause.evidence_refs,
+            ...(filled(root_cause.remaining_risk) && { remaining_risk: root_cause.remaining_risk }),
+          },
+          regression: regression && {
+            result: regression.result, summary: regression.summary, evidence_refs: regression.evidence_refs,
+          },
+        };
         checkLocalCandidate(current.head);
         if (bug) {
           const problems = validateBugEvidence({...bugFacts,local_validation:facts.validation,code_review:facts.code_review,blockers:facts.blockers},

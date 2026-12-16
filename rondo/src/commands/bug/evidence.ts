@@ -7,7 +7,7 @@ interface ValidationFact {
   summary?: string;
   evidence_refs?: string[];
 }
-interface BugEvidence {
+export interface BugEvidence {
   issue?: string;
   tfs_id?: number | string;
   repo_key?: string;

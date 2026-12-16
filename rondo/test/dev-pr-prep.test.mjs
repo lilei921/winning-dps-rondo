@@ -52,6 +52,39 @@ test("Requirement stores only executed checks and unresolved risk details",()=>{
   for (const code_review of [undefined,{result:"FAIL"},{result:"PASS",findings:null},{result:"PASS",findings:[{blocking:false}]}])
     assert.throws(()=>gate({code_review}),/Review/);
 });
+test("双仓 Requirement 含 200 字描述和收口事实的字符串 Metadata 在 8 KiB 内", () => {
+  const base = "https://tfs.test/tfs/Collection/Project/_git/";
+  const source = {repo_url:base+"root", branch:"main", commit:"a".repeat(40), change_ref:"localization-42"};
+  const at = "2026-12-01T00:00:00Z";
+  const repos = ["example-platform-web", "example-platform-service"];
+  const prs = repos.map((repo_key, i) => {
+    const input = valid();
+    input.description = "验".repeat(200);
+    input.validation.command.push("x".repeat(9000));
+    input.code_review.findings = [{blocking:false, risk_note:"旧词条缺译，超出本次范围"}];
+    const facts = validatePrFacts(input, false);
+    return {repo_key, repo_url:base+repo_key, source_branch:"feature/42", target_branch:"main",
+      candidate_commit:String(i+1).repeat(40), title:"补齐本地化资源", description:facts.description,
+      ...prCheckFacts(facts, false, 0), pr_id:100+i, pr_url:base+repo_key+"/pullrequest/"+(100+i)};
+  });
+  validateChangeDelivery(prs, repos, 42);
+  const tasks = prs.map(({repo_key, candidate_commit}, i) => ({
+    summary:repo_key+" 资源更新", estimate_hours:1, source_refs:["1."+(i+1)], commits:[{repo_key, sha:candidate_commit}],
+  }));
+  const md = {
+    source:"tfs", "tfs.id":"42", "tfs.type":"需求", "tfs.url":"https://tfs.test/tfs/Collection/Project/_workitems/edit/42",
+    "tfs.body_at":at, "tfs.changed_at":at, "analysis.change_kind":"corrective", "analysis.gate.result":"PASS",
+    "analysis.source":JSON.stringify(source),
+    "analysis.human_approval":JSON.stringify({source, decision:"approved", comment_ref:"approved", by:"human", at, verify_agent_required:false}),
+    "dev.publication":JSON.stringify({analysis_source:source, commit:"b".repeat(40)}),
+    pr:JSON.stringify(prs),
+    "finalize.pending":JSON.stringify({recorded_at:at, prepared_change_ref:source.change_ref,
+      event_keys:prs.map(p=>"I-1#"+p.repo_key+"#"+p.pr_id+"#completed")}),
+    "delivery.tfs_task_plan":JSON.stringify({tasks}), "delivery.tfs_written":"true",
+  };
+  const bytes = Buffer.byteLength(JSON.stringify(md));
+  assert.ok(bytes <= 8192, "Metadata: "+bytes+" bytes");
+});
 test("public PR Facts reject FAIL, unresolved blockers and nonblocking risk without evidence",()=>{
   for(const f of [
     {...valid(),validation:{...valid().validation,result:"FAIL"}},
