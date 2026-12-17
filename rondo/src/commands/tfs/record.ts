@@ -18,6 +18,7 @@ import { parseCommitArtifact, commitKey } from "../../tfs/api/commit-identity.js
 import { registeredPrs } from "../pr/facts.js";
 import { validateRequirementTaskPlan, ensurePlannedDeliveryTasks, findExistingPlannedTasks, type RequirementTaskPlan } from "./requirement-tasks.js";
 import { RECORD_PLAN, recordIdentity, recordIdentities } from "./record-identity.js";
+import { REQUIREMENT_TAGS, TASK_TAGS, deliveryFields, ensureDeliveryTags } from "./delivery-tags.js";
 
 interface WorkItem {
   id: number; type?: string | null; title?: string | null; project?: string | null;
@@ -271,7 +272,7 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
     tfsQuery: (wiql:string, _what:string) => query(wiql, project),
     tfsCreateTask: async (o:{title:string;parent:number;project?:string|null;descriptionFile:string;estimate?:number}) => {
       assertFresh();
-      return await cmdWorkItemCreate({...o,project:o.project ?? project,type:"任务",assignedTo,fields:plan.task_fields}) as WorkItem;
+      return await cmdWorkItemCreate({...o,project:o.project ?? project,type:"任务",assignedTo,fields:deliveryFields(plan.task_fields, TASK_TAGS)}) as WorkItem;
     },
   };
   if (support && parent) assertSupportField(parent, requirementTypeField, "支持单");
@@ -298,7 +299,7 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
       writeFileSync(file,plan.description+"\n\nMultica Issue: "+(issue.identifier ?? issueRef)+"\n\nMultica Issue ID: "+issue.id+"\n\n"+tag+"\n\n"+[...plan.pr_urls,...plan.commit_urls].join("\n\n"),"utf8");
       savePlan(0);
       let created: {id?:number};
-      try { created = await cmdWorkItemCreate({type:plan.type,title:plan.title,project,descriptionFile:file,assignedTo,fields:plan.fields}) as {id?:number}; }
+      try { created = await cmdWorkItemCreate({type:plan.type,title:plan.title,project,descriptionFile:file,assignedTo,fields:deliveryFields(plan.fields, REQUIREMENT_TAGS)}) as {id?:number}; }
       catch(error) { if (error instanceof WorkItemCreateRejected || error instanceof FailError) savePlan(); throw error; }
       if (!Number.isSafeInteger(created.id) || created.id! <= 0) throw new UnknownError("父项创建响应未返回有效 ID");
       parent = await byId(created.id!,project);
@@ -357,6 +358,8 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
   const finalParent = await byId(parent.id,project);
   if (support) assertSupportField(finalParent, requirementTypeField, "支持单");
   if (![target,"已验证","已关闭"].includes(finalParent.state ?? "")) throw new UnknownError("TFS 父项状态未确认");
+  await ensureDeliveryTags([parent.id], REQUIREMENT_TAGS);
+  await ensureDeliveryTags(materialized.ids, TASK_TAGS);
   const finalIssue = assertFresh();
   return {result:"PASS",issue:issue.identifier ?? issue.id,parent:{id:parent.id,url:parent.url,state:finalParent.state},tasks:materialized.ids.map((id,i)=>({id,summary:plan.tasks[i].summary,estimate_hours:plan.tasks[i].estimate_hours,completed_hours:plan.tasks[i].completed_hours ?? plan.tasks[i].estimate_hours,hours_basis:plan.tasks[i].completed_hours === undefined ? "estimated" : "actual"})),issue_status:finalIssue.status};
 }

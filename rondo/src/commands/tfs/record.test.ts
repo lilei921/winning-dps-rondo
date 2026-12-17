@@ -68,7 +68,7 @@ function mockRecord(t: TestContext) {
   Object.assign(process.env,env);
   t.after(()=>{ for(const [k,v] of Object.entries(original)) {if(v===undefined) delete process.env[k]; else process.env[k]=v;} });
   const issue: IssueRecord={id:"i",identifier:"I-1",status:"done",assignee_id:"engineer",metadata:{}};
-  type FakeItem={id:number;fields:Record<string,any>;relations:Array<{rel:string;url:string}>};
+  type FakeItem={id:number;rev?:number;fields:Record<string,any>;relations:Array<{rel:string;url:string}>};
   const items:FakeItem[]=[];
   const hidden=new Set<number>();
   const staleReverse=new Set<string>();
@@ -120,7 +120,7 @@ function mockRecord(t: TestContext) {
       attempts++;
       const type=decodeURIComponent(path.split("$").at(-1)!);
       if((failure==="reject-parent"&&type==="需求")||(failure==="reject-task"&&type==="任务")){failure=undefined;return {statusCode:400,body:"invalid required field"};}
-      const item:FakeItem={id:100+items.length,fields:{"System.WorkItemType":type,"System.TeamProject":"P","System.State":"已建议"},relations:[]};
+      const item:FakeItem={id:100+items.length,rev:1,fields:{"System.WorkItemType":type,"System.TeamProject":"P","System.State":"已建议"},relations:[]};
       for(const op of doc){
         if(op.path.startsWith("/fields/"))item.fields[op.path.slice(8)]=op.value;
         else if(op.path==="/relations/-")item.relations.push(op.value);
@@ -172,7 +172,8 @@ test("真实 record 执行闭环：PAT 指派、Commit 独占、实际/估算工
   assert.equal(f.issue.status,"done");
   assert.equal(f.issue.assignee_id,"engineer");
   assert.equal(f.items.length,3);
-  assert.ok(f.items.every(x=>x.fields["System.Tags"]===undefined));
+  assert.equal(f.items[0].fields["System.Tags"],"AI-ANALYSIS; Ai处理");
+  assert.ok(f.items.slice(1).every(x=>x.fields["System.Tags"]==="AI-CODING; Ai处理"));
   assert.ok(f.items.every(x=>x.fields["System.AssignedTo"]==="WINNING\\li_lei"));
   assert.equal(f.identityReads,1);
   assert.equal("assigned_to" in f.saved(),false);
@@ -403,8 +404,8 @@ test("rejected first task permits only task_fields correction before any child e
   await assert.rejects(executeRecord("i",false,{...recordInput,title:"other",task_fields:{"System.Tags":"new"}}),/计划不同/);
   assert.equal(f.attempts,attempts);
   assert.equal((await executeRecord("i",false,{...recordInput,task_fields:{"System.Tags":"new"}})).result,"PASS");
-  assert.equal(f.items[1].fields["System.Tags"],"new");
-  assert.equal(f.items[2].fields["System.Tags"],"new");
+  assert.equal(f.items[1].fields["System.Tags"],"new; AI-CODING; Ai处理");
+  assert.equal(f.items[2].fields["System.Tags"],"new; AI-CODING; Ai处理");
   await assert.rejects(executeRecord("i",false,{...recordInput,task_fields:{"System.Tags":"changed"}}),/计划不同/);
 });
 test("TFS native field normalization does not block confirmed creation",async t=>{
@@ -544,7 +545,7 @@ test("支持单固定计划不得变更分类；普通业务字段仍可修正",
   await assert.rejects(executeRecord("i",false,{...supportInput,task_fields:{}}),/分类/);
   assert.equal(f.attempts,attempts);
   assert.equal((await executeRecord("i",false,{...supportInput,task_fields:{...supportTaskFields,"System.Tags":"changed"}})).result,"PASS");
-  assert.equal(f.items[1].fields["System.Tags"],"changed");
+  assert.equal(f.items[1].fields["System.Tags"],"changed; AI-CODING; Ai处理");
 });
 
 test("支持单已有计划外 Commit 时不创建或收口后续任务",async t=>{

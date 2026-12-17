@@ -147,6 +147,8 @@ rondo workitem record [--issue <key-or-id>]
 
 `workitem record` 接受 `in_review` 或 `done` 的独立 Issue，不改变 Issue 状态。首次计划含 `title`、`description`、`tasks`，按需提供 `pr_urls`、`commit_urls`；CLI 固定创建需求，无需传入 `type`，显式非需求类型拒绝。任务含 `summary`、`description`、`estimate_hours`，代码研发必填 `commits`（`repo_key`、`sha`），可选 `completed_hours`。目标 `TFS_PROJECT` 显式配置，新建工作项指派当前 PAT 对应账号。可选 `fields`（需求）与 `task_fields`（所有任务）传递 TFS Reference Name 对应的 JSON 标量字段，支持业务 Tags、研发中心、产品、Area/Iteration、日期等；不覆盖 CLI 管理字段，不写技术性 Tag。父项已关联、尚无任何子项且无未确认创建时，仅允许修正 task_fields。代码研发每项任务至少关联一个真实独占 Commit，任务数不得超过可用 Commit 数，无可用 Commit 不创建工作项。现场支持使用 `fields["Microsoft.VSTS.CMMI.RequirementType"]="支持单"` 与 `task_fields["Microsoft.VSTS.Common.Discipline"]="环境搭建/现场支持"`，两者必须同时匹配，不允许 PR/Commit 交付成果，任务 `commits` 可缺省或为空；工时、创建、恢复及收口规则不变。CLI 在已有任务及每次创建回读时确认现场支持分类与无计划外 Commit，异常停止后续创建；固定计划不得改变 Commit 校验策略。无 `--inspect` 或 `--plan` 时恢复已登记计划；已有外部写入或未确认创建时仅使用固定计划内的 PR/Commit 范围；固定现场支持计划与后来登记的 PR 冲突时，Inspect 和执行均停止，不改变分类或计划。
 
+`workitem writeback` 的需求交付和 `workitem record` 的补录统一自动维护业务标签：需求添加 `AI-ANALYSIS; Ai处理`，任务添加 `AI-CODING; Ai处理`，保留已有标签并去重。新建时携带标签，恢复回写时补齐已有需求和任务；标签写入失败或回读缺失仅提醒，不阻断交付。`--inspect` 保持只读。
+
 `workitem apply-decision` 的映射规则：
 
 | `tfs.type` | 交接目标 |

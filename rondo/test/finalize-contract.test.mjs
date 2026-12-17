@@ -117,6 +117,7 @@ function startTfsStub(wiState, opsLog, control = { denyStateWrite: false }, gitR
           if (op.path.startsWith("/fields/")) wi.fields[op.path.slice(8)] = op.value;
           else if (op.path === "/relations/-") wi.relations.push(op.value);
         }
+        if (control.omitCreateTags) delete wi.fields["System.Tags"];
         const parent = wis.get(999);
         if (!parent) return json(404, {message:"missing parent"});
         parent.relations.push({rel:"System.LinkTypes.Hierarchy-Forward", url:"http://x/_apis/wit/workitems/" + id});
@@ -162,6 +163,12 @@ function startTfsStub(wiState, opsLog, control = { denyStateWrite: false }, gitR
         const wi = wis.get(Number(wiMatch[1]));
         if (!wi) return json(404, { message: "not found" });
         const ops = JSON.parse(body);
+        if (control.denyTagWrite && ops.some(op => op.path === "/fields/System.Tags")) {
+          return json(403, { message: "injected tag write failure" });
+        }
+        if (ops.some(op => op.op === "test" && op.path === "/rev" && op.value !== wi.rev)) {
+          return json(412, { message: "revision conflict" });
+        }
         if (control.denyStateWrite && ops.some(op => op.path === "/fields/System.State")) {
           return json(403, { message: "injected TFS state write failure" });
         }
@@ -491,6 +498,38 @@ test("T1 happy finalize：PASS + steps 键序 golden + archive<writeback<summary
   assert.ok(!existsSync(join(f.rootRepo, "openspec", "changes", CHANGE_REF)));
   const remoteLog = git(f.rootRemote, "log", "dev", "--format=%s");
   assert.match(remoteLog, new RegExp(`archive: ${CHANGE_REF} \\(WNDF-T / tfs 999\\)`));
+});
+
+test("Requirement 标签补齐保留业务标签，恢复执行修复旧任务且不重复创建", async t => {
+  const f = await fixture(t);
+  f.wis.get(999).fields["System.Tags"] = "业务需求; ai-analysis";
+  const prepared = await f.phase("prepare");
+  assert.equal(prepared.exit, 0, prepared.stdout + prepared.stderr);
+  const first = await f.writeback();
+  assert.equal(first.exit, 0, first.stdout + first.stderr);
+  assert.equal(f.wis.get(999).fields["System.Tags"], "业务需求; ai-analysis; Ai处理");
+  const task = [...f.wis.values()].find(wi => wi.id !== 999);
+  assert.equal(task.fields["System.Tags"], "AI-CODING; Ai处理");
+  task.fields["System.Tags"] = "业务任务";
+  const repeated = await f.writeback();
+  assert.equal(repeated.exit, 0, repeated.stdout + repeated.stderr);
+  assert.equal(task.fields["System.Tags"], "业务任务; AI-CODING; Ai处理");
+  assert.equal(f.wis.size, 2);
+  assert.equal(repeated.body.tasks_materialized.created.length, 0);
+  const rev = task.rev;
+  assert.equal((await f.writeback()).exit, 0);
+  assert.equal(task.rev, rev);
+});
+
+test("Requirement 标签写入失败只提醒，仍完成交付", async t => {
+  const f = await fixture(t);
+  f.tfsControl.denyTagWrite = true;
+  f.tfsControl.omitCreateTags = true;
+  const result = await f.run();
+  assert.equal(result.exit, 0, result.stdout + result.stderr);
+  assert.equal(result.body.status, "done");
+  assert.equal(result.body.steps.tfs_writeback.detail.tag_warnings.length, 2);
+  assert.match(result.stderr, /提醒.*标签仍缺失.*交付继续/);
 });
 
 test("routeArchive 在本地 Task 分支提交，只发布到明确的远端 dev", async t => {
