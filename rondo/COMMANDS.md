@@ -96,7 +96,7 @@ rondo repo prepare-archive --issue <KEY>
 ### 5.1 `rondo pr`
 
 ```bash
-rondo pr prepare [--issue <key-or-id>] --repo <完整仓库名称> --root-repo <path> --candidate-commit <sha> --facts <json|-> --title <title> [--validation-cwd <path>] [--required-repos <repo1,repo2>]
+rondo pr prepare [--issue <key-or-id>] --repo <完整仓库名称> --root-repo <path> --candidate-commit <sha> --facts <json|-> --title <title> [--validation-cwd <path>] [--required-repos <repo1,repo2>] [--update-pr <id> --expected-commit <old-sha>]
 rondo pr materialize [--issue <key-or-id>]
 rondo pr resume [--issue <key-or-id>] --comment-id <id> --next REWORK|RECREATE_PR
 rondo pr reconcile-status [--issue <KEY> | --recover-done]
@@ -108,6 +108,7 @@ rondo pr list --repo <name|id> [--status active|completed|abandoned] [--source-b
 | 命令 | 功能 |
 | --- | --- |
 | `pr prepare` | 核对授权、Candidate 与专业 Facts，执行提供的验证命令并登记 PR Preparation；有命令时无需预填 `validation.result`，Bug 无命令时须提供真实替代验证 PASS |
+| `pr prepare --update-pr <id> --expected-commit <old-sha>` | 向已登记的 active 需求 PR 追加提交时跳过 `repo push`。使用原登记 SHA 和新提交的 Facts，验证通过后快进原分支，回读标题、说明及工作项关联，保留 ID 和 URL，更新本仓验证和审查记录。成功后执行 `pr materialize`。 |
 | `pr materialize` | 核验适用 Gate，逐仓创建或恢复已有 Active / Completed PR、确认 Work Item 关联并在 pr 的对应仓库记录补充 pr_id / pr_url；全部登记后进入 in_review，in_review 仅核验已登记事实 |
 | `pr resume` | 根据 Human Comment 核验 abandoned PR 并恢复 PR Facts；不修改 Issue 状态或启动 Run |
 | `pr reconcile-status` | 从当前 Run Workspace 扫描 Issue 的 `pr` 已登记记录，核实 `completed` / `abandoned` 等外部状态，不使用 Registry |
