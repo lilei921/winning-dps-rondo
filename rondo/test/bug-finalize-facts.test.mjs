@@ -37,6 +37,23 @@ test("direct Bug delivery has no OpenSpec dependency", () => {
   assert.equal(bugDeliveryDigest(md), bugDeliveryDigest({ ...md, "analysis.change_kind": "corrective" }));
 });
 
+test("Bug compact command results require successful execution or documented alternative verification", () => {
+  const { md, records } = fixture();
+  const pr = records[0];
+  pr.code_review = { result:"PASS", evidence_refs:["review:1"] };
+  pr.local_validation = { result:"PASS", exit_code:0, evidence_refs:["ci:2"] };
+  const check = () => assertBugFinalizationFacts({...md, pr:JSON.stringify(records)}, "in_review");
+  assert.doesNotThrow(check);
+  pr.local_validation.exit_code = 1;
+  assert.throws(check, /exit_code/);
+  delete pr.local_validation.exit_code;
+  assert.throws(check, /local_validation.summary/);
+  pr.local_validation.summary = "已完成替代验证";
+  assert.doesNotThrow(check);
+  delete pr.code_review.evidence_refs;
+  assert.throws(check, /code_review.evidence_refs/);
+});
+
 test("Bug delivery rejects missing registration or an additional repository", () => {
   const { md, records } = fixture();
   const {pr_id,pr_url,...prepared}=records[0];

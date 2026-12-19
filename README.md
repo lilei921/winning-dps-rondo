@@ -18,7 +18,12 @@
 ```mermaid
 flowchart LR
     A[Work Item] --> W[Wayfinder]
-    W -->|Requirement| B[Analysis]
+    W -->|Requirement| L[Delivery Squad / Lead]
+    L -->|现有功能需求| B[Workitem Analyst]
+    L -->|新增业务功能| FEA[Feature Agent]
+    FEA <-->|协同设计| H[Human]
+    FEA -->|Engineering change| C[Human Review]
+    FEA -->|No engineering change| N[Comment]
     W -->|Bug| G[Bug Fix]
     B -->|No engineering change| N[Comment]
     B -->|Engineering change| C[Human Review]
@@ -28,7 +33,7 @@ flowchart LR
     E --> F[Closeout]
 ```
 
-以单一 Multica Issue 组织交付；确有工程增量的 Requirement 使用 OpenSpec Change 承载工程契约，直接 Bug Fix 不使用 OpenSpec；专业判断由 Agent 负责，关键授权由 Human 决定，明确的硬条件由确定性机制校验。独立 Verification 按需参与。
+以单一 Multica Issue 组织交付；Requirement 由 Delivery Lead 按业务意图选择 Workitem Analyst 或 Feature Agent，确有工程增量时使用 OpenSpec Change 承载工程契约，直接 Bug Fix 不使用 OpenSpec；专业判断由 Agent 负责，关键授权由 Human 决定，明确的硬条件由确定性机制校验。独立 Verification 按需参与。
 
 完整流程与适用分支见 [交付生命周期](02-multica-delivery-lifecycle-design.md)。
 

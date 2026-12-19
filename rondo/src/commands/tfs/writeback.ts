@@ -1,4 +1,5 @@
 import { deliveryCommentReference, readTfsHistory, hasDeliveryComment } from "./delivery-comment.js";
+import { REQUIREMENT_TAGS, TASK_TAGS, ensureDeliveryTags } from "./delivery-tags.js";
 /**
  * TFS Writeback: PR 已完成且 Delivery Prepare 确认后执行。
  * 新 Change-level Requirement: inspect → Agent task plan → 确定性校验
@@ -71,7 +72,8 @@ export class Clients {
 
   async tfsCreateTask(opts: { title: string; parent: number; project?: string | null; descriptionFile: string; estimate?: number }): Promise<TfsWorkItem> {
     const cmd = ["workitem", "create", "--type", "任务",
-      "--title", opts.title, "--parent", String(opts.parent), "--description-file", opts.descriptionFile];
+      "--title", opts.title, "--parent", String(opts.parent), "--description-file", opts.descriptionFile,
+      "--tags", TASK_TAGS];
     if (opts.estimate !== undefined) cmd.push("--estimate", String(opts.estimate));
     if (opts.project) cmd.push("--project", opts.project);
     const out = await this.tfs.run(cmd, `创建 TFS 任务(parent=${opts.parent}, title=${opts.title})`) as TfsWorkItem;
@@ -341,9 +343,14 @@ async function executePlannedRequirement(
     if (result.estimateMissing) throw new UnknownError(`TFS Task ${id} 缺少 OriginalEstimate`);
   }
   await verifyPlannedTaskFacts(clients, api, plan, materialized.ids, snapshot.commits, true);
+  const tagWarnings = [
+    ...await ensureDeliveryTags([tfsId], REQUIREMENT_TAGS),
+    ...await ensureDeliveryTags(materialized.ids, TASK_TAGS),
+  ];
   const parent = await writebackParent(clients, issue, issueKey, md, tfsId);
   return { tasks_materialized: materialized, tasks_resolved: materialized.ids,
-    commit_links: "verified_exclusive", parent_writeback: parent };
+    commit_links: "verified_exclusive", parent_writeback: parent,
+    ...(tagWarnings.length ? { tag_warnings: tagWarnings } : {}) };
 }
 
 /** 核心流程（commander 包装与 finalize 共用）：硬失败上抛 FailError/UnknownError，返回各步明细。 */

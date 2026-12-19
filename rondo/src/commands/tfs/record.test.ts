@@ -1,6 +1,7 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { assertRecordIssue, normalizeRecordPlan, parseDirectCommitUrl, executeRecord } from "./record.js";
+import { validateRequirementTaskPlan } from "./requirement-tasks.js";
 import { MulticaClient, type IssueRecord } from "../../clients/multica.js";
 import { TfsClient } from "../../tfs/client.js";
 import { UnknownError } from "../../cli/errors.js";
@@ -67,11 +68,11 @@ function mockRecord(t: TestContext) {
   Object.assign(process.env,env);
   t.after(()=>{ for(const [k,v] of Object.entries(original)) {if(v===undefined) delete process.env[k]; else process.env[k]=v;} });
   const issue: IssueRecord={id:"i",identifier:"I-1",status:"done",assignee_id:"engineer",metadata:{}};
-  type FakeItem={id:number;fields:Record<string,any>;relations:Array<{rel:string;url:string}>};
+  type FakeItem={id:number;rev?:number;fields:Record<string,any>;relations:Array<{rel:string;url:string}>};
   const items:FakeItem[]=[];
   const hidden=new Set<number>();
   const staleReverse=new Set<string>();
-  let attempts=0, patches=0, queries=0, identityReads=0, failure:"before-parent"|"lost-parent"|"lost-task"|"reject-parent"|"reject-task"|"before-association"|"normalize-fields"|"wrong-field"|undefined;
+  let attempts=0, patches=0, queries=0, identityReads=0, failure:"before-parent"|"lost-parent"|"lost-task"|"reject-parent"|"reject-task"|"before-association"|"normalize-fields"|"wrong-field"|"wrong-discipline"|undefined;
   t.mock.method(MulticaClient.prototype,"getIssue",()=>structuredClone(issue));
   t.mock.method(MulticaClient.prototype,"listComments",()=>[]);
   t.mock.method(MulticaClient.prototype,"setMetadata",(_id:string,k:string,v:string)=>{
@@ -119,7 +120,7 @@ function mockRecord(t: TestContext) {
       attempts++;
       const type=decodeURIComponent(path.split("$").at(-1)!);
       if((failure==="reject-parent"&&type==="需求")||(failure==="reject-task"&&type==="任务")){failure=undefined;return {statusCode:400,body:"invalid required field"};}
-      const item:FakeItem={id:100+items.length,fields:{"System.WorkItemType":type,"System.TeamProject":"P","System.State":"已建议"},relations:[]};
+      const item:FakeItem={id:100+items.length,rev:1,fields:{"System.WorkItemType":type,"System.TeamProject":"P","System.State":"已建议"},relations:[]};
       for(const op of doc){
         if(op.path.startsWith("/fields/"))item.fields[op.path.slice(8)]=op.value;
         else if(op.path==="/relations/-")item.relations.push(op.value);
@@ -133,6 +134,10 @@ function mockRecord(t: TestContext) {
       if (failure==="wrong-field" && type==="需求") {
         failure=undefined;
         item.fields["RaD.Center"]="其他中心";
+      }
+      if (failure==="wrong-discipline" && type==="任务") {
+        failure=undefined;
+        item.fields["Microsoft.VSTS.Common.Discipline"]="其他";
       }
       items.push(item);
       const parentId=Number(item.relations[0]?.url.split("/").at(-1));
@@ -167,7 +172,8 @@ test("真实 record 执行闭环：PAT 指派、Commit 独占、实际/估算工
   assert.equal(f.issue.status,"done");
   assert.equal(f.issue.assignee_id,"engineer");
   assert.equal(f.items.length,3);
-  assert.ok(f.items.every(x=>x.fields["System.Tags"]===undefined));
+  assert.equal(f.items[0].fields["System.Tags"],"AI-ANALYSIS; Ai处理");
+  assert.ok(f.items.slice(1).every(x=>x.fields["System.Tags"]==="AI-CODING; Ai处理"));
   assert.ok(f.items.every(x=>x.fields["System.AssignedTo"]==="WINNING\\li_lei"));
   assert.equal(f.identityReads,1);
   assert.equal("assigned_to" in f.saved(),false);
@@ -398,8 +404,8 @@ test("rejected first task permits only task_fields correction before any child e
   await assert.rejects(executeRecord("i",false,{...recordInput,title:"other",task_fields:{"System.Tags":"new"}}),/计划不同/);
   assert.equal(f.attempts,attempts);
   assert.equal((await executeRecord("i",false,{...recordInput,task_fields:{"System.Tags":"new"}})).result,"PASS");
-  assert.equal(f.items[1].fields["System.Tags"],"new");
-  assert.equal(f.items[2].fields["System.Tags"],"new");
+  assert.equal(f.items[1].fields["System.Tags"],"new; AI-CODING; Ai处理");
+  assert.equal(f.items[2].fields["System.Tags"],"new; AI-CODING; Ai处理");
   await assert.rejects(executeRecord("i",false,{...recordInput,task_fields:{"System.Tags":"changed"}}),/计划不同/);
 });
 test("TFS native field normalization does not block confirmed creation",async t=>{
@@ -422,4 +428,133 @@ test("unlinked parent identity query ignores child descriptions containing the s
   f.items.push({id:999,fields:{"System.WorkItemType":"任务","System.TeamProject":"P","System.Description":"Multica Record: "+tag},relations:[]});
   assert.equal((await executeRecord("i",false,recordInput)).result,"PASS");
   assert.equal(f.attempts,3);
+});
+
+const supportFields={"Microsoft.VSTS.CMMI.RequirementType":"支持单"};
+const supportTaskFields={"Microsoft.VSTS.Common.Discipline":"环境搭建/现场支持"};
+const supportInput={title:"现场支持",description:"恢复现场运行",fields:supportFields,task_fields:supportTaskFields,
+  tasks:[{summary:"排查",description:"核查日志并定位异常",estimate_hours:2,completed_hours:1.5},
+    {summary:"恢复",description:"调整环境并验证",estimate_hours:1}]};
+
+test("支持单无 Commit 补录、工时及幂等恢复",async t=>{
+  const f=mockRecord(t);
+  const result=await executeRecord("i",false,supportInput);
+  assert.equal(result.result,"PASS");
+  assert.equal(f.items.length,3);
+  assert.equal(f.items[0].fields["Microsoft.VSTS.CMMI.RequirementType"],"支持单");
+  assert.equal(f.items[0].fields["System.State"],"已解决");
+  for(const item of f.items.slice(1)){
+    assert.equal(item.fields["Microsoft.VSTS.Common.Discipline"],"环境搭建/现场支持");
+    assert.equal(item.fields["System.State"],"已关闭");
+    assert.equal(item.fields[remainingKey],0);
+    assert.equal(item.relations.some(x=>x.rel==="ArtifactLink"),false);
+  }
+  assert.equal(f.items[1].fields[completedKey],1.5);
+  assert.equal(f.items[2].fields[completedKey],1);
+  assert.deepEqual(f.saved().tasks.map((x:any)=>x.commits),[[],[]]);
+  const patches=f.patches;
+  assert.equal((await executeRecord("i",false)).result,"PASS");
+  assert.equal(f.attempts,3);
+  assert.equal(f.patches,patches);
+});
+
+test("现场支持分类不完整、带 PR/Commit 或非法任务时拒绝写入",async t=>{
+  const f=mockRecord(t);
+  for(const plan of [
+    {...supportInput,fields:{}},
+    {...supportInput,task_fields:{}},
+    {...supportInput,pr_urls:["http://tfs.test/pr"]},
+    {...supportInput,commit_urls:[commitUrl(sha)]},
+    {...supportInput,tasks:[{...supportInput.tasks[0],commits:[{repo_key:"R",sha}]}]},
+    {...supportInput,tasks:[]},
+    {...supportInput,tasks:[{...supportInput.tasks[0],estimate_hours:0}]}
+  ]) await assert.rejects(executeRecord("i",false,plan),/分类|交付成果|Commit|任务|estimate_hours/);
+  assert.equal(f.attempts,0);
+  assert.deepEqual(f.issue.metadata,{});
+});
+
+test("支持单部分创建失败可恢复，分类回读异常不关闭任务",async t=>{
+  const f=mockRecord(t);f.fail("reject-task");
+  await assert.rejects(executeRecord("i",false,supportInput),/明确拒绝/);
+  assert.equal(f.items.length,1);
+  assert.equal((await executeRecord("i",false)).result,"PASS");
+  assert.equal(f.items.length,3);
+  f.items[1].fields["Microsoft.VSTS.Common.Discipline"]="其他";
+  await assert.rejects(executeRecord("i",false),/分类未回读确认/);
+  f.items[1].fields["Microsoft.VSTS.Common.Discipline"]="环境搭建/现场支持";
+  f.items[0].fields["Microsoft.VSTS.CMMI.RequirementType"]="功能性的";
+  await assert.rejects(executeRecord("i",false),/分类未回读确认/);
+  assert.equal(f.items.length,3);
+});
+
+test("正式研发不允许使用无 Commit 校验策略",()=>{
+  assert.throws(()=>validateRequirementTaskPlan(supportInput,"- [x] 1. 实现",[],"none"),/仅无代码交付/);
+});
+
+test("支持任务创建回读分类异常时立即停止，恢复前不创建下一项",async t=>{
+  const f=mockRecord(t);f.fail("wrong-discipline");
+  await assert.rejects(executeRecord("i",false,supportInput),/分类未回读确认/);
+  assert.equal(f.attempts,2);
+  assert.equal(f.items.length,2);
+  assert.equal(f.patches,0);
+  assert.equal(f.saved().pending_create,1);
+  await assert.rejects(executeRecord("i",false),/分类未回读确认/);
+  assert.equal(f.attempts,2);
+  f.items[1].fields["Microsoft.VSTS.Common.Discipline"]="环境搭建/现场支持";
+  assert.equal((await executeRecord("i",false)).result,"PASS");
+  assert.equal(f.attempts,3);
+  assert.equal(f.saved().pending_create,undefined);
+});
+
+test("支持单已登记 PR 拒绝首次补录；固定计划新增 PR 时 Inspect 与恢复一致",async t=>{
+  const f=mockRecord(t);
+  const pr=JSON.stringify([{repo_key:"R",pr_id:123,pr_url:"http://tfs.test/tfs/C/P/_git/R/pullrequest/123"}]);
+  f.issue.metadata!.pr=pr;
+  await assert.rejects(executeRecord("i",false,supportInput),/交付成果/);
+  assert.equal(f.attempts,0);
+  assert.equal(f.issue.metadata!["tfs.record_plan"],undefined);
+  delete f.issue.metadata!.pr;
+  await executeRecord("i",false,supportInput);
+  const saved=f.saved(), patches=f.patches;
+  assert.equal((await executeRecord("i",true)).result,"PASS");
+  f.issue.metadata!.pr=pr;
+  await assert.rejects(executeRecord("i",true),/交付成果/);
+  await assert.rejects(executeRecord("i",false),/交付成果/);
+  assert.deepEqual(f.saved(),saved);
+  assert.equal(f.attempts,3);
+  assert.equal(f.patches,patches);
+});
+
+for(const kind of ["lost-parent","lost-task"] as const) test("支持单未知创建："+kind+" 未回读前不重发",async t=>{
+  const f=mockRecord(t);f.fail(kind);
+  await assert.rejects(executeRecord("i",false,supportInput),/POST 结果未知/);
+  assert.equal(f.saved().pending_create,kind==="lost-parent"?0:1);
+  const attempts=f.attempts;
+  await assert.rejects(executeRecord("i",false),/禁止/);
+  assert.equal(f.attempts,attempts);
+  f.hidden.clear();
+  assert.equal((await executeRecord("i",false)).result,"PASS");
+  assert.equal(f.attempts,3);
+  assert.equal(f.saved().pending_create,undefined);
+});
+
+test("支持单固定计划不得变更分类；普通业务字段仍可修正",async t=>{
+  const f=mockRecord(t);f.fail("reject-task");
+  await assert.rejects(executeRecord("i",false,supportInput),/明确拒绝/);
+  const attempts=f.attempts;
+  await assert.rejects(executeRecord("i",false,{...supportInput,task_fields:{}}),/分类/);
+  assert.equal(f.attempts,attempts);
+  assert.equal((await executeRecord("i",false,{...supportInput,task_fields:{...supportTaskFields,"System.Tags":"changed"}})).result,"PASS");
+  assert.equal(f.items[1].fields["System.Tags"],"changed; AI-CODING; Ai处理");
+});
+
+test("支持单已有计划外 Commit 时不创建或收口后续任务",async t=>{
+  const f=mockRecord(t);f.fail("lost-task");
+  await assert.rejects(executeRecord("i",false,supportInput),/POST 结果未知/);
+  f.hidden.clear();
+  f.items[1].relations.push({rel:"ArtifactLink",url:commitArtifactUrl({...repo,sha})});
+  const attempts=f.attempts;
+  await assert.rejects(executeRecord("i",false),/计划外 Commit/);
+  assert.equal(f.attempts,attempts);
+  assert.equal(f.patches,0);
 });

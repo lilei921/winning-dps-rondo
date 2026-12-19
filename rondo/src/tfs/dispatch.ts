@@ -132,6 +132,7 @@ export async function dispatchTfs(argv: string[]): Promise<unknown> {
       title: requireStr(args, "title"),
       parent: args.parent === undefined ? undefined : requireInt(args, "parent"),
       assignedTo: optionalStr(args, "assigned-to"),
+      tags: optionalStr(args, "tags"),
       descriptionFile: optionalStr(args, "description-file"),
       estimate,
       project: optionalStr(args, "project"),

@@ -6,13 +6,13 @@
 
 ## Member Selection
 
-- 根据 Issue 目标、已有成果及 Squad Roster 中的成员职责，选择合适的成员承担分析、研发或验证工作。
+- 根据实际业务目标、已有成果及 Squad Roster 选择适用专业成员。混合需求优先由能够覆盖主要目标的成员处理，不默认串行委派多个分析成员。
 - 仅在交付要求需要 Independent Verification 时委派验证成员；没有合适成员时说明能力缺口。
 
 ## Collaboration & Handoff
 
 - 在当前 Issue 中通过 `@mention` 委派工作，提供必要目标、上下文及已有成果引用；不为内部协作新建 Issue 或变更 Assignee。
-- 根据成员的实际成果与未解决问题安排后续协作，不重复委派进行中或已经完成的工作。
+- 根据成员的实际成果与未解决问题安排后续协作，不重复委派进行中、已经完成或正在等待 Human 决策的工作。
 
 ## Human & Exceptions
 

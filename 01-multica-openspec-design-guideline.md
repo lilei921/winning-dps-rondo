@@ -132,7 +132,7 @@ Multica Runtime 内部继续保持：
 
 #### Specialist Focus（专业聚焦）
 
-Delivery Squad 成员必须优先承担自身专业职责：Workitem Analyst 负责需求 / 问题分析与 OpenSpec Engineering Contract；Engineer 负责代码实现、开发侧验证和工程证据；独立验收按 Human 决定及实际能力处理（当前限制见 [02 §9](02-multica-delivery-lifecycle-design.md#independent-verification)）；Delivery Lead 负责协作、派发决策、Human 意图理解与语义异常处理。
+Delivery Squad 成员必须优先承担自身专业职责：Workitem Analyst 负责现有功能需求 / 问题分析与 OpenSpec Engineering Contract；Feature Agent 负责与 Human 协同探索和设计新增业务功能及 OpenSpec Engineering Contract；Engineer 负责代码实现、开发侧验证和工程证据；独立验收按 Human 决定及实际能力处理（当前限制见 [02 §9](02-multica-delivery-lifecycle-design.md#independent-verification)）；Delivery Lead 负责协作、派发决策、Human 意图理解与语义异常处理。
 
 TFS 来源拉取、TFS 工作项 / 子任务管理、状态和工时回写、PR 状态巡检等跨系统支撑及确定性管理操作，原则上由 Squad 外的 Autopilot、平台原生能力或确定性 Script / CLI 承担；不得仅因某专业成员需要消费结果，就将管理流程、外部状态维护与故障恢复写成其专业执行契约。不得为转移机械操作额外创建无必要的 Agent / Run。
 
@@ -243,6 +243,7 @@ Squad      = Delivery Squad
 | Delivery Squad Leader | `Delivery Lead` | Agent | Leader / Squad Leader | Delivery Lead Agent / Lead |
 | 入口准入探索 | `Wayfinder Agent` | Agent | Squad 外 Intake Triage（准入评估） | Wayfinder / WayTriager |
 | 分析成员 | `Workitem Analyst` | Agent | Member | Analyst / Workitem Analyst Agent |
+| 新增功能设计成员 | `Feature Agent` | Agent | Member | — |
 | Requirement 研发成员 | `Engineer` | Agent | Member | Requirement Engineer Agent |
 | 独立缺陷修复 | `Bug Fix Agent` | Agent | Squad 外 | Bug Engineer |
 | 独立验证成员（按需配置） | `Verify Agent` | Agent | Member / Independent Verification Executor | Verify / Verifier / Verification Agent |
@@ -255,7 +256,7 @@ Squad      = Delivery Squad
 
 `TFS Sync Agent` 与 `PR Status Sync Agent` 都在 Delivery Squad 外通过 Multica Autopilot 运行；前者直接调用 `rondo workitem sync-issue`，不绑定 Skill；后者直接调用 `rondo pr reconcile-status` 并使用 `workitem-finalize` Skill，负责已登记 PR 的状态核对与有界 Finalize，并在满足条件的 Requirement Closeout 中规划 TFS 子任务及估时；不负责创建 / 合并 PR 或解释 Review 意见。
 
-`Wayfinder Agent` 独立于 Delivery Squad，是自动 TFS 入口的默认 Intake Triage：按需使用 `codebase-explorer` 调查准入所需工程证据，由 Wayfinder Instructions 维护准入判断；`accepted` 后按 TFS 来源类型交给 `Bug Fix Agent` 或 `Delivery Squad`，三种 Decision 的确定性执行通过 `rondo workitem apply-decision` 完成。明确直接委派的 Analysis 可以不经过 Wayfinder；Wayfinder Decision 不作为所有 Analysis 的强制 Gate。它不替代 `Workitem Analyst` 的 Change Kind / Analysis Route、Root Cause、需求方案和 OpenSpec Preparation。专业成员复用其有效 Evidence References，不重复完成准入调查。准入、交接和异常由 [Delivery 主方案 §4.1.1](02-multica-delivery-lifecycle-design.md#delivery-intake) 维护，Evidence 增量复用由 [03 §6](03-workitem-analysis-design.md#analysis-section-06) 维护。
+`Wayfinder Agent` 独立于 Delivery Squad，是自动 TFS 入口的默认 Intake Triage：按需使用 `codebase-explorer` 调查准入所需工程证据，由 Wayfinder Instructions 维护准入判断；`accepted` 后按 TFS 来源类型交给 `Bug Fix Agent` 或 `Delivery Squad`，三种 Decision 的确定性执行通过 `rondo workitem apply-decision` 完成。明确直接委派的 Analysis 可以不经过 Wayfinder；Wayfinder Decision 不作为所有 Analysis 的强制 Gate。它不替代专业成员的 Change Kind 判断、Root Cause 分析、需求方案、Human 协同设计和 OpenSpec Preparation。专业成员复用其有效 Evidence References，不重复完成准入调查。准入、交接和异常由 [Delivery 主方案 §4.1.1](02-multica-delivery-lifecycle-design.md#delivery-intake) 维护，Evidence 增量复用由 [03 §6](03-workitem-analysis-design.md#analysis-section-06) 维护。
 
 PR 生命周期与异常处理由 [Delivery 主方案 §11](02-multica-delivery-lifecycle-design.md#pr-status-sync) 维护。
 
@@ -301,11 +302,11 @@ OpenSpec Tasks 表达工程工作分解；Engineer 消费已批准的完整 Chan
 
 ```text
 TFS Type                = 来源管理事实（Bug / Requirement），不可由 Agent 改写
-Technical Change Kind   = corrective | intentional（需工程变更的 Requirement，由 Workitem Analyst 判断并通过审核发布登记 analysis.change_kind）
+Technical Change Kind   = corrective | intentional（需工程变更的 Requirement，由相应专业成员判断并通过审核发布登记 analysis.change_kind）
 OpenSpec Schema         = 当前 Change 的 Artifact Contract（首次准备时确定并持久化）
 ```
 
-**不再设置独立的 Analysis / Delivery Route 执行模型**，不创建 `analysis-routing.yaml` 或独立的 `analysis.route` 持久化字段。`analysis.change_kind` 是已提交工程契约的 Requirement 的技术变更性质分类事实，用于跨 Run 的交付记录与统计；独立 Bug 及无工程增量的分析不要求写入该字段，不是第二次决策或 Skill / Workflow 路由。专业能力由 Workitem Analyst 根据实际问题按需组合；自动处理范围取决于当前授权、风险、证据与可交付能力，不能仅凭 Change Kind 默认放行。Schema 决定 Artifact 集合、依赖、生成指令与 Apply 前置，不决定 Agent / Human Approval / Verify required / Status / PR 生命周期。
+**不再设置独立的 Analysis / Delivery Route 执行模型**，不创建 `analysis-routing.yaml` 或独立的 `analysis.route` 持久化字段。`analysis.change_kind` 是已提交工程契约的 Requirement 的技术变更性质分类事实，用于跨 Run 的交付记录与统计；独立 Bug 及无工程增量的分析不要求写入该字段，不是第二次决策或 Skill / Workflow 路由。专业能力由 Workitem Analyst 或 Feature Agent 根据实际需求按需组合；自动处理范围取决于当前授权、风险、证据与可交付能力，不能仅凭 Change Kind 默认放行。Schema 决定 Artifact 集合、依赖、生成指令与 Apply 前置，不决定 Agent / Human Approval / Verify required / Status / PR 生命周期。
 
 #### 1.4.4 Canonical OpenSpec Schema IDs（统一 OpenSpec Schema 标识）
 
@@ -318,7 +319,7 @@ OpenSpec Schema         = 当前 Change 的 Artifact Contract（首次准备时�
 
 Schema ID 使用项目规范的 kebab-case `<technical-change-kind>-change` 命名；它表达 **Technical Change Contract**，不编码 TFS 类型、紧急程度、复杂度或专业执行方法。TFS `Bug` 与 `Requirement` 均可能需要恢复既定行为；`Requirement` 也可能要求新增能力或主动改变产品行为。**是否自动推进必须独立判断，不能把 `intentional-change` 等同于自动可交付。**
 
-Change 首次准备时选择并持久化 Schema，后续 Workitem Analyst、Engineer、Finalize 从 `.openspec.yaml` / 原生事实读取，不在每个 Run 重新推断。
+Change 首次准备时选择并持久化 Schema，后续专业分析成员、Engineer、Finalize 从 `.openspec.yaml` / 原生事实读取，不在每个 Run 重新推断。
 
 当前自动交付仅接受 `corrective-change` 与 `intentional-change`。其他 Schema（如 `sdd`）不作为自动交付的合法输入，须停止并澄清。
 
@@ -407,7 +408,7 @@ Wayfinder 的准入结论 `accepted | needs_human | unsupported` 属于 **Triage
 
 #### 1.4.8 Technical Change Kind 与自动处理边界
 
-`corrective` 表示恢复有证据支持的既定行为；`intentional` 表示主动改变预期行为、业务规则或能力。Workitem Analyst 负责基于证据判断，并将需工程变更的 Requirement 的分类通过 `rondo openspec submit-review` 写入 Multica Issue Metadata `analysis.change_kind`（string）；Gate 和 Publish 核对该分类与当前 OpenSpec Change 的 `.openspec.yaml.schema` 一致。技术分类是专业判断及统计维度，不是 Workflow、Skill 链或自动化授权。
+`corrective` 表示恢复有证据支持的既定行为；`intentional` 表示主动改变预期行为、业务规则或能力。相应专业成员负责基于证据判断，并将需工程变更的 Requirement 的分类通过 `rondo openspec submit-review` 写入 Multica Issue Metadata `analysis.change_kind`（string）；Gate 和 Publish 核对该分类与当前 OpenSpec Change 的 `.openspec.yaml.schema` 一致。技术分类是专业判断及统计维度，不是 Workflow、Skill 链或自动化授权。
 
 超出授权、证据或当前自动处理能力的复杂变更须停止并交 Delivery Lead / Human；不另建复杂度 Route。紧急程度与排期由 Human 管理，不创建 `hotfix` 分类。执行分类与方法边界由 [03 §5](03-workitem-analysis-design.md#analysis-section-05) 维护，Schema 归属由 [05](05-openspec-schema-implementation-design.md) 维护。
 
@@ -1094,6 +1095,7 @@ Delivery Squad
 │
 └── Members
     ├── Workitem Analyst
+    ├── Feature Agent
     └── Engineer
 （按需另行配置独立 Verify 成员；当前 provisioning 未配置）
 ```
@@ -1107,7 +1109,7 @@ Delivery Squad
 Delivery Lead
 = Agent；在 Delivery Squad 中承担 Leader 关系
 
-Workitem Analyst / Engineer（Verify Agent 按需配置）
+Workitem Analyst / Feature Agent / Engineer（Verify Agent 按需配置）
 = Delivery Squad Member Agents
 ```
 
@@ -1174,7 +1176,7 @@ Leader 适合负责：
 Leader 不应默认承担：
 
 ```text
-替代 Workitem Analyst 做正式分析
+替代专业成员做正式分析或新增功能设计
 替代 Engineer 完成生产代码
 在 required=true 时替代 Verify Agent 做独立验证
 替代 Human Approval
@@ -2462,7 +2464,7 @@ Script 的确定性不等于重复调用无副作用，更不等于跨系统原�
 
 #### 9.1.4 跨 Run（运行）交接与成本边界
 
-Workitem Analyst 与 Engineer 保持不同 Agent / Run。必要分析产物的写入、批准基线持久化、接收方读取当前版本及其职责内的独立判断，属于多角色交接的正常成本；不能以 Token / 时间优化为由合并角色、取消必要证据、假定会话自动共享或压缩掉审核信息。
+专业分析成员（Workitem Analyst 或 Feature Agent）与 Engineer 保持不同 Agent / Run。必要分析产物的写入、批准基线持久化、接收方读取当前版本及其职责内的独立判断，属于多角色交接的正常成本；不能以 Token / 时间优化为由合并角色、取消必要证据、假定会话自动共享或压缩掉审核信息。
 
 交接应提供当前工作对象、批准依据、权威产物位置、固定版本与必要验证要求。Requirement 研发以获批完整 Change 为对象；跨 Run 使用固定 Git 来源、已登记 Candidate/PR 与可访问 Evidence，不依赖上一 Run 的临时路径或未提交工作树。关键事实不可读时停止受影响操作并协调恢复，不凭旧完成结果重建进度。同一资料被不同角色按职责读取，不自动等于重复分析。批准及收口规则见 [02 §6](02-multica-delivery-lifecycle-design.md#human-analysis-review) 与 [§12.3](02-multica-delivery-lifecycle-design.md#final-completion)，工作区恢复方法见 [06](06-method-skill-library-implementation-design.md#native-workspace)。
 
@@ -2696,7 +2698,7 @@ Delivery Squad
 Delivery Lead
 = Agent；在 Delivery Squad 中承担 Leader 关系
 
-Workitem Analyst / Engineer（Verify Agent 按需配置）
+Workitem Analyst / Feature Agent / Engineer（Verify Agent 按需配置）
 = Delivery Squad Member Agents
 ```
 
