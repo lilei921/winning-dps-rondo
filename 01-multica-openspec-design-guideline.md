@@ -250,7 +250,7 @@ Squad      = Delivery Squad
 | TFS 同步 | `TFS Sync Agent` | Agent | Squad 外 Agent | Sync Agent |
 | TFS 事后补录 | `TFS Record Agent` | Agent | Squad 外 Agent | Record Agent |
 | PR 状态同步 | `PR Status Sync Agent` | Agent | Squad 外 Autopilot | PR Sync Agent / PR Synchronization Agent |
-| Runtime 主备协调 | `Vayne` | Agent | Squad 外 Autopilot | — |
+| Runtime 主备协调 | `Keeper` | Agent | Squad 外 Autopilot | — |
 
 其中 `Leader`、`Member`、`Squad Leader`、`Specialist Agent` 可用于描述类型、关系或角色类别；当指向具体 Multica 配置对象时，必须使用对应 Canonical Name。
 
@@ -491,7 +491,7 @@ Delivery Completion Gate
 | 文档 | 权威维护的内容 | 其他文档的使用方式 |
 |---|---|---|
 | 本手册 | Multica + OpenSpec 组合架构原则、Canonical Terminology、跨系统职责边界、Multica 配置规范、OpenSpec 公共机制、官方依据与来源引用规范 | 引用具体条目；领域方案不重新定义跨系统术语、Truth Ownership 或公共机制 |
-| [Delivery 主方案](02-multica-delivery-lifecycle-design.md) | 跨角色生命周期、TFS 同步、Wayfinder 准入、人工授权、原生状态转换、按需独立验证、PR 与最终收口、Vayne Runtime 协调 | 阶段文档保留自己的输入输出和停止边界，引用跨阶段流程 |
+| [Delivery 主方案](02-multica-delivery-lifecycle-design.md) | 跨角色生命周期、TFS 同步、Wayfinder 准入、人工授权、原生状态转换、按需独立验证、PR 与最终收口、Keeper Runtime 协调 | 阶段文档保留自己的输入输出和停止边界，引用跨阶段流程 |
 | [Workitem Analysis 设计方案](03-workitem-analysis-design.md) | 分析角色、Wayfinder Evidence 增量复用、输入、分类与方法、OpenSpec Engineering Truth、固定审核版本、Verify 推荐生成、Analysis Gate（分析门禁） 细项、提交与定向返工 | 主方案维护交付摘要，引用详细专业契约 |
 | [Engineer Development 设计方案](04-engineer-development-design.md) | 当前获批 Change 的工程方法、Local Validation（本地验证）、Code Review（代码审查）、Evidence、工程交付与技术决策边界 | 主方案引用专业契约，不复制全部实现与检查方法 |
 | [OpenSpec Schema 实施设计](05-openspec-schema-implementation-design.md) | 项目级 OpenSpec Schema、Artifact Graph、Templates、Change Identity、Task Contract、Apply Context、Validation / Archive 的实施级契约 | 本手册维护公共术语与机制；主方案 / 阶段方案只引用具体实施规则，不复制 Schema YAML、Template grammar 或 parser Contract |
@@ -642,7 +642,7 @@ Issue Metadata 是 Multica 原生 Issue 上供跨 Run 确定性消费的最小�
 - Repository Scope 的工程授权契约见 [05 §3](05-openspec-schema-implementation-design.md#openspec-schema-section-05)，Bug 范围与实际交付仓消费见 [04 §3](04-engineer-development-design.md#3-输入批准与范围)。根仓身份与固定分析版本由 `analysis.source` 持有。
 - Multica 原生 Checkout 持有实际工作区身份，不以预设路径或独立映射替代实际事实。具体布局与准备方法由 [06](06-method-skill-library-implementation-design.md#native-workspace) 与 [native-workspace](skills/native-workspace/SKILL.md) 维护。
 - Issue Context 优先显式 `--issue`，否则由 Rondo 从 Multica Task Context 解析当前 Issue；Autopilot 批量跨 Issue 操作明确目标。仅在具体操作确实依赖当前 Task 身份时校验该身份，不为无关读写强制额外环境字段。实现见 [native-checkout.ts](rondo/src/clients/native-checkout.ts)、[runtime-context.ts](rondo/src/clients/runtime-context.ts)。
-- 运行时协调由 Vayne 与 `rondo runtime reconcile` 完成，Multica 仍持有 Agent 绑定、Run 调度及恢复。配置、切换规则与待验收项见 [02](02-multica-delivery-lifecycle-design.md#runtime-reconcile)、[07](07-multica-openspec-implementation-roadmap.md)。
+- 运行时协调由 Keeper 与 `rondo runtime reconcile` 完成，Multica 仍持有 Agent 绑定、Run 调度及恢复。配置、切换规则与待验收项见 [02](02-multica-delivery-lifecycle-design.md#runtime-reconcile)、[07](07-multica-openspec-implementation-roadmap.md)。
 
 <a id="section-2"></a>
 

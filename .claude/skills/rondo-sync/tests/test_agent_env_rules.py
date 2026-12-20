@@ -1,4 +1,4 @@
-"""Vayne 不配置 TFS 三键、但需要 Runtime 策略提示的回归（不连接 Multica）。"""
+"""Keeper 不配置 TFS 三键、但需要 Runtime 策略提示的回归（不连接 Multica）。"""
 import contextlib
 import io
 import json
@@ -17,7 +17,7 @@ from workspace_paths import MANIFEST_REL  # noqa: E402
 MANIFEST = {
     "agents": [
         {"name": "Engineer", "skills": ["pull-request"]},
-        {"name": "Vayne", "skills": [], "tfs_env": False,
+        {"name": "Keeper", "skills": [], "tfs_env": False,
          "runtime_policy_key": "RONDO_RUNTIME_POLICY"},
     ],
 }
@@ -33,16 +33,16 @@ class AgentEnvRuleTests(unittest.TestCase):
 
     def test_manifest_rules_are_shared_with_check(self):
         no_tfs, keys = tfs.load_agent_env_rules(self.root)
-        self.assertEqual(no_tfs, {"Vayne"})
-        self.assertEqual(keys, {"Vayne": "RONDO_RUNTIME_POLICY"})
+        self.assertEqual(no_tfs, {"Keeper"})
+        self.assertEqual(keys, {"Keeper": "RONDO_RUNTIME_POLICY"})
         exp = check.Expectation(MANIFEST, "winning-lilei")
-        self.assertEqual(exp.no_tfs_env, {"Vayne"})
+        self.assertEqual(exp.no_tfs_env, {"Keeper"})
         self.assertEqual(exp.policy_keys, keys)
 
-    def test_vayne_is_skipped_and_missing_policy_is_warned(self):
+    def test_keeper_is_skipped_and_missing_policy_is_warned(self):
         agents = [
             {"id": "e-1", "name": "Engineer"},
-            {"id": "v-1", "name": "Vayne"},
+            {"id": "v-1", "name": "Keeper"},
         ]
         written = {}
 
@@ -73,10 +73,10 @@ class AgentEnvRuleTests(unittest.TestCase):
             with self.assertRaises(SystemExit) as raised:
                 tfs.main()
         self.assertEqual(raised.exception.code, 0)
-        self.assertNotIn("v-1", written, "Vayne 不应被写入 TFS 环境变量")
+        self.assertNotIn("v-1", written, "Keeper 不应被写入 TFS 环境变量")
         self.assertEqual(sorted(written["e-1"]), ["TFS_COLLECTION", "TFS_PAT", "TFS_URL"])
-        self.assertIn("[SKIP] Vayne | manifest 声明不配置 TFS 三键", out.getvalue())
-        self.assertIn("[WARN] Vayne 未配置 RONDO_RUNTIME_POLICY；由用户逐个提供主备 Runtime 后写入 workspace overlay", out.getvalue())
+        self.assertIn("[SKIP] Keeper | manifest 声明不配置 TFS 三键", out.getvalue())
+        self.assertIn("[WARN] Keeper 未配置 RONDO_RUNTIME_POLICY；由用户逐个提供主备 Runtime 后写入 workspace overlay", out.getvalue())
 
     def test_overlay_policy_is_written_once_and_never_overwritten(self):
         policy = {"Engineer": {
@@ -86,7 +86,7 @@ class AgentEnvRuleTests(unittest.TestCase):
         overlay = self.root / MANIFEST_REL.parent / "workspaces" / "winning-lilei.json"
         overlay.parent.mkdir(parents=True, exist_ok=True)
         overlay.write_text(json.dumps({"runtime_policy": policy}), encoding="utf-8")
-        agents = [{"id": "v-1", "name": "Vayne"}]
+        agents = [{"id": "v-1", "name": "Keeper"}]
         written = {}
 
         def invoke(existing=None):
@@ -119,11 +119,11 @@ class AgentEnvRuleTests(unittest.TestCase):
 
         first = invoke()
         self.assertEqual(json.loads(written["RONDO_RUNTIME_POLICY"]), policy)
-        self.assertIn("[OK  ] Vayne | 首次写入 RONDO_RUNTIME_POLICY", first)
+        self.assertIn("[OK  ] Keeper | 首次写入 RONDO_RUNTIME_POLICY", first)
         before = dict(written)
         second = invoke()
         self.assertEqual(written, before)
-        self.assertIn("[SKIP] Vayne | RONDO_RUNTIME_POLICY 已配置，不覆盖", second)
+        self.assertIn("[SKIP] Keeper | RONDO_RUNTIME_POLICY 已配置，不覆盖", second)
 
     def test_runtime_name_must_match_id(self):
         policy = {"Engineer": {
@@ -131,7 +131,7 @@ class AgentEnvRuleTests(unittest.TestCase):
             "fallback_runtime_id": "fallback-1", "fallback_runtime_name": "Claude (server)",
         }}
         runtimes = {"primary-1": "Claude (laptop)", "fallback-1": "Claude (server)"}
-        problems = tfs.validate_runtime_policy(policy, runtimes, {"Vayne"})
+        problems = tfs.validate_runtime_policy(policy, runtimes, {"Keeper"})
         self.assertTrue(any("primary_runtime_name 与 Runtime ID 不匹配" in p for p in problems))
 
 

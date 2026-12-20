@@ -74,8 +74,8 @@ export function reconcileRuntime(
   // 先解析策略；单项错误不影响其他有效 Agent。
   const valid: { name: string; primary: string; fallback: string }[] = [];
   for (const [name, item] of entries) {
-    if (name === "Vayne") {
-      fail("Vayne 不参与自动改绑", name);
+    if (name === "Keeper") {
+      fail("Keeper 不参与自动改绑", name);
     } else if (!text(name) || !record(item) ||
       !text(item.primary_runtime_id) || !text(item.fallback_runtime_id) ||
       item.primary_runtime_id === item.fallback_runtime_id) {
