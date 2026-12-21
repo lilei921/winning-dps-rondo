@@ -124,8 +124,8 @@
       ]
     },
     {
-      "dir": "vayne-agent",
-      "name": "Vayne",
+      "dir": "keeper-agent",
+      "name": "Keeper",
       "visibility": "workspace",
       "skills": [],
       "tfs_env": false,
@@ -283,10 +283,10 @@
       "schedule_note": "*/15 * * * * Asia/Shanghai（同上）"
     },
     {
-      "title": "Vayne",
-      "agent": "Vayne",
+      "title": "Keeper",
+      "agent": "Keeper",
       "mode": "run_only",
-      "prompt_file": "agents/vayne-agent/autopilot-prompt.md",
+      "prompt_file": "agents/keeper-agent/autopilot-prompt.md",
       "schedule_note": "*/10 8-9,17-18 * * *; 0 10,19 * * * Asia/Shanghai（人工启用，先完成黑灯计划 PoC）"
     }
   ]

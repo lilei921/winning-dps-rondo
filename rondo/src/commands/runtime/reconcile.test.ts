@@ -12,7 +12,7 @@ function fixture(local = "offline", server = "online", current = "local") {
   const agents = [
     { id: "a", name: "Engineer", runtime_id: current },
     { id: "b", name: "Bug Fix Agent", runtime_id: "bug-local" },
-    { id: "v", name: "Vayne", runtime_id: "server" },
+    { id: "v", name: "Keeper", runtime_id: "server" },
   ];
   const calls: string[][] = [];
   let writeMode = "ok";
@@ -99,11 +99,11 @@ test("缺失或非法配置不访问平台；空对象安全 no-op", () => {
   assert.equal(reconcileRuntime("{}", never).result, "PASS");
 });
 
-test("单项无效、Vayne 自身策略不影响合法项", () => {
+test("单项无效、Keeper 自身策略不影响合法项", () => {
   const f = fixture();
   const raw = JSON.stringify({
     ...JSON.parse(policy),
-    Vayne: { primary_runtime_id: "local", fallback_runtime_id: "server" },
+    Keeper: { primary_runtime_id: "local", fallback_runtime_id: "server" },
     Bad: { primary_runtime_id: "local" },
   });
   const out = reconcileRuntime(raw, () => f.client);

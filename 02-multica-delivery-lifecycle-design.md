@@ -24,7 +24,7 @@
 | Engineer | 获批 Change 的实施、验证、研发工件发布及 PR |
 | Bug Fix Agent | 独立 Bug 诊断、修复、验证和 PR；不使用 OpenSpec |
 | PR Status Sync Agent | 巡检已登记 PR，按事实触发最终收口及必要 TFS 子任务规划 |
-| Vayne | Workspace Runtime 主备协调；不参与业务交付 |
+| Keeper | Workspace Runtime 主备协调；不参与业务交付 |
 | Independent Verification | Human 决策；当前只消费验收要求，尚无自动收口所需的独立 PASS 消费闭环（见 §9） |
 
 实际注册、绑定及 Autopilot 以 [provisioning.json](workspace-config/provisioning.json)、[Agent Instructions](agents/) 和 [Squad Instructions](squads/squad-instructions.md) 为准。角色没有隐式全局权限。
@@ -213,9 +213,9 @@ Complete 在适用 Prepare、已确认 PR 和 TFS 回写的基础上再次核实
 
 <a id="runtime-reconcile"></a>
 
-## 14. 黑灯计划：Vayne Runtime 自动协调
+## 14. 黑灯计划：Keeper Runtime 自动协调
 
-Vayne 为 Squad 外基础设施 Agent，固定服务器 Runtime、计划单并发，Autopilot run_only，直接调用 `rondo runtime reconcile`。管理员维护各 Workspace 的 `RONDO_RUNTIME_POLICY` JSON Object：Agent Name → {primary_runtime_id, fallback_runtime_id}；两个 ID 必须不同，Vayne 不参与自动改绑。模板和维护说明见 [.claude/skills/rondo-sync/config/runtime-policy.md](.claude/skills/rondo-sync/config/runtime-policy.md)。
+Keeper 为 Squad 外基础设施 Agent，固定服务器 Runtime、计划单并发，Autopilot run_only，直接调用 `rondo runtime reconcile`。管理员维护各 Workspace 的 `RONDO_RUNTIME_POLICY` JSON Object：Agent Name → {primary_runtime_id, fallback_runtime_id}；两个 ID 必须不同，Keeper 不参与自动改绑。模板和维护说明见 [.claude/skills/rondo-sync/config/runtime-policy.md](.claude/skills/rondo-sync/config/runtime-policy.md)。
 
 | Primary | Fallback | 动作 |
 |---|---|---|

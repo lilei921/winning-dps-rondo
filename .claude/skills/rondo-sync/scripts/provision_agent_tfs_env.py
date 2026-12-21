@@ -2,7 +2,7 @@
 """为目标 workspace 的 Agent 补给 TFS 环境变量（TFS_URL / TFS_COLLECTION / TFS_PAT）。
 
 语义：
-  - manifest agents[] 中 `tfs_env: false` 的 Agent（如 Vayne）不配置 TFS 三键；
+  - manifest agents[] 中 `tfs_env: false` 的 Agent（如 Keeper）不配置 TFS 三键；
     若同时声明 `runtime_policy_key`，只处理该 Runtime 策略键：workspace overlay 的
     `runtime_policy` 作为首次写入来源，平台已有策略一律保留不覆盖；缺失时输出
     [WARN] 提示由用户逐个提供主备 Runtime 并写入 overlay。
@@ -101,7 +101,7 @@ def list_workspace_runtimes(ws_id: str) -> dict[str, str]:
 
 
 def validate_runtime_policy(policy: dict, runtimes: dict[str, str], excluded: set[str]) -> list[str]:
-    """首次写入前校验：主备 ID 属于 workspace 且不同，附带的名称与 ID 匹配；Vayne 自身不纳入策略。"""
+    """首次写入前校验：主备 ID 属于 workspace 且不同，附带的名称与 ID 匹配；Keeper 自身不纳入策略。"""
     problems = []
     for name, cfg in policy.items():
         if name in excluded:

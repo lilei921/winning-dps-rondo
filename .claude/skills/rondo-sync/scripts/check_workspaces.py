@@ -285,7 +285,7 @@ def check_workspace(
                 f"{len(tfs_missing)} 个 Agent 不足 {TFS_ENV_KEY_COUNT} 键：{tfs_missing}")
         if policy_missing:
             add("WARN", "Runtime 策略",
-                f"未配置：{policy_missing}；按 SKILL.md「Vayne 主备 Runtime 策略维护」配置")
+                f"未配置：{policy_missing}；按 SKILL.md「Keeper 主备 Runtime 策略维护」配置")
         # runtime 绑定：允许多 runtime 分散（主备策略、同事机器），只校验失效、在线与是否完全未绑定
         try:
             runtimes = run_json(["multica", "runtime", "list", "--output", "json"], ws_id)

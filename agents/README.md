@@ -16,6 +16,7 @@
 | Bug Fix Agent | Bug 诊断、修复、验证与 PR 交付 | [README](bug-fix-agent/README.md) · [Instructions](bug-fix-agent/instructions.md) · [Description](bug-fix-agent/description.md) |
 | TFS Sync Agent | TFS Work Item 与 Multica Issue 同步 | [README](tfs-sync-agent/README.md) · [Instructions](tfs-sync-agent/instructions.md) · [Autopilot Prompt](tfs-sync-agent/autopilot-prompt.md) |
 | PR Status Sync Agent | PR 状态同步与符合条件的 Issue 收口 | [README](pr-status-sync-agent/README.md) · [Instructions](pr-status-sync-agent/instructions.md) · [Autopilot Prompt](pr-status-sync-agent/autopilot-prompt.md) |
+| Keeper | Workspace 主备 Runtime 自动协调 | [Instructions](keeper-agent/instructions.md) · [Description](keeper-agent/description.md) · [Autopilot Prompt](keeper-agent/autopilot-prompt.md) |
 
 ## 保留但不受管
 
