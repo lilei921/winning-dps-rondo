@@ -32,7 +32,7 @@
 | [pull-request](skills/pull-request/SKILL.md) | 候选分支、PR 准备、物化及交付 | Engineer、Bug Fix |
 | [workitem-finalize](skills/workitem-finalize/SKILL.md) | 已确认 PR 终态后的归档、回写、完成 | PR Status Sync |
 
-Delivery Lead、TFS Sync、Vayne 直接使用适用的原生或 Rondo 命令，不为单一确定性操作新增 Skill。PR 状态同步由 Agent Instructions 直接调用命令，再按已确认结果调用收口 Skill。独立验收的当前能力限制与处理边界见 [02 §9](02-multica-delivery-lifecycle-design.md#independent-verification)。
+Delivery Lead、TFS Sync、Keeper 直接使用适用的原生或 Rondo 命令，不为单一确定性操作新增 Skill。PR 状态同步由 Agent Instructions 直接调用命令，再按已确认结果调用收口 Skill。独立验收的当前能力限制与处理边界见 [02 §9](02-multica-delivery-lifecycle-design.md#independent-verification)。
 
 <a id="native-workspace"></a>
 

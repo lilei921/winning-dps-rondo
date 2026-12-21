@@ -21,7 +21,7 @@
 | 统一研发与 Bug | [Engineer](agents/engineer/instructions.md)、[Bug Fix](agents/bug-fix-agent/instructions.md)、[pull-request](skills/pull-request/SKILL.md) | 单/多仓、实际验证、豁免、失败与跨 Runtime 恢复 |
 | OpenSpec Schema | [Schema 与模板](openspec/schemas/)、[OpenSpec 实现](rondo/src/commands/openspec/) | 安装版本、Schema 原生状态、扩展 metadata 保留 |
 | PR 状态与收口 | [PR Status Sync](agents/pr-status-sync-agent/instructions.md)、[workitem-finalize](skills/workitem-finalize/SKILL.md) | TFS PR 终态、归档、真实回写、Commit 独占及幂等 |
-| Runtime 主备 | [Vayne](agents/vayne-agent/instructions.md)、[reconcile.ts](rondo/src/commands/runtime/reconcile.ts)、[provisioning](workspace-config/provisioning.json) | 实际平台切换 PoC、主备配置、Autopilot 实际触发 |
+| Runtime 主备 | [Keeper](agents/keeper-agent/instructions.md)、[reconcile.ts](rondo/src/commands/runtime/reconcile.ts)、[provisioning](workspace-config/provisioning.json) | 实际平台切换 PoC、主备配置、Autopilot 实际触发 |
 | Skill / Agent 同步 | [provisioning.json](workspace-config/provisioning.json)、[rondo-sync](.claude/skills/rondo-sync/SKILL.md) | 实际 Workspace 配置回读、运行版本与绑定 |
 
 Independent Verification 仍有实现缺口：受管配置未注册 Verify Agent，当前 Rondo 能登记/消费验收要求，但未实现独立 PASS 的消费闭环。要求独立验收时按 [02 §9](02-multica-delivery-lifecycle-design.md#independent-verification) 阻断自动 Finalize；此项不是单纯配置或 Runtime E2E 待确认。只在实际需要且获得授权时另行补齐能力，本次不新增实现。
@@ -31,7 +31,7 @@ Independent Verification 仍有实现缺口：受管配置未注册 Verify Agent
 1. 核对 Workspace、Agent/Squad、Skill/MCP、CLI 及 Project Resource 的实际配置与版本。
 2. 验证 TFS 同步、准入与直接 Bug 的完整交付；Requirement 分别验证无增量出口、分析审核、批准与研发。
 3. 验证多仓、授权 Scope、PR 准备/物化、真实外部状态及最终收口；再验证跨 Runtime 恢复、异常和独立验收的适用场景。
-4. Vayne 可独立进行 PoC；在实际平台能力、主备绑定、模型兼容及运行行为确认后人工启用 Autopilot。
+4. Keeper 可独立进行 PoC；在实际平台能力、主备绑定、模型兼容及运行行为确认后人工启用 Autopilot。
 5. 依据真实运行证据修复实际缺陷，不引入与当前问题无关的新服务、Agent、Skill、状态或配置层。
 
 这不是强制串行运行流程；各实现模块在满足真实依赖时可独立验证。
@@ -88,7 +88,7 @@ Independent Verification 仍有实现缺口：受管配置未注册 Verify Agent
 | 17-workitem-analyst-review-artifacts-simplification-2026-11-21.md | 01/03/04/05 | 最小工程工件、普通 Comment 与事实归属 |
 | 18-workitem-analyst-skill-boundary-review.md | 03/06 | Agent 与分析 Skill 的最小职责 |
 | 19-repository-context-resource-simplification-plan.md | 01/03/04/05/06/07 | Resource label/url/ref、完整仓名、Scope 与实施验证 |
-| 20-lights-out-plan.md | 02/07 | Vayne、Runtime Policy、确定性切换及剩余 PoC |
+| 20-lights-out-plan.md | 02/07 | Keeper、Runtime Policy、确定性切换及剩余 PoC |
 
 原专项保留于 [历史设计归档](archive/00-design/2026-11-28-consolidated/)，原始内容不修改。历史方案中的相对路径按原提交上下文阅读；可通过基线 commit 查看其原始完整目录。归档不意味着所有旧专项均已完成真实运行验收。
 
