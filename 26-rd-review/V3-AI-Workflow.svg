@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">
+<title>AI Workflow 研发协作全景</title>
+<desc>优化类需求和新需求在人工审核后进入研发，Bug 直接定位修复，三者共用代码审查、PR 合并和 TFS 回写。专业 Agent 也可独立接受任务。</desc>
+<rect x="0" y="0" width="1920" height="1080" fill="#FFFFFF"/>
+<text x="80" y="65" text-anchor="start" font-size="27" font-weight="700" fill="#007F79">AI WORKFLOW    /    研发协作全景</text>
+<text x="1840" y="65" text-anchor="end" font-size="26" font-weight="500" fill="#445E73">Multica  +  OpenSpec</text>
+<text x="78" y="152" text-anchor="start" font-size="61" font-weight="700" fill="#102C45">我们已经具备了什么能力？</text>
+<rect x="1424" y="122" width="19" height="19" fill="#AD4A13"/>
+<text x="1460" y="142" text-anchor="start" font-size="28" font-weight="500" fill="#102C45">人工审核或授权合并</text>
+<rect x="80" y="199" width="1760" height="2" fill="#CFDCE1"/>
+<rect x="80" y="236" width="7" height="98" fill="#245AA5"/>
+<text x="111" y="279" text-anchor="start" font-size="32" font-weight="700" fill="#245AA5">优化类需求</text>
+<text x="111" y="321" text-anchor="start" font-size="25" font-weight="400" fill="#445E73">TFS 需求 · 已有功能</text>
+<rect x="80" y="402" width="7" height="98" fill="#066D8D"/>
+<text x="111" y="445" text-anchor="start" font-size="32" font-weight="700" fill="#066D8D">新需求协同设计</text>
+<text x="111" y="487" text-anchor="start" font-size="25" font-weight="400" fill="#445E73">Feature Agent</text>
+<rect x="80" y="568" width="7" height="98" fill="#007F79"/>
+<text x="111" y="611" text-anchor="start" font-size="32" font-weight="700" fill="#007F79">Bug 修复</text>
+<text x="111" y="653" text-anchor="start" font-size="25" font-weight="400" fill="#445E73">TFS Bug</text>
+<rect x="80" y="734" width="7" height="98" fill="#7150A1"/>
+<text x="111" y="777" text-anchor="start" font-size="32" font-weight="700" fill="#7150A1">专业 Agent 自主协作</text>
+<text x="111" y="819" text-anchor="start" font-size="25" font-weight="400" fill="#445E73">已在使用，持续建设中</text>
+<rect x="80" y="365" width="1163" height="1.5" fill="#CFDCE1"/>
+<rect x="80" y="531" width="1163" height="1.5" fill="#CFDCE1"/>
+<rect x="80" y="697" width="1760" height="2" fill="#CFDCE1"/>
+<text x="553" y="279" text-anchor="middle" font-size="31" font-weight="700" fill="#102C45">分析现有功能</text>
+<text x="553" y="321" text-anchor="middle" font-size="25" font-weight="400" fill="#445E73">核实改动范围与影响</text>
+<text x="855" y="279" text-anchor="middle" font-size="31" font-weight="700" fill="#102C45">完善方案</text>
+<text x="855" y="321" text-anchor="middle" font-size="25" font-weight="400" fill="#445E73">明确改动与验收条件</text>
+<text x="553" y="445" text-anchor="middle" font-size="31" font-weight="700" fill="#102C45">多轮澄清</text>
+<text x="553" y="487" text-anchor="middle" font-size="25" font-weight="400" fill="#445E73">在原 Issue 确认目标</text>
+<text x="855" y="445" text-anchor="middle" font-size="31" font-weight="700" fill="#102C45">共同设计</text>
+<text x="855" y="487" text-anchor="middle" font-size="25" font-weight="400" fill="#445E73">确定业务规则与验收条件</text>
+<path d="M688 282H716" fill="none" stroke="#245AA5" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M705 273l11 9 -11 9" fill="none" stroke="#245AA5" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1006 282H1042" fill="none" stroke="#245AA5" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1031 273l11 9 -11 9" fill="none" stroke="#245AA5" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1149" y="279" text-anchor="middle" font-size="31" font-weight="700" fill="#AD4A13">人工审核</text>
+<text x="1149" y="321" text-anchor="middle" font-size="25" font-weight="400" fill="#445E73">OpenSpec 方案</text>
+<path d="M688 448H716" fill="none" stroke="#066D8D" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M705 439l11 9 -11 9" fill="none" stroke="#066D8D" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1006 448H1042" fill="none" stroke="#066D8D" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1031 439l11 9 -11 9" fill="none" stroke="#066D8D" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1149" y="445" text-anchor="middle" font-size="31" font-weight="700" fill="#AD4A13">人工审核</text>
+<text x="1149" y="487" text-anchor="middle" font-size="25" font-weight="400" fill="#445E73">OpenSpec 方案</text>
+<text x="553" y="611" text-anchor="middle" font-size="31" font-weight="700" fill="#102C45">复现问题</text>
+<text x="553" y="653" text-anchor="middle" font-size="25" font-weight="400" fill="#445E73">确认影响范围</text>
+<path d="M688 614H716" fill="none" stroke="#007F79" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M705 605l11 9 -11 9" fill="none" stroke="#007F79" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="855" y="611" text-anchor="middle" font-size="31" font-weight="700" fill="#102C45">定位与修复</text>
+<text x="855" y="653" text-anchor="middle" font-size="25" font-weight="400" fill="#445E73">针对根因修改代码</text>
+<path d="M1006 614H1042" fill="none" stroke="#007F79" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1031 605l11 9 -11 9" fill="none" stroke="#007F79" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1149" y="611" text-anchor="middle" font-size="31" font-weight="700" fill="#102C45">回归验证</text>
+<text x="1149" y="653" text-anchor="middle" font-size="25" font-weight="400" fill="#445E73">检查相关功能</text>
+<rect x="1284" y="221" width="556" height="455" fill="#F1F7F8"/>
+<text x="1562" y="273" text-anchor="middle" font-size="32" font-weight="700" fill="#102C45">代码变更的共同交付环节</text>
+<text x="1562" y="322" text-anchor="middle" font-size="24" font-weight="400" fill="#445E73">需求获批后先编码并验证，再提交审查</text>
+<path d="M1258 282H1295" fill="none" stroke="#245AA5" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1284 273l11 9 -11 9" fill="none" stroke="#245AA5" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1258 448H1295" fill="none" stroke="#066D8D" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1284 439l11 9 -11 9" fill="none" stroke="#066D8D" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1258 614H1295" fill="none" stroke="#007F79" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1284 605l11 9 -11 9" fill="none" stroke="#007F79" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1351 398V597" fill="none" stroke="#007F79" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1351" cy="398" r="12" fill="#007F79" stroke="#F1F7F8" stroke-width="4"/>
+<text x="1386" y="408" text-anchor="start" font-size="30" font-weight="700" fill="#007F79">代码审查</text>
+<text x="1550" y="407" text-anchor="start" font-size="25" font-weight="400" fill="#445E73">提交 PR 和验证结果</text>
+<circle cx="1351" cy="498" r="12" fill="#AD4A13" stroke="#F1F7F8" stroke-width="4"/>
+<text x="1386" y="508" text-anchor="start" font-size="30" font-weight="700" fill="#AD4A13">合并 PR</text>
+<text x="1550" y="507" text-anchor="start" font-size="25" font-weight="400" fill="#445E73">由人或授权机制执行</text>
+<circle cx="1351" cy="598" r="12" fill="#007F79" stroke="#F1F7F8" stroke-width="4"/>
+<text x="1386" y="608" text-anchor="start" font-size="30" font-weight="700" fill="#007F79">回写 TFS</text>
+<text x="1550" y="607" text-anchor="start" font-size="25" font-weight="400" fill="#445E73">记录工作项处理结果</text>
+<text x="555" y="777" text-anchor="middle" font-size="31" font-weight="700" fill="#7150A1">独立委托</text>
+<text x="555" y="819" text-anchor="middle" font-size="25" font-weight="400" fill="#445E73">指派或 @mention</text>
+<path d="M688 780H726" fill="none" stroke="#7150A1" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M715 771l11 9 -11 9" fill="none" stroke="#7150A1" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="913" y="777" text-anchor="middle" font-size="31" font-weight="700" fill="#102C45">研发后补录 TFS</text>
+<text x="913" y="819" text-anchor="middle" font-size="25" font-weight="400" fill="#445E73">登记需求、任务与工时</text>
+<text x="1306" y="777" text-anchor="middle" font-size="31" font-weight="700" fill="#102C45">现场排障与知识回写</text>
+<text x="1306" y="819" text-anchor="middle" font-size="25" font-weight="400" fill="#445E73">沉淀可复用的处理手册</text>
+<text x="1688" y="777" text-anchor="middle" font-size="31" font-weight="700" fill="#102C45">周报与日常管理</text>
+<text x="1688" y="819" text-anchor="middle" font-size="25" font-weight="400" fill="#445E73">汇总本周工作记录</text>
+<rect x="1105" y="738" width="2" height="90" fill="#CFDCE1"/>
+<rect x="1500" y="738" width="2" height="90" fill="#CFDCE1"/>
+<rect x="0" y="869" width="1920" height="211" fill="#EDF5F7"/>
+<text x="80" y="932" text-anchor="start" font-size="29" font-weight="700" fill="#102C45">团队使用规模</text>
+<text x="1840" y="932" text-anchor="end" font-size="24" font-weight="400" fill="#445E73">Multica 团队 Issue 统计   ·   截至 2026 年 12 月 21 日</text>
+<text x="79" y="1033" text-anchor="start" font-size="75" font-weight="700" fill="#007F79">10</text>
+<text x="196" y="1028" text-anchor="start" font-size="32" font-weight="500" fill="#102C45">个工作区</text>
+<text x="597" y="1033" text-anchor="start" font-size="75" font-weight="700" fill="#007F79">389</text>
+<text x="757" y="1028" text-anchor="start" font-size="32" font-weight="500" fill="#102C45">条 Issue（含未完成）</text>
+<text x="1274" y="1033" text-anchor="start" font-size="75" font-weight="700" fill="#007F79">219</text>
+<text x="1433" y="1028" text-anchor="start" font-size="32" font-weight="500" fill="#102C45">条 Issue 来自 TFS</text>
+</svg>
