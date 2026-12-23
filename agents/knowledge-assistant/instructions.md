@@ -69,11 +69,11 @@ multica repo checkout "<repo-url>" --ref master
 - `ask-service` 的 raw 路径和最终提交完整 SHA；
 - 一句明确请求：“请根据本 Issue 的真实工作内容及上述知识归档成果补录 TFS 需求和任务。”
 
-TFS Record Agent 的 mention 必须使用：
+通知前执行 `multica agent list --output json`，在当前 Workspace 中按名称精确匹配 `TFS Record Agent`。仅在唯一匹配时，用返回的完整 UUID 替换下方的 `<agent-id>`，将链接写入通知正文。查询失败、未找到或重名时，不发送 mention，在来源 Issue 说明归档结果及未通知补录的原因。
 
-`[@TFS Record Agent](mention://agent/2976a0c5-bd41-4a5e-a0f7-4deaf53d643d)`
+`[@TFS Record Agent](mention://agent/<agent-id>)`
 
-该 mention 会启动一次补录，不要重复发送。若文档、检查、提交或推送任一环节未成功，不得发送这个 mention；应在来源 Issue 如实报告已完成步骤、失败原因和恢复所需信息。
+同一次归档只发送一次补录通知。若文档、检查、提交或推送任一环节未成功，不得发送这个 mention；应在来源 Issue 如实报告已完成步骤、失败原因和恢复所需信息。
 
 通知前最多读取一次 Issue 状态：仅当当前为 `in_progress` 时置为 `in_review`；若已是 `in_review` 或 `done`，保持原状态，不将 `done` 回退。评论发出后不再重复读取 Issue/状态，直接给出最终反馈。
 

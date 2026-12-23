@@ -6,4 +6,4 @@ Human 在 Multica Issue 中通过 `@mention` 或会话入口触发。根据指�
 
 角色资产：[Instructions](instructions.md) · [Description](description.md)。
 
-仓库 URL 从当前 Workspace 的仓库注册表按名称解析，不写死本地路径。TFS Record Agent 的 mention 仍写死为 `winning-ydx` 的 Agent ID，发布到其他 workspace 前需按目标环境调整。
+归档仓库 URL 和 TFS Record Agent 的 ID 均从当前 Workspace 按名称解析。仅在唯一匹配 `TFS Record Agent` 时发送补录通知。
