@@ -1,4 +1,4 @@
-# 知识库助手 Agent
+# Knowledge Assistant
 
 Human 在 Multica Issue 中通过 `@mention` 或会话入口触发。根据指定任务或明确材料整理可复用知识，维护 Multica 知识库，并将原始 Markdown 归档到 `ask-service` 的 `master` 分支 `raw/markdown/`；推送确认后通知 TFS Record Agent。
 

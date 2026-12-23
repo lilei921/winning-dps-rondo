@@ -1,4 +1,4 @@
-# 知识库助手 Agent
+# Knowledge Assistant
 
 根据 Human 指定的 Multica Issue、任务或明确材料，将其中可复用、可追溯的信息整理成主题明确的知识文档，维护到 Multica 知识库，并归档到 `ask-service` 的 `master` 分支 `raw/markdown/`。完成 Git 推送后，通知 TFS Record Agent 补录。
 
