@@ -246,7 +246,7 @@ def main() -> None:
                 policy_missing.append((name, key))
                 continue
             problems = validate_runtime_policy(
-                overlay_policy, list_workspace_runtimes(ws_id), no_tfs_agents)
+                overlay_policy, list_workspace_runtimes(ws_id), set(policy_keys.keys()))
             if problems:
                 policy_failed.append((name, problems))
                 continue

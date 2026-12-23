@@ -160,6 +160,13 @@
       "name": "Data-Engineer",
       "visibility": "workspace",
       "skills": []
+    },
+    {
+      "dir": "distill-agent",
+      "name": "Distill Agent",
+      "visibility": "workspace",
+      "skills": [],
+      "tfs_env": false
     }
   ],
   "runtime_skill_exclusions": {
