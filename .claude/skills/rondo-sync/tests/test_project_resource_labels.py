@@ -16,14 +16,6 @@ WS_ID = "ws-1"
 PROJECT_ID = "p-1"
 URL_A = "https://example.invalid/_git/alpha"
 URL_B = "https://example.invalid/_git/beta"
-YAML = """repos:
-  - repo_url: {url_a}
-    repo_path: alpha
-    label: alpha-label
-  - repo_url: {url_b}
-    repo_path: beta
-    label: beta-label
-""".format(url_a=URL_A, url_b=URL_B)
 
 
 class ProjectResourceLabelTests(unittest.TestCase):
@@ -32,17 +24,26 @@ class ProjectResourceLabelTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name).resolve()
         (self.root / "workspace-config").mkdir()
-        (self.root / "workspace-config/provisioning.json").write_text(json.dumps({
-            "project": {"title": "df"},
+        self.write_manifest({
+            "project": {"title": "df", "resources": [
+                {"url": URL_A, "label": "alpha-label"},
+                {"url": URL_B, "label": "beta-label"},
+            ]},
             "workspace_groups": {"bi": {
                 "workspaces": ["winning-bi"], "project": {"title": "bi"},
             }},
-        }), encoding="utf-8")
-        (self.root / "docs/config").mkdir(parents=True)
-        (self.root / labels.LABELS_REL).write_text(YAML, encoding="utf-8")
+        })
         self.resources = []
         self.writes = []
         self.projects = [{"id": PROJECT_ID, "title": "bi"}]
+
+    def write_manifest(self, manifest):
+        (self.root / labels.MANIFEST_REL).write_text(
+            json.dumps(manifest, ensure_ascii=False), encoding="utf-8"
+        )
+
+    def manifest(self):
+        return json.loads((self.root / labels.MANIFEST_REL).read_text(encoding="utf-8"))
 
     def fake_json(self, args, env=None):
         if args[:3] == ["multica", "workspace", "list"]:
@@ -84,38 +85,45 @@ class ProjectResourceLabelTests(unittest.TestCase):
         }
 
     def test_load_label_map_rejects_duplicate_url_with_different_label(self):
-        path = self.root / labels.LABELS_REL
-        path.write_text(YAML.replace("beta-label", "other-label").replace(URL_B, URL_A),
-                        encoding="utf-8")
+        manifest = self.manifest()
+        manifest["project"]["resources"].append({"url": URL_A + "/", "label": "other-label"})
         with self.assertRaisesRegex(ValueError, "不同 label"):
-            labels.load_label_map(self.root)
+            labels.load_label_map(self.root, manifest, "winning-bi")
 
-    def test_manifest_label_overrides_yaml(self):
-        manifest_path = self.root / labels.MANIFEST_REL
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        manifest["project"]["resources"] = [{"url": URL_A, "label": "manifest-label"}]
-        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-        merged = labels.load_label_map(self.root, manifest, "winning-bi")
-        self.assertEqual(merged[URL_A], "manifest-label")
-        self.assertEqual(merged[URL_B], "beta-label")
+    def test_load_label_map_rejects_missing_label(self):
+        manifest = self.manifest()
+        manifest["project"]["resources"].append({"url": URL_A + "x"})
+        with self.assertRaisesRegex(ValueError, "缺少 url 或 label"):
+            labels.load_label_map(self.root, manifest, "winning-bi")
 
-    def test_manifest_labels_work_without_yaml(self):
-        (self.root / labels.LABELS_REL).unlink()
-        manifest_path = self.root / labels.MANIFEST_REL
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        manifest["project"]["resources"] = [{"url": URL_A, "label": "manifest-label"}]
-        merged = labels.load_label_map(self.root, manifest, "winning-bi")
-        self.assertEqual(merged, {URL_A: "manifest-label"})
+    def test_group_resources_override_top_level(self):
+        manifest = self.manifest()
+        manifest["workspace_groups"]["bi"]["project"]["resources"] = [
+            {"url": URL_B, "label": "bi-beta-label"},
+        ]
+        self.assertEqual(
+            labels.load_label_map(self.root, manifest, "winning-bi"), {URL_B: "bi-beta-label"},
+        )
+        # df 组（未分组回落顶层）仍看到顶层两条
+        self.assertEqual(
+            labels.load_label_map(self.root, manifest, "winning-other"),
+            {URL_A: "alpha-label", URL_B: "beta-label"},
+        )
 
-    def test_aligns_with_manifest_label(self):
-        manifest_path = self.root / labels.MANIFEST_REL
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        manifest["project"]["resources"] = [{"url": URL_A, "label": "manifest-label"}]
-        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-        self.resources = [self.resource("r1", URL_A)]
+    def test_overlay_project_resources_override_manifest(self):
+        overlay = self.root / "workspace-config" / "workspaces" / "winning-bi.json"
+        overlay.parent.mkdir(parents=True, exist_ok=True)
+        overlay.write_text(json.dumps({"project_resources": [
+            {"url": URL_B + "/", "label": "overlay-label"},
+        ]}), encoding="utf-8")
+        self.assertEqual(
+            labels.load_label_map(self.root, self.manifest(), "winning-bi"),
+            {URL_B: "overlay-label"},
+        )
+        self.resources = [self.resource("r1", URL_B)]
         code, out = self.run_main()
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.writes[0][0][-1], "manifest-label")
+        self.assertEqual(self.writes[0][0][-1], "overlay-label")
 
     def test_resource_url_ignores_non_github_repo(self):
         self.assertEqual(labels.resource_url(self.resource("1", URL_A)), URL_A)
@@ -127,7 +135,7 @@ class ProjectResourceLabelTests(unittest.TestCase):
             self.resource("r2", URL_B, "手写旧 label"),
         ]
         code, out = self.run_main()
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 0, out)
         self.assertEqual(len(self.writes), 2)
         self.assertIn("--label", self.writes[0][0])
         self.assertEqual(self.writes[0][0][-1], "alpha-label")

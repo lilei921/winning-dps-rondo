@@ -16,7 +16,7 @@
                   按 workspace_groups 分组解析，组 workspace_repos 覆盖顶层默认）
   6. resources —— 按 provisioning.json 的 project.resources 为 Project 补齐仓库 Resource
                   （只增不删；组 project.resources 缺省继承顶层，显式 [] 表示不挂）
-  7. labels    —— 按 docs/config/project-resources.yaml 对齐 Project Resource 的 label
+  7. labels    —— 按 manifest 的 project.resources[].label 对齐 Project Resource 的 label
                   （URL 精确匹配，全量对齐，不增不删 Resource）
 
 用法：
@@ -163,7 +163,7 @@ def check_python() -> None:
             f"python {major}.{minor} 过低：rondo-sync 需要 ≥{MIN_PYTHON[0]}.{MIN_PYTHON[1]}。"
         )
     try:
-        import yaml  # noqa: F401  # 资源配置脚本使用 PyYAML
+        import yaml  # noqa: F401  # TFS PAT 配置读取使用 PyYAML
     except ImportError as exc:
         raise SystemExit(
             f'当前 Python 缺少可用的 PyYAML。请用同一个解释器执行 "{sys.executable}" -m pip install PyYAML。'
@@ -494,7 +494,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--skip-resource-labels", action="store_true",
-        help="跳过默认的 Project Resource label 对齐（按 project-resources.yaml）",
+        help="跳过默认的 Project Resource label 对齐（按 project.resources[].label）",
     )
     parser.add_argument("--dry-run", action="store_true", help="只预演，不写平台与仓内 overlay")
     parser.add_argument("--repo-root", help="本次使用的仓库根目录；省略时从当前目录、脚本目录上溯")

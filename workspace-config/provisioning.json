@@ -297,11 +297,37 @@
         "title": "winning-base-winex-bi-monorepo",
         "workspace_branch": "master",
         "description": "工程根仓为 `winning-base-winex-bi-monorepo`，仓库 URL 和初始分支以当前 Project Resource 为准。",
-        "resources": []
+        "resources": [
+          {
+            "url": "http://tfs2018-web.winning.com.cn:8080/tfs/WN_Data_Platform/BI-01-%E6%95%B0%E6%8D%AE%E5%8F%AF%E8%A7%86%E5%8C%96%E5%88%86%E6%9E%90%E5%BC%95%E6%93%8E/_git/winning-base-winex-bi-monorepo",
+            "default_branch_hint": "main",
+            "label": "root"
+          },
+          {
+            "url": "http://tfs2018-web.winning.com.cn:8080/tfs/WN_Data_Platform/BI-01-%E6%95%B0%E6%8D%AE%E5%8F%AF%E8%A7%86%E5%8C%96%E5%88%86%E6%9E%90%E5%BC%95%E6%93%8E/_git/winning-bas-winex-bi-web",
+            "default_branch_hint": "multi-develop",
+            "label": "bi-web"
+          },
+          {
+            "url": "http://tfs2018-web.winning.com.cn:8080/tfs/WN_Data_Platform/BI-01-%E6%95%B0%E6%8D%AE%E5%8F%AF%E8%A7%86%E5%8C%96%E5%88%86%E6%9E%90%E5%BC%95%E6%93%8E/_git/winning-bas-winex-bi",
+            "default_branch_hint": "multi-develop",
+            "label": "bi"
+          },
+          {
+            "url": "http://tfs2018-web.winning.com.cn:8080/tfs/WN_Data_Platform/BI-01-%E6%95%B0%E6%8D%AE%E5%8F%AF%E8%A7%86%E5%8C%96%E5%88%86%E6%9E%90%E5%BC%95%E6%93%8E/_git/winning-bas-winex-bi-indicator",
+            "default_branch_hint": "multi-develop",
+            "label": "bi-indicator"
+          },
+          {
+            "url": "http://tfs2018-web.winning.com.cn:8080/tfs/WN_Data_Platform/BI-01-%E6%95%B0%E6%8D%AE%E5%8F%AF%E8%A7%86%E5%8C%96%E5%88%86%E6%9E%90%E5%BC%95%E6%93%8E/_git/winning-base-winex-bi-mobile-h5",
+            "default_branch_hint": "multi-develop",
+            "label": "bi-mobile-h5"
+          }
+        ]
       },
       "workspace_repos": [
         {
-          "url": "http://tfs2018-web.winning.com.cn:8080/tfs/WN_Data_Platform/DP-01-%E6%95%B0%E6%8D%AE%E4%BB%93%E5%BA%93/_git/winning-base-winex-bi-monorepo",
+          "url": "http://tfs2018-web.winning.com.cn:8080/tfs/WN_Data_Platform/BI-01-%E6%95%B0%E6%8D%AE%E5%8F%AF%E8%A7%86%E5%8C%96%E5%88%86%E6%9E%90%E5%BC%95%E6%93%8E/_git/winning-base-winex-bi-monorepo",
           "description": "monorepo根仓库，负责 Agent 配置、共享文档、OpenSpec和工具。"
         }
       ],

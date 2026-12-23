@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """按 label 对齐目标 Project 的仓库 Resource。
 
-label 来源优先级：provisioning.json 的 project.resources[].label（分组 project 覆盖顶层，
-最高）> docs/config/project-resources.yaml 的 repos[].label（未在 manifest 声明的仓库补充）。
+label 来源：`project.resources[].label`。默认取 provisioning.json 的分组 project
+（组覆盖顶层）；`workspace-config/workspaces/<slug>.json` 声明 `project_resources`
+时整体覆盖，用于“每个人特有”的仓库/label。
 
 语义：
   - 按 repo_url 精确匹配 github_repo 类型 Resource；label 不一致就更新（全量对齐），
@@ -24,13 +25,12 @@ import json
 import sys
 from pathlib import Path
 
-import yaml  # PyYAML 是 rondo-sync 的既定前置依赖
 import encoding_bootstrap  # noqa: F401  # 先于任何输出完成 UTF-8 自举
 from cli_retry import run_cli, run_cli_json
 from workspace_paths import command_env, find_repo_root
+from workspace_resource_overrides import effective_resources
 
 DEFAULT_WORKSPACE_SLUG = "winning-admin"
-LABELS_REL = Path("docs") / "config" / "project-resources.yaml"
 MANIFEST_REL = Path("workspace-config") / "provisioning.json"
 
 
@@ -47,44 +47,24 @@ def resource_url(resource: dict) -> str:
     return normalize_url(ref.get("url") if isinstance(ref, dict) else "")
 
 
-def load_label_map(root: Path, manifest: dict | None = None, slug: str = "") -> dict[str, str]:
-    """构建 repo_url -> label：project-resources.yaml 为补充清单，manifest 的
-    project.resources[].label 优先级最高（分组覆盖顶层）。
+def load_label_map(root: Path, manifest: dict, slug: str) -> dict[str, str]:
+    """从生效的 project.resources[].label 构建 repo_url -> label。
+    分组 project 覆盖顶层，overlay 的 project_resources 再整体覆盖。
     结构错误抛 ValueError（调用方决定如何呈现）。"""
-    path = root / LABELS_REL
+    project = expected_project(manifest, slug)
+    resources = effective_resources(root, slug, project.get("resources"))
+    if not resources:
+        raise ValueError(f"{MANIFEST_REL.as_posix()} 未声明 project.resources（或为空）")
     labels: dict[str, str] = {}
-    if path.is_file():
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        repos = data.get("repos") if isinstance(data, dict) else None
-        if not isinstance(repos, list):
-            raise ValueError(f"{LABELS_REL.as_posix()} 缺少 repos 列表")
-        for repo in repos:
-            url = normalize_url(repo.get("repo_url") if isinstance(repo, dict) else "")
-            raw_label = repo.get("label") if isinstance(repo, dict) else ""
-            label = raw_label.strip() if isinstance(raw_label, str) else ""
-            if not url or not label:
-                raise ValueError(f"{LABELS_REL.as_posix()} 存在缺少 repo_url 或 label 的条目：{repo!r}")
-            if url in labels and labels[url] != label:
-                raise ValueError(f"{LABELS_REL.as_posix()} 同一仓库 URL 存在不同 label：{url}")
-            labels[url] = label
-    elif manifest is None:
-        raise ValueError(f"缺少仓库清单：{path}")
-
-    # manifest 覆盖：project.resources 声明的 label 为准（组 project 覆盖顶层）。
-    if manifest is not None:
-        project = expected_project(manifest, slug)
-        resources = project.get("resources")
-        if resources is not None and not isinstance(resources, list):
-            raise ValueError(f"{MANIFEST_REL.as_posix()} 的 project.resources 必须是列表")
-        for repo in resources or []:
-            url = normalize_url(repo.get("url") if isinstance(repo, dict) else "")
-            raw_label = repo.get("label") if isinstance(repo, dict) else ""
-            label = raw_label.strip() if isinstance(raw_label, str) else ""
-            if url and label:
-                labels[url] = label
-
-    if not labels:
-        raise ValueError(f"{LABELS_REL.as_posix()} 与 {MANIFEST_REL.as_posix()} 均未声明任何仓库 label")
+    for repo in resources:
+        url = normalize_url(repo.get("url") if isinstance(repo, dict) else "")
+        raw_label = repo.get("label") if isinstance(repo, dict) else ""
+        label = raw_label.strip() if isinstance(raw_label, str) else ""
+        if not url or not label:
+            raise ValueError(f"{MANIFEST_REL.as_posix()} 的 project.resources 存在缺少 url 或 label 的条目：{repo!r}")
+        if url in labels and labels[url] != label:
+            raise ValueError(f"{MANIFEST_REL.as_posix()} 的 project.resources 同一仓库 URL 存在不同 label：{url}")
+        labels[url] = label
     return labels
 
 

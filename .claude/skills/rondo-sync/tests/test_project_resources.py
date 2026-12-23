@@ -108,6 +108,20 @@ class ProjectResourceTests(unittest.TestCase):
         self.assertIn("[DRY ] alpha | 预演挂载（master）", out)
         self.assertIn("[DRY ] beta | 预演挂载（dev）", out)
 
+    def test_overlay_project_resources_override_manifest(self):
+        overlay = self.root / "workspace-config" / "workspaces" / "winning-df.json"
+        overlay.parent.mkdir(parents=True, exist_ok=True)
+        overlay.write_text(json.dumps({"project_resources": [
+            {"url": URL_A + "/", "default_branch_hint": "release"},
+        ]}), encoding="utf-8")
+        code, out = self.run_main("winning-df")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(len(self.writes), 1)
+        args, _ = self.writes[0]
+        self.assertIn(URL_A, args)
+        self.assertNotIn(URL_B, args)
+        self.assertEqual(args[args.index("--default-branch-hint") + 1], "release")
+
     def test_group_empty_resources_is_not_inherited(self):
         code, out = self.run_main("winning-bi")
         self.assertEqual(code, 0, out)

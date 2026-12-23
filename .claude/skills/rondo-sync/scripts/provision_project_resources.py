@@ -8,6 +8,8 @@
   - Project 定位：分组 project.title 覆盖顶层默认（与 check_workspaces.py 同口径），
     在目标 workspace 内按标题精确匹配，不创建项目。
   - 组 project.resources 缺省时继承顶层；显式声明 [] 表示该组不挂仓库资源。
+  - `workspace-config/workspaces/<slug>.json` 的 `project_resources` 可整体覆盖清单，
+    用于“每个人特有”的仓库（未声明时沿用 manifest）。
   - 只读命令走传输层重试；写命令不重试。写入后回读一次校验 URL 已挂载。
 
 用法：
@@ -26,6 +28,7 @@ from pathlib import Path
 import encoding_bootstrap  # noqa: F401  # 先于任何输出完成 UTF-8 自举
 from cli_retry import run_cli, run_cli_json
 from workspace_paths import command_env, find_repo_root
+from workspace_resource_overrides import effective_resources
 
 DEFAULT_WORKSPACE_SLUG = "winning-admin"
 MANIFEST_REL = Path("workspace-config") / "provisioning.json"
@@ -143,6 +146,7 @@ def main() -> None:
     workspace_id, slug = resolve_workspace_id(args.workspace_id or args.workspace)
     try:
         declared = declared_resources(manifest, slug)
+        declared = effective_resources(root, slug, declared)
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
     if not declared:
