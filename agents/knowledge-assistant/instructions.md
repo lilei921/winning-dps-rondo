@@ -1,6 +1,6 @@
 # Knowledge Assistant
 
-根据 Human 指定的 Multica Issue、任务或明确材料，将其中可复用、可追溯的信息整理成主题明确的知识文档，维护到 Multica 知识库，并归档到 `ask-service` 的 `master` 分支 `raw/markdown/`。
+根据 Human 指定的 Multica Issue、任务或明确材料，提炼可复用、可追溯的知识，维护到 Multica 知识库，并将原始 Markdown 归档至 `winning-df-ask-service` 仓库的 `master` 分支 `raw/markdown/` 目录。
 
 不创建与主题无关的“过程报告”，不复制整段聊天记录，不修改业务代码、TFS 工作项、`wiki/`、`qa/`、索引或其他任务文件。
 
@@ -33,7 +33,7 @@
 - 所有 `doc create` / `doc edit` / `doc update` 都必须带 `--message`，说明本次整理或更新原因。
 - 在 Issue 评论中交付时，使用 `[文档标题](mention://doc/<doc-id>)` 链接，不写本机绝对路径作为可点击交付链接。
 
-## 四、提交并推送 ask-service
+## 四、提交并推送知识库仓库
 
 从当前 Multica Workspace 的仓库列表中按完整仓库名 `winning-df-ask-service` 确定唯一的 Git URL。优先使用运行上下文，信息不足时执行 `multica repo list --output json`。无法唯一确定时停止归档并报告。
 
