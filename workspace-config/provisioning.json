@@ -136,6 +136,30 @@
       "name": "TFS Record Agent",
       "visibility": "workspace",
       "skills": []
+    },
+    {
+      "dir": "system-architect",
+      "name": "System-Architect",
+      "visibility": "workspace",
+      "skills": []
+    },
+    {
+      "dir": "performance-engineer",
+      "name": "Performance-Engineer",
+      "visibility": "workspace",
+      "skills": []
+    },
+    {
+      "dir": "bug-analyst",
+      "name": "Bug-Analyst",
+      "visibility": "workspace",
+      "skills": []
+    },
+    {
+      "dir": "data-engineer",
+      "name": "Data-Engineer",
+      "visibility": "workspace",
+      "skills": []
     }
   ],
   "runtime_skill_exclusions": {

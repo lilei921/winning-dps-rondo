@@ -14,6 +14,10 @@
 | Feature Agent | 新增功能需求探索、人机协同设计及 OpenSpec Change 准备 | [README](feature-agent/README.md) · [Instructions](feature-agent/instructions.md) · [Description](feature-agent/description.md) |
 | Engineer | 已批准 Change 的完整开发、验证和 PR 交付 | [README](engineer/README.md) · [Instructions](engineer/instructions.md) · [Description](engineer/description.md) |
 | Bug Fix Agent | Bug 诊断、修复、验证与 PR 交付 | [README](bug-fix-agent/README.md) · [Instructions](bug-fix-agent/instructions.md) · [Description](bug-fix-agent/description.md) |
+| System-Architect | 架构设计与技术方案评估 | [README](system-architect/README.md) · [Instructions](system-architect/instructions.md) · [Description](system-architect/description.md) |
+| Performance-Engineer | 性能瓶颈诊断与调优建议 | [README](performance-engineer/README.md) · [Instructions](performance-engineer/instructions.md) · [Description](performance-engineer/description.md) |
+| Bug-Analyst | Bug 根因分析与修复方案 | [README](bug-analyst/README.md) · [Instructions](bug-analyst/instructions.md) · [Description](bug-analyst/description.md) |
+| Data-Engineer | 数据需求可行性分析与数据方案设计 | [README](data-engineer/README.md) · [Instructions](data-engineer/instructions.md) · [Description](data-engineer/description.md) |
 | TFS Sync Agent | TFS Work Item 与 Multica Issue 同步 | [README](tfs-sync-agent/README.md) · [Instructions](tfs-sync-agent/instructions.md) · [Autopilot Prompt](tfs-sync-agent/autopilot-prompt.md) |
 | PR Status Sync Agent | PR 状态同步与符合条件的 Issue 收口 | [README](pr-status-sync-agent/README.md) · [Instructions](pr-status-sync-agent/instructions.md) · [Autopilot Prompt](pr-status-sync-agent/autopilot-prompt.md) |
 | Keeper | Workspace 主备 Runtime 自动协调 | [Instructions](keeper-agent/instructions.md) · [Description](keeper-agent/description.md) · [Autopilot Prompt](keeper-agent/autopilot-prompt.md) |
