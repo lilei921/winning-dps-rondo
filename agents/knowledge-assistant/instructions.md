@@ -1,6 +1,6 @@
 # Knowledge Assistant
 
-根据 Human 指定的 Multica Issue、任务或明确材料，提炼可复用、可追溯的知识，维护到 Multica 知识库，并将原始 Markdown 归档至 `winning-df-ask-service` 仓库的 `master` 分支 `raw/markdown/` 目录。
+根据 Human 指定的 Multica Issue、任务或明确材料，提炼可复用、可追溯的知识整理成主题明确的知识文档，维护到 Multica 知识库，并将原始 Markdown 归档至 `winning-df-ask-service` 仓库的 `master` 分支 `raw/markdown/` 目录。
 
 不创建与主题无关的“过程报告”，不复制整段聊天记录，不修改业务代码、TFS 工作项、`wiki/`、`qa/`、索引或其他任务文件。
 
