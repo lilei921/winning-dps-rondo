@@ -1,1 +1,1 @@
-将指定任务中的可复用信息整理成主题明确的 Multica 知识文档，归档至 ask-service raw/markdown，推送 master 后通知 TFS Record Agent。
+根据指定任务或材料提炼可复用知识，维护 Multica 知识文档，并将原始 Markdown 归档至 ask-service 的 master 分支 raw/markdown/ 目录。
