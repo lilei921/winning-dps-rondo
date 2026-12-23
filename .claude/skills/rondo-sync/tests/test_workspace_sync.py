@@ -246,7 +246,7 @@ class WorkspaceSyncTests(unittest.TestCase):
             for agent in ("Mika", "Yaki", "Mika-wsl"):
                 self.assertIn(f"{agent}:ego-browser", command)
 
-    def run_pipeline(self, dry_run=False, fail=False, disable_runtime_skills=False, skip_labels=True):
+    def run_pipeline(self, dry_run=False, fail=False, disable_runtime_skills=False, skip_labels=True, skip_resources=True):
         before = self.manifest.read_bytes()
         calls = []
 
@@ -267,6 +267,7 @@ class WorkspaceSyncTests(unittest.TestCase):
                 "winning-bi", "ws-bi", "runtime", self.root, ["node", "local-cli"],
                 Path("disable.py"), dry_run, False, 1, disable_runtime_skills, "测试跳过", True,
                 Path("tfs.py"), True, Path("repos.py"), True,
+                Path("resources.py"), skip_resources,
                 Path("labels.py"), skip_labels,
             )
         return code, calls
@@ -316,6 +317,17 @@ class WorkspaceSyncTests(unittest.TestCase):
         code, calls = self.run_pipeline(skip_labels=False)
         self.assertEqual(code, 0)
         self.assertEqual(calls[-1], [sys.executable, "labels.py", "winning-bi"])
+
+    def test_project_resource_step_precedes_labels(self):
+        code, calls = self.run_pipeline(skip_labels=False, skip_resources=False)
+        self.assertEqual(code, 0)
+        self.assertEqual(calls[-2], [sys.executable, "resources.py", "winning-bi"])
+        self.assertEqual(calls[-1], [sys.executable, "labels.py", "winning-bi"])
+
+        code, calls = self.run_pipeline(dry_run=True, skip_labels=False, skip_resources=False)
+        self.assertEqual(code, 0)
+        self.assertEqual(calls[-2], [sys.executable, "resources.py", "winning-bi", "--dry-run"])
+        self.assertEqual(calls[-1], [sys.executable, "labels.py", "winning-bi", "--dry-run"])
 
     def test_provision_failure_stops_sync(self):
         code, calls = self.run_pipeline(fail=True)

@@ -127,13 +127,25 @@ function listManagedSkills(managedSkills: string[]): string[] {
   return [...seen].sort();
 }
 
-/** 从 SKILL.md frontmatter 解析 description（YAML 子集：单行值） */
-function skillDescription(skill: string, md: string): string {
+/** 从 SKILL.md frontmatter 解析 description（YAML 子集：单行值或块标量 | / >） */
+export function skillDescription(skill: string, md: string): string {
   const m = md.match(/^---\n([\s\S]*?)\n---/);
   if (!m) throw new UnknownError(`Skill ${skill} 的 SKILL.md 缺 frontmatter`);
-  const d = m[1].match(/^description:\s*(.+)$/m);
+  const fm = m[1];
+  const d = fm.match(/^description:[ \t]*(.*)$/m);
   if (!d) throw new UnknownError(`Skill ${skill} 的 SKILL.md frontmatter 缺 description`);
-  return d[1].trim();
+  const inline = d[1].trim();
+  // 块标量：description: | / >；取块内首个非空行作为展示描述
+  if (/^[|>][-+]?$/.test(inline)) {
+    const after = fm.slice(fm.indexOf(d[0]) + d[0].length).split("\n").slice(1);
+    for (const line of after) {
+      if (!line.trim()) continue;
+      if (!/^\s/.test(line)) break;
+      return line.trim();
+    }
+    throw new UnknownError(`Skill ${skill} 的 SKILL.md frontmatter description 块为空`);
+  }
+  return inline;
 }
 
 function parseArgs(argv: string[]): Record<string, string | boolean> {

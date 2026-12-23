@@ -392,12 +392,6 @@ def main() -> int:
 
     root = find_repo_root(repo_root=args.repo_root)
     manifest = json.loads((root / MANIFEST_REL).read_text(encoding="utf-8"))
-    # 清单解析失败属于全局配置错误，不逐 workspace 重复报错。
-    try:
-        label_map = load_label_map(root)
-    except ValueError as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
-        return 2
 
     try:
         if args.workspaces:
@@ -420,6 +414,13 @@ def main() -> int:
         slug, ws_id = target["slug"], target["id"]
         exp = Expectation(manifest, slug)
         print(f"\n===== 校验 {slug}（{ws_id[:8]}，分组 {exp.group_label()}）=====")
+        # label 来源随分组变化：manifest project.resources 优先，YAML 补充。
+        try:
+            label_map = load_label_map(root, manifest, slug)
+        except ValueError as exc:
+            print(f"  [ERROR] Project Resource label: {exc}")
+            failed.append(slug)
+            continue
         try:
             findings = check_workspace(slug, ws_id, exp, label_map)
         except KeyboardInterrupt:

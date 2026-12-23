@@ -14,7 +14,9 @@
   4. tfs-env   —— 为 Agent 补齐 TFS_URL / TFS_COLLECTION / TFS_PAT（只增不改）
   5. repos     —— 供给 workspace 级仓库注册表（只增不维护：已存在的 URL 不改动；
                   按 workspace_groups 分组解析，组 workspace_repos 覆盖顶层默认）
-  6. labels    —— 按 docs/config/project-resources.yaml 对齐 Project Resource 的 label
+  6. resources —— 按 provisioning.json 的 project.resources 为 Project 补齐仓库 Resource
+                  （只增不删；组 project.resources 缺省继承顶层，显式 [] 表示不挂）
+  7. labels    —— 按 docs/config/project-resources.yaml 对齐 Project Resource 的 label
                   （URL 精确匹配，全量对齐，不增不删 Resource）
 
 用法：
@@ -25,6 +27,7 @@
   python sync_workspace.py --with-workflow      # 服务端支持 workflow API 时恢复检查与状态供给
   python sync_workspace.py --skip-tfs-env       # 跳过默认的 TFS 环境变量补齐
   python sync_workspace.py --skip-repos         # 跳过默认的 workspace 仓库注册表供给
+  python sync_workspace.py --skip-project-resources  # 跳过默认的 Project 仓库 Resource 补齐
   python sync_workspace.py --skip-resource-labels  # 跳过默认的 Project Resource label 对齐
   python sync_workspace.py --dry-run
 
@@ -342,6 +345,8 @@ def sync_workspace(
     skip_tfs_env: bool,
     repos_script: Path,
     skip_repos: bool,
+    resources_script: Path,
+    skip_project_resources: bool,
     labels_script: Path,
     skip_resource_labels: bool,
 ) -> int:
@@ -403,6 +408,14 @@ def sync_workspace(
         if dry_run:
             repos_command.append("--dry-run")
         steps.append(("供给 workspace 仓库注册表", None, repos_command))
+    if skip_project_resources:
+        print("[SKIP] 补齐 Project 仓库 Resource：按 --skip-project-resources 跳过", flush=True)
+    else:
+        # 只增不删：已挂载的 URL 保留，仅补清单中缺失的 Project 资源。
+        resources_command = [sys.executable, str(resources_script), name]
+        if dry_run:
+            resources_command.append("--dry-run")
+        steps.append(("补齐 Project 仓库 Resource", None, resources_command))
     if skip_resource_labels:
         print("[SKIP] 对齐 Project Resource label：按 --skip-resource-labels 跳过", flush=True)
     else:
@@ -476,6 +489,10 @@ def main() -> int:
         help="跳过默认的 workspace 仓库注册表供给（只增不维护）",
     )
     parser.add_argument(
+        "--skip-project-resources", action="store_true",
+        help="跳过默认的 Project 仓库 Resource 补齐（按 provisioning.json 的 project.resources）",
+    )
+    parser.add_argument(
         "--skip-resource-labels", action="store_true",
         help="跳过默认的 Project Resource label 对齐（按 project-resources.yaml）",
     )
@@ -501,6 +518,10 @@ def main() -> int:
     labels_script = Path(__file__).resolve().parent / "provision_project_resource_labels.py"
     if not args.skip_resource_labels and not labels_script.is_file():
         print(f"未找到脚本：{labels_script}", file=sys.stderr)
+        return 1
+    resources_script = Path(__file__).resolve().parent / "provision_project_resources.py"
+    if not args.skip_project_resources and not resources_script.is_file():
+        print(f"未找到脚本：{resources_script}", file=sys.stderr)
         return 1
 
     try:
@@ -556,6 +577,7 @@ def main() -> int:
             skip_workflow=args.skip_workflow,
             tfs_script=tfs_script, skip_tfs_env=args.skip_tfs_env,
             repos_script=repos_script, skip_repos=args.skip_repos,
+            resources_script=resources_script, skip_project_resources=args.skip_project_resources,
             labels_script=labels_script, skip_resource_labels=args.skip_resource_labels,
         )
         if code:

@@ -90,6 +90,33 @@ class ProjectResourceLabelTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "不同 label"):
             labels.load_label_map(self.root)
 
+    def test_manifest_label_overrides_yaml(self):
+        manifest_path = self.root / labels.MANIFEST_REL
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["project"]["resources"] = [{"url": URL_A, "label": "manifest-label"}]
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        merged = labels.load_label_map(self.root, manifest, "winning-bi")
+        self.assertEqual(merged[URL_A], "manifest-label")
+        self.assertEqual(merged[URL_B], "beta-label")
+
+    def test_manifest_labels_work_without_yaml(self):
+        (self.root / labels.LABELS_REL).unlink()
+        manifest_path = self.root / labels.MANIFEST_REL
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["project"]["resources"] = [{"url": URL_A, "label": "manifest-label"}]
+        merged = labels.load_label_map(self.root, manifest, "winning-bi")
+        self.assertEqual(merged, {URL_A: "manifest-label"})
+
+    def test_aligns_with_manifest_label(self):
+        manifest_path = self.root / labels.MANIFEST_REL
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["project"]["resources"] = [{"url": URL_A, "label": "manifest-label"}]
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        self.resources = [self.resource("r1", URL_A)]
+        code, out = self.run_main()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.writes[0][0][-1], "manifest-label")
+
     def test_resource_url_ignores_non_github_repo(self):
         self.assertEqual(labels.resource_url(self.resource("1", URL_A)), URL_A)
         self.assertEqual(labels.resource_url(self.resource("2", "/local/path", rtype="local_directory")), "")

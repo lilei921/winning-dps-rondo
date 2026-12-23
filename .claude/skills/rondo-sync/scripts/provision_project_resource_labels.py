@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""按 docs/config/project-resources.yaml 的 label 对齐目标 Project 的仓库 Resource。
+"""按 label 对齐目标 Project 的仓库 Resource。
+
+label 来源优先级：provisioning.json 的 project.resources[].label（分组 project 覆盖顶层，
+最高）> docs/config/project-resources.yaml 的 repos[].label（未在 manifest 声明的仓库补充）。
 
 语义：
-  - 按 repo_url 精确匹配 github_repo 类型 Resource；label 不一致就更新（全量对齐 YAML），
+  - 按 repo_url 精确匹配 github_repo 类型 Resource；label 不一致就更新（全量对齐），
     包括覆盖已有手写 label。不新增/删除 Resource，不改 ref / default_branch_hint。
   - Project 定位沿用 provisioning.json 的分组 project.title（组覆盖顶层默认），
     在目标 workspace 内按标题精确匹配，不创建项目。
@@ -44,27 +47,44 @@ def resource_url(resource: dict) -> str:
     return normalize_url(ref.get("url") if isinstance(ref, dict) else "")
 
 
-def load_label_map(root: Path) -> dict[str, str]:
-    """从仓库清单构建 repo_url -> label；结构错误抛 ValueError（调用方决定如何呈现）。"""
+def load_label_map(root: Path, manifest: dict | None = None, slug: str = "") -> dict[str, str]:
+    """构建 repo_url -> label：project-resources.yaml 为补充清单，manifest 的
+    project.resources[].label 优先级最高（分组覆盖顶层）。
+    结构错误抛 ValueError（调用方决定如何呈现）。"""
     path = root / LABELS_REL
-    if not path.is_file():
-        raise ValueError(f"缺少仓库清单：{path}")
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    repos = data.get("repos") if isinstance(data, dict) else None
-    if not isinstance(repos, list):
-        raise ValueError(f"{LABELS_REL.as_posix()} 缺少 repos 列表")
     labels: dict[str, str] = {}
-    for repo in repos:
-        url = normalize_url(repo.get("repo_url") if isinstance(repo, dict) else "")
-        raw_label = repo.get("label") if isinstance(repo, dict) else ""
-        label = raw_label.strip() if isinstance(raw_label, str) else ""
-        if not url or not label:
-            raise ValueError(f"{LABELS_REL.as_posix()} 存在缺少 repo_url 或 label 的条目：{repo!r}")
-        if url in labels and labels[url] != label:
-            raise ValueError(f"{LABELS_REL.as_posix()} 同一仓库 URL 存在不同 label：{url}")
-        labels[url] = label
+    if path.is_file():
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        repos = data.get("repos") if isinstance(data, dict) else None
+        if not isinstance(repos, list):
+            raise ValueError(f"{LABELS_REL.as_posix()} 缺少 repos 列表")
+        for repo in repos:
+            url = normalize_url(repo.get("repo_url") if isinstance(repo, dict) else "")
+            raw_label = repo.get("label") if isinstance(repo, dict) else ""
+            label = raw_label.strip() if isinstance(raw_label, str) else ""
+            if not url or not label:
+                raise ValueError(f"{LABELS_REL.as_posix()} 存在缺少 repo_url 或 label 的条目：{repo!r}")
+            if url in labels and labels[url] != label:
+                raise ValueError(f"{LABELS_REL.as_posix()} 同一仓库 URL 存在不同 label：{url}")
+            labels[url] = label
+    elif manifest is None:
+        raise ValueError(f"缺少仓库清单：{path}")
+
+    # manifest 覆盖：project.resources 声明的 label 为准（组 project 覆盖顶层）。
+    if manifest is not None:
+        project = expected_project(manifest, slug)
+        resources = project.get("resources")
+        if resources is not None and not isinstance(resources, list):
+            raise ValueError(f"{MANIFEST_REL.as_posix()} 的 project.resources 必须是列表")
+        for repo in resources or []:
+            url = normalize_url(repo.get("url") if isinstance(repo, dict) else "")
+            raw_label = repo.get("label") if isinstance(repo, dict) else ""
+            label = raw_label.strip() if isinstance(raw_label, str) else ""
+            if url and label:
+                labels[url] = label
+
     if not labels:
-        raise ValueError(f"{LABELS_REL.as_posix()} 未声明任何仓库 label")
+        raise ValueError(f"{LABELS_REL.as_posix()} 与 {MANIFEST_REL.as_posix()} 均未声明任何仓库 label")
     return labels
 
 
@@ -100,11 +120,15 @@ def resolve_group(manifest: dict, slug: str) -> dict:
     return {}
 
 
+def expected_project(manifest: dict, slug: str) -> dict:
+    """分组 project 覆盖顶层默认，与 check_workspaces.py 同一口径。"""
+    group = resolve_group(manifest, slug)
+    return {**(manifest.get("project") or {}), **(group.get("project") or {})}
+
+
 def expected_project_title(manifest: dict, slug: str) -> str | None:
     """分组 project.title 覆盖顶层默认，与 check_workspaces.py 同一口径。"""
-    group = resolve_group(manifest, slug)
-    project = {**(manifest.get("project") or {}), **(group.get("project") or {})}
-    return project.get("title")
+    return expected_project(manifest, slug).get("title")
 
 
 def find_project(workspace_id: str, title: str) -> dict | None:
@@ -138,12 +162,12 @@ def main() -> None:
     args = parser.parse_args()
 
     root = find_repo_root(repo_root=args.repo_root)
-    try:
-        labels = load_label_map(root)
-    except ValueError as exc:
-        raise SystemExit(str(exc)) from exc
     manifest = json.loads((root / MANIFEST_REL).read_text(encoding="utf-8"))
     workspace_id, slug = resolve_workspace_id(args.workspace_id or args.workspace)
+    try:
+        labels = load_label_map(root, manifest, slug)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
     title = expected_project_title(manifest, slug)
     if not title:
         raise SystemExit(f"{MANIFEST_REL.as_posix()} 未声明 project.title")

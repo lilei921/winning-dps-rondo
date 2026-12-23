@@ -387,7 +387,7 @@ SKILL_DIR/
 
 ### Bypass 策略注入
 
-启动子代理前，读取 `SKILL_DIR/references/bypass-strategies.md`，提取对应技能的 bypass 条目，注入子代理 prompt 的"交互点 bypass"段落。脚本驱动阶段不需要 bypass 策略。
+启动子代理前，读取 `references/bypass-strategies.md`，提取对应技能的 bypass 条目，注入子代理 prompt 的"交互点 bypass"段落。脚本驱动阶段不需要 bypass 策略。
 
 ### 完成信号
 
