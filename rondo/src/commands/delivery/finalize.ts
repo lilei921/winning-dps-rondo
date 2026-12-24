@@ -15,7 +15,6 @@ import { verifyTfsWriteback } from "../tfs/writeback.js";
 import { assertStableChangeRef } from "../analysis/change-schema.js";
 import { computeContractFiles, touchedCapabilities } from "./contract-files.js";
 import { isRequirementChangeDelivery, approvedRequirementScope, assertRequirementPrepareGate, assertCompletedRequirementTasks } from "./requirement-mode.js";
-import { readApprovedVerifyDecision } from "./verify-decision.js";
 import { verifyCloseoutPrs, type CloseoutPr as CurrentPrEntry } from "./closeout-pr.js";
 import { TfsClient as TfsApiClient } from "../../tfs/client.js";
 import { isDirectBugDelivery, assertBugFinalizationFacts, bugDeliveryDigest } from "../bug/finalize-facts.js";
@@ -516,9 +515,12 @@ async function main(argv: string[]): Promise<number> {
         return 0;
       }
 
-      assertRequirementPrepareGate(md, issue.status);
+      const approval = assertRequirementPrepareGate(md, issue.status);
       steps.completion_gate = { status: "done" };
-      steps.route_archive = { status: "done", detail: routeArchive(paths, issueKey, changeRef, tfsId, source.branch, readApprovedVerifyDecision(md).waivedTasks) };
+      if (approval.required) {
+        steps.independent_verification = { status: "skipped", detail: "审批要求独立验收，当前未接入独立验收结果，跳过此项检查" };
+      }
+      steps.route_archive = { status: "done", detail: routeArchive(paths, issueKey, changeRef, tfsId, source.branch, approval.waivedTasks) };
       steps.archive_readback = { status: "done", detail: confirmPublishedArchive(paths, source) };
       // 只有安全归档 + Git Push 返回成功后才能给独立 TFS Writer 提供可执行准备事实。
       client.setMetadata(issue.id, "finalize.pending", JSON.stringify({ ...pending, prepared_change_ref: changeRef }));

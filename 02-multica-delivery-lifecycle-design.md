@@ -25,7 +25,7 @@
 | Bug Fix Agent | 独立 Bug 诊断、修复、验证和 PR；不使用 OpenSpec |
 | PR Status Sync Agent | 巡检已登记 PR，按事实触发最终收口及必要 TFS 子任务规划 |
 | Keeper | Workspace Runtime 主备协调；不参与业务交付 |
-| Independent Verification | Human 决策；当前只消费验收要求，尚无自动收口所需的独立 PASS 消费闭环（见 §9） |
+| Independent Verification | Human 决策。需求收口跳过独立验收结果检查，独立 Bug 仍按验收要求校验（见 §9） |
 
 实际注册、绑定及 Autopilot 以 [provisioning.json](workspace-config/provisioning.json)、[Agent Instructions](agents/) 和 [Squad Instructions](squads/squad-instructions.md) 为准。角色没有隐式全局权限。
 
@@ -48,7 +48,7 @@ flowchart TD
   B --> P
   P --> I[in_review]
   I -->|全部 completed| F[Workitem Finalize / 适用 Gate]
-  F -->|独立验收要求尚无法消费| X
+  F -->|独立 Bug 要求独立验收| X
   I -->|abandoned| X[停止 / Human 决定]
   F -->|收口成功| D[done]
 ```
@@ -145,7 +145,10 @@ Engineer 对获批 Change 的真实实现、验证、Code Review、Tasks 进度�
 
 Workitem Analyst 或 Feature Agent 按 [03 §10](03-workitem-analysis-design.md#analysis-section-10) 提出专业建议，Human 决定，Lead 负责理解决定及协调。Requirement 通过 `workitem approve --verify-required true|false` 登记明确决定；独立 Bug 消费已有 `verify_agent.required` 字符串事实。数据类型及批准绑定见 [01 §1.8](01-multica-openspec-design-guideline.md#issue-metadata-design)。独立验收应针对真实候选版本与批准要求，不替代开发侧验证和 Code Review，也不默认新增 Stage 或工件。
 
-**当前实现限制：** provisioning 未注册 Verify Agent，且 Rondo 尚无可消费的 Independent Verification PASS 闭环。Requirement 的 `analysis.human_approval.verify_agent_required=true` 或 Bug 的 `verify_agent.required="true"` 时，现行 Finalize 校验返回 UNKNOWN，阻断自动收口；即使已人工组织验收，也不能据此直接通过现行 CLI。PR Materialize 本身不以该独立 PASS 为 Gate。需要独立验收时报告能力缺口并由 Human 协调，不擅自改变验收要求、不伪造 PASS 或跳过 Finalize。实现见 [requirement-mode.ts](rondo/src/commands/delivery/requirement-mode.ts)、[bug/finalize-facts.ts](rondo/src/commands/bug/finalize-facts.ts)；待实现项见 [07](07-multica-openspec-implementation-roadmap.md)。
+当前未配置 Verify Agent，Rondo 尚不能核验独立验收结果。PR Materialize 不依赖独立验收结果。需要独立验收时由 Human 协调。
+
+- **Requirement** 进入首次 [Finalize Prepare](rondo/src/commands/delivery/finalize.ts) 时，[Gate](rondo/src/commands/delivery/requirement-mode.ts) 仍校验分析结果、审批记录和批准版本。若 `analysis.human_approval.verify_agent_required=true`，仅跳过独立验收结果检查，输出 `steps.independent_verification.status="skipped"`，保留审批原值。自动收口可以继续，收口成功不代表已通过独立验收。
+- **独立 Bug** 的 `verify_agent.required="true"` 时，[Finalize](rondo/src/commands/bug/finalize-facts.ts) 返回 UNKNOWN，阻断自动收口。
 
 ## 10. PR Preparation 与 Materialization
 

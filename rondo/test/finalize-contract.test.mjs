@@ -558,6 +558,23 @@ test("Requirement Prepare 不重复上游 Evidence / Code Review Gate", async t 
   assert.equal(result.exit, 0, result.stdout + result.stderr);
   assert.equal(result.body.status, "prepared");
   assert.equal(result.body.steps.completion_gate.status, "done");
+  assert.equal(result.body.steps.independent_verification, undefined);
+});
+
+test("Requirement Prepare 保留独立验收要求，跳过结果检查并完成归档", async t => {
+  const f = await fixture(t);
+  const state = f.readState();
+  const md = state.issues["WNDF-T"].metadata;
+  const approval = JSON.stringify({ ...JSON.parse(md["analysis.human_approval"]), verify_agent_required: true });
+  md["analysis.human_approval"] = approval;
+  writeFileSync(join(f.dir, "state.json"), JSON.stringify(state));
+
+  const result = await f.phase("prepare");
+  assert.equal(result.exit, 0, result.stdout + result.stderr);
+  assert.equal(result.body.steps.independent_verification.status, "skipped");
+  assert.equal(result.body.steps.completion_gate.status, "done");
+  assert.equal(result.body.steps.archive_readback.status, "done");
+  assert.equal(f.readState().issues["WNDF-T"].metadata["analysis.human_approval"], approval);
 });
 
 test("T3 M2.3：未提交 Change 工件先 finalize: 提交再归档；foreign 预暂存 → exit 3 不提交", async (t) => {

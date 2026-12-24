@@ -23,9 +23,11 @@ test("Human override required -> not_required: original Analyst recommendation d
   assert.doesNotThrow(() => f.check());
 });
 
-test("Human override not_required -> required: blocks until actual independent validation is available", (t) => {
+test("Requirement Prepare preserves the independent verification decision without blocking closeout", (t) => {
   const f = caseFixture(t, "not_required", true);
-  assert.throws(() => f.check(), /Independent Verification PASS/);
+  assert.equal(f.check().required, true);
+  assert.throws(() => f.check({ ...f.metadata, "analysis.gate.result": "FAIL" }), /analysis.gate.result/);
+  assert.throws(() => assertRequirementPrepareGate(f.metadata, "blocked"), /blocked/);
 });
 
 test("Requirement completion reads the approved decision, not the independent Bug field", (t) => {
