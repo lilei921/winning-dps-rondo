@@ -1,22 +1,12 @@
 ---
 key: df.backend-environment
 title: "DF Maven 后端环境准备"
-audience:
-  groups: ["df"]
-category: environment
 status: draft
 owner: df-maintainers
 applies_to:
   products: ["DF"]
   scopes: ["已接入 rondo-env maven 适配器的 DF 后端项目；源试点为 winning-dps-df-frame"]
   versions: ["以目标项目 .dev-env.json 的精确声明为准"]
-consumers:
-  - agent: Engineer
-    when: "准备或验证 DF Maven 后端环境时"
-    required: false
-  - agent: Bug Fix Agent
-    when: "修复任务需要准备或验证 DF Maven 后端环境时"
-    required: false
 source:
   repository: winning-platform-monorepo
   path: docs/conventions/backend-runtime.md

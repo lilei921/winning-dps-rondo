@@ -1,22 +1,12 @@
 ---
 key: df.environment-overview
 title: "DF 项目环境准备入口"
-audience:
-  groups: ["df"]
-category: environment
 status: draft
 owner: df-maintainers
 applies_to:
   products: ["DF"]
   scopes: ["winning-platform-monorepo 中已接入 rondo-env 的前端和 Maven 子项目"]
   versions: ["以目标项目受版本控制的 .dev-env.json 等声明为准"]
-consumers:
-  - agent: Engineer
-    when: "为 DF 项目准备或核验本地构建环境时"
-    required: true
-  - agent: Bug Fix Agent
-    when: "修复任务需要准备或核验 DF 项目环境时"
-    required: true
 source:
   repository: winning-platform-monorepo
   path: docs/conventions/rondo-env.md
@@ -30,7 +20,7 @@ source:
 - 工具位于 `winning-platform-monorepo`，入口为 `tools/rondo_env.py`，Skill 位于源根仓 `.agents/skills/rondo-env/`。
 - 它不是当前 Rondo 仓库的 `rondo` CLI，不得把下列命令改写为 `rondo env`。
 - 当前源工具声明支持 `frontend` 和 `maven` 适配器；不处理数据库，不启动业务服务，不部署制品。
-- 详细后端和前端规则分别见知识键 `df.backend-environment`、`df.frontend-environment`。
+- 按项目类型查阅 [DF Maven 后端环境准备](knowledge:df.backend-environment) 或 [DF Node 前端环境准备与验证](knowledge:df.frontend-environment)。
 
 ## 前置条件
 

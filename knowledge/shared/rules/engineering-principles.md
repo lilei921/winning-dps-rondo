@@ -1,22 +1,12 @@
 ---
 key: shared.engineering-principles
 title: "通用工程实现原则"
-audience:
-  groups: ["*"]
-category: rules
 status: draft
 owner: engineering-maintainers
 applies_to:
   products: ["DF", "BI"]
   scopes: ["采用当前研发工作流的工程实现与代码审查"]
   versions: ["不绑定特定产品版本"]
-consumers:
-  - agent: Engineer
-    when: "进行代码实现、修复或开发侧审查时"
-    required: true
-  - agent: Bug Fix Agent
-    when: "进行问题修复、回归或开发侧审查时"
-    required: true
 source:
   repository: winning-platform-monorepo
   path: docs/conventions/convention-contract.md

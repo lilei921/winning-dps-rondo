@@ -1,22 +1,12 @@
 ---
 key: df.frontend-testing
 title: "DF 前端测试规范"
-audience:
-  groups: ["df"]
-category: rules
 status: draft
 owner: df-maintainers
 applies_to:
   products: ["DF"]
   scopes: ["Vue 2 前端子仓及经评审采用相应测试体系的迁移项目"]
   versions: ["以目标仓库 package.json、锁文件和测试配置为准"]
-consumers:
-  - agent: Engineer
-    when: "为 DF 前端变更编写或更新测试时"
-    required: true
-  - agent: Bug Fix Agent
-    when: "为 DF 前端修复建立复现和回归测试时"
-    required: true
 source:
   repository: winning-platform-monorepo
   path: docs/conventions/frontend-testing.md

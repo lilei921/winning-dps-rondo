@@ -1,22 +1,12 @@
 ---
 key: df.frontend-design
 title: "DF 前端设计规范"
-audience:
-  groups: ["df"]
-category: rules
 status: draft
 owner: df-maintainers
 applies_to:
   products: ["DF"]
   scopes: ["采用源项目中后台设计体系的 DF 前端子仓"]
   versions: ["以目标仓库组件库、样式体系和已批准设计为准"]
-consumers:
-  - agent: Engineer
-    when: "实现或修改 DF 前端页面、组件和样式时"
-    required: true
-  - agent: Bug Fix Agent
-    when: "修复 DF 前端布局、样式或交互问题时"
-    required: true
 source:
   repository: winning-platform-monorepo
   path: docs/conventions/design-convention.md

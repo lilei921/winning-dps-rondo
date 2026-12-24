@@ -1,22 +1,12 @@
 ---
 key: df.backend-testing
 title: "DF 后端测试规范"
-audience:
-  groups: ["df"]
-category: rules
 status: draft
 owner: df-maintainers
 applies_to:
   products: ["DF"]
   scopes: ["使用 JUnit 5 和 Spring 的 DF 后端子仓"]
   versions: ["以目标仓库测试依赖和构建配置为准"]
-consumers:
-  - agent: Engineer
-    when: "为 DF 后端变更编写或更新测试时"
-    required: true
-  - agent: Bug Fix Agent
-    when: "为 DF 后端修复建立复现和回归测试时"
-    required: true
 source:
   repository: winning-platform-monorepo
   path: docs/conventions/testing.md
