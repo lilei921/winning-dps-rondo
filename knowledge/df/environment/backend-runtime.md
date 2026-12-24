@@ -1,9 +1,6 @@
 ---
 key: df.backend-environment
 title: "DF Maven 后端环境准备"
-audience:
-  groups: ["df"]
-category: environment
 status: draft
 owner: df-maintainers
 applies_to:

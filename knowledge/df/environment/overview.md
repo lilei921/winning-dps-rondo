@@ -1,9 +1,6 @@
 ---
 key: df.environment-overview
 title: "DF 项目环境准备入口"
-audience:
-  groups: ["df"]
-category: environment
 status: draft
 owner: df-maintainers
 applies_to:

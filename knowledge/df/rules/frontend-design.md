@@ -1,9 +1,6 @@
 ---
 key: df.frontend-design
 title: "DF 前端设计规范"
-audience:
-  groups: ["df"]
-category: rules
 status: draft
 owner: df-maintainers
 applies_to:

@@ -1,9 +1,6 @@
 ---
 key: df.backend-architecture
 title: "DF 后端架构与实现规范"
-audience:
-  groups: ["df"]
-category: rules
 status: draft
 owner: df-maintainers
 applies_to:

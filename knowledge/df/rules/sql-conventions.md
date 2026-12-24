@@ -1,9 +1,6 @@
 ---
 key: df.sql-conventions
 title: "DF SQL 目录与命名规范"
-audience:
-  groups: ["df"]
-category: rules
 status: draft
 owner: df-maintainers
 applies_to:

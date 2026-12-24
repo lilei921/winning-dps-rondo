@@ -1,9 +1,6 @@
 ---
 key: shared.engineering-principles
 title: "通用工程实现原则"
-audience:
-  groups: ["*"]
-category: rules
 status: draft
 owner: engineering-maintainers
 applies_to:

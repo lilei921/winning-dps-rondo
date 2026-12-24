@@ -1,9 +1,6 @@
 ---
 key: df.frontend-environment
 title: "DF Node 前端环境准备与验证"
-audience:
-  groups: ["df"]
-category: environment
 status: draft
 owner: df-maintainers
 applies_to:

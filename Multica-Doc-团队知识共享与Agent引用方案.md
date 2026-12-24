@@ -21,7 +21,7 @@
 - `multica doc get <doc-id> --output json` 可读取当前正文和 revision；`doc history --version <n>` 可读取历史版本。
 - `doc update` 支持 `base-revision`、并发修改保护和变更说明；`doc search` 支持标题、正文检索，多词为 AND 语义。
 - Agent Run 的 Doc 搜索默认范围为当前 Workspace，不自动获得其他 Workspace 的文档。
-- [Session Summary](agents/session-summary/instructions.md) 负责从 Issue 提炼 SOP / QA 草稿，查重、更新并回读 Multica Docs。
+- [Knowledge Curator](agents/knowledge-curator/instructions.md) 负责从 Issue 提炼 SOP / QA 草稿，查重、更新并回读 Multica Docs。
 - 当前 [rondo-sync](.claude/skills/rondo-sync/SKILL.md) 和 [provision.ts](rondo/src/commands/workspace/provision.ts) 管理 Skill、Agent、Squad、Project 等对象，**尚无 Doc 供给、Doc ID Overlay 或 Instructions 模板变量能力**。
 - 当前 Overlay 已保存各 Workspace 的 Skill、MCP 等对象 ID，可复用相同的映射思路，但不能直接用于 Doc，仍需开发。
 - 尚未验证 Agent 对 `mention://doc/<id>` 的自动展开能力；本方案不依赖该行为，统一使用显式 `multica doc get`。
@@ -52,7 +52,7 @@ rondo workspace provision / rondo-sync
 - **Git 是受管团队文档的唯一发布源**，统一评审、修改和下发。
 - **Multica Doc 是 Workspace 内的阅读与 Agent 消费入口**，不是另一份可独立维护的权威正文。
 - 普通成员直接修改受管 Doc 会造成漂移；下一次同步不得静默覆盖，应先检测并报告，由维护者回收修改或明确接受覆盖。
-- Session Summary 从个人 Issue 提炼的草稿默认属于**非受管知识**。需要统一发布时，先评审并合入 [knowledge/](knowledge/README.md)，再由同步工具分发。个人草稿不参与同步。
+- Knowledge Curator 从个人 Issue 提炼的草稿默认属于**非受管知识**。需要统一发布时，先评审并合入 [knowledge/](knowledge/README.md)，再由同步工具分发。个人草稿不参与同步。
 
 > 若坚持“某个中心 Workspace 的 Doc 才是正文权威”，可另做中心 Doc → 目标 Doc 的复制发布，但需额外处理跨 Workspace 读取权限、目标副本漂移、源 revision 与同步状态，复杂度高于复用现有 Git 供给链路。第一阶段不采用双权威或双向同步。
 
@@ -76,7 +76,7 @@ rondo workspace provision / rondo-sync
 
 ### 4.3 Markdown front matter
 
-以下示例对应 `knowledge/df/environment/development.md`。front matter 只记录文档身份、治理信息和使用条件。
+以下示例以 `knowledge/df/environment/development.md` 为假设路径。front matter 记录文档身份、治理信息、使用条件和可选的来源信息。
 
 ```markdown
 ---
@@ -120,6 +120,7 @@ consumers:
 | `owner` | 是 | 负责维护的团队或角色，不要求填写个人姓名 |
 | `reviewed_at` | `active` 必填 | 最近评审日期，不代表所有现场均已验证 |
 | `applies_to` | `active` 必填 | 产品、项目、版本等适用边界；未知必须明确写未知，禁止外推 |
+| `source` | 否 | 迁移文档通过 `repository`、`path` 和 `commit` 保留原始出处。仓内移动时保持原值，目标项目的适用性需另行核实 |
 | `consumers` | 否 | 哪些 Agent 在何时读取，以及是否强制；不表示自动注入正文 |
 
 状态规则：
@@ -153,7 +154,7 @@ consumers:
 | `status` / `owner` / `reviewed_at` / `applies_to` | 渲染为正文开头的人类可读治理头 |
 | `consumers` | 用于生成 Agent Instructions，不混进业务正文 |
 | Markdown 正文 | 保留标题、列表、表格、代码块等标准 Markdown |
-| Git 来源路径 | 页尾来源说明和同步 change message，便于追溯 |
+| 当前 `knowledge/` 文件路径 | 用于页尾来源说明和同步 change message。迁移前的 `source` 保留在仓内 |
 
 Doc 统一使用 `visibility=workspace`。这里的可见性仅表示当前 Workspace 内共享；团队隔离依靠**只向目标团队 Workspace 发布**实现，不能把它理解为跨 Workspace 的细粒度 ACL。
 

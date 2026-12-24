@@ -1,9 +1,6 @@
 ---
 key: df.backend-testing
 title: "DF 后端测试规范"
-audience:
-  groups: ["df"]
-category: rules
 status: draft
 owner: df-maintainers
 applies_to:
