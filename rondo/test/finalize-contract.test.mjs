@@ -1086,11 +1086,13 @@ test("D3-B: TFS state write failure leaves pending, can resume without archive r
 });
 
 
-test("Direct Bug 完整收口不依赖 OpenSpec 根仓，不创建 Task", async t => {
-  const f = await fixture(t, {requirement:false, wiState:"已建议"});
+test("Direct Bug 跳过独立验收结果检查，完成写回和收口，不归档或创建 Task", async t => {
+  const f = await fixture(t, {requirement:false, wiState:"已建议", metadata:{"verify_agent.required":"true"}});
   const prepared = await f.phase("prepare");
   assert.equal(prepared.exit,0,prepared.stdout+prepared.stderr);
   assert.equal(prepared.body.status,"prepared");
+  assert.equal(prepared.body.steps.independent_verification.status, "skipped");
+  assert.equal(prepared.body.steps.completion_gate.status, "done");
   const write = await f.writeback();
   assert.equal(write.exit,0,write.stdout+write.stderr);
   assert.equal(write.body.tasks,"skipped_bug");
@@ -1112,6 +1114,7 @@ test("Direct Bug 完整收口不依赖 OpenSpec 根仓，不创建 Task", async 
   assert.equal(done.exit,0,done.stdout+done.stderr);
   assert.equal(done.body.status,"done");
   assert.equal(f.wis.size,1);
+  assert.equal(f.readState().issues["WNDF-T"].metadata["verify_agent.required"], "true");
   assert.ok(!f.readOps().includes("archive"));
   assert.equal(f.readState().issues["WNDF-T"].metadata["finalize.pending"],undefined);
 });

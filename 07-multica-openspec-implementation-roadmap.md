@@ -45,7 +45,7 @@
 | 无工程增量 | 普通 Comment，不制造 Change，不把部署待确认当作解决，不绕过已生效的工程契约或交付授权 |
 | Requirement 分析 | 正确 Schema/Scope/Identity、最小工件、一次最终 Gate、固定来源可读取 |
 | Human Approval | 评论与 Commit 一致；独立验证明确决定；真实豁免编号可消费 |
-| Independent Verification（当前限制） | 需求要求独立验收时，确认 Prepare 输出 `skipped` 且保留审批原值。独立 Bug 要求独立验收时，确认 Finalize 返回 UNKNOWN 并阻断自动收口 |
+| Independent Verification（当前限制） | 需求或 Bug 要求独立验收时，确认 Prepare 输出 `skipped` 且保留验收要求，其他交付检查仍然生效 |
 | Native Workspace | 根仓/业务仓平级，真实路径、正确 ref/Origin、已有成果可复用，不误改其他工作区 |
 | 研发与 PR | 授权内单/多仓 Candidate，真实验证和 Code Review，任务实际进度、豁免不误勾选；部分 PR 写入恢复 |
 | 直接 Bug | 不使用 OpenSpec；按 Bug Scope 修复，真实回归/替代验证，唯一 Refs 尾注、登记 PR |

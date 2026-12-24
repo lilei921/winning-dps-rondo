@@ -37,8 +37,7 @@ function sameSourceFacts(before: Record<string, unknown>, after: Record<string, 
 }
 
 function sameDeliveryFacts(before: Record<string, unknown>, after: Record<string, unknown>): boolean {
-  return DELIVERY_FACTS.every(key => before[key] === after[key]) &&
-    (before["tfs.type"] !== "Bug" || before["verify_agent.required"] === after["verify_agent.required"]);
+  return DELIVERY_FACTS.every(key => before[key] === after[key]);
 }
 
 function sameIssueOwner(before: Record<string, unknown>, after: Record<string, unknown>): boolean {

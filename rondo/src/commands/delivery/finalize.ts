@@ -24,6 +24,14 @@ import { verifyCloseoutRoot, confirmPublishedArchive, assertCloseoutChange } fro
 
 interface StepResult { status: "done" | "skipped"; detail?: unknown }
 
+function completionSteps(verificationRequired: boolean): Record<string, StepResult> {
+  const steps: Record<string, StepResult> = { completion_gate: { status: "done" } };
+  if (verificationRequired) {
+    steps.independent_verification = { status: "skipped", detail: "当前未接入独立验收结果，跳过此项检查" };
+  }
+  return steps;
+}
+
 function log(msg: string): void { process.stderr.write(msg + "\n"); }
 
 // --- git 封装（根仓/枢纽仓直接操作） ---
@@ -385,7 +393,7 @@ async function finalizeDirectBug(
     process.stdout.write(JSON.stringify({
       result: "PASS", issue: issueKey, status: "prepared", mode: "bug",
       steps: { pr_transition_gate: {status: "done"}, pending_written: {status: "done"},
-               completion_gate: {status: "done"}, route_archive: {status: "skipped"} },
+               ...completionSteps(md["verify_agent.required"] === "true"), route_archive: {status: "skipped"} },
     }, null, 2) + "\n");
     return 0;
   }
@@ -516,10 +524,7 @@ async function main(argv: string[]): Promise<number> {
       }
 
       const approval = assertRequirementPrepareGate(md, issue.status);
-      steps.completion_gate = { status: "done" };
-      if (approval.required) {
-        steps.independent_verification = { status: "skipped", detail: "审批要求独立验收，当前未接入独立验收结果，跳过此项检查" };
-      }
+      Object.assign(steps, completionSteps(approval.required));
       steps.route_archive = { status: "done", detail: routeArchive(paths, issueKey, changeRef, tfsId, source.branch, approval.waivedTasks) };
       steps.archive_readback = { status: "done", detail: confirmPublishedArchive(paths, source) };
       // 只有安全归档 + Git Push 返回成功后才能给独立 TFS Writer 提供可执行准备事实。

@@ -605,7 +605,7 @@ Issue Metadata 是 Multica 原生 Issue 上供跨 Run 确定性消费的最小�
 }
 ```
 
-`analysis.source` 解码后为 `{ repo_url, branch, commit, change_ref }`；PR 集合 `pr` 解码后为 JSON Array，每个实际交付仓由 `repo_key` 唯一标识，同一记录承载准备事实并在物化后补充 `pr_id` / `pr_url`。外层字符串与内层 JSON 类型不可混淆。Requirement 的 `analysis.human_approval` 为 JSON Object，包含 `decision`（`approved`）、`by`、`at`、`comment_ref`、`source`、`verify_agent_required`（JSON boolean），按需包含 `waived_tasks`（不重复的任务编号字符串数组，缺省表示无豁免）。批准与豁免均绑定当前固定 `analysis.source` 和 Human 批准评论，不能从 Analyst 建议推导。独立 Bug 的 `verify_agent.required` 是外层字符串事实；其值为 `"true"` 时阻断自动 Finalize。当前独立验收能力边界见 [02 §9](02-multica-delivery-lifecycle-design.md#independent-verification)。
+`analysis.source` 解码后为 `{ repo_url, branch, commit, change_ref }`；PR 集合 `pr` 解码后为 JSON Array，每个实际交付仓由 `repo_key` 唯一标识，同一记录承载准备事实并在物化后补充 `pr_id` / `pr_url`。外层字符串与内层 JSON 类型不可混淆。Requirement 的 `analysis.human_approval` 为 JSON Object，包含 `decision`（`approved`）、`by`、`at`、`comment_ref`、`source`、`verify_agent_required`（JSON boolean），按需包含 `waived_tasks`（不重复的任务编号字符串数组，缺省表示无豁免）。批准与豁免均绑定当前固定 `analysis.source` 和 Human 批准评论，不能从 Analyst 建议推导。独立 Bug 的 `verify_agent.required` 是外层字符串，保留已有值。当前独立验收能力边界见 [02 §9](02-multica-delivery-lifecycle-design.md#independent-verification)。
 
 #### Ownership and Lifecycle（归属与生命周期）
 
@@ -618,7 +618,7 @@ Issue Metadata 是 Multica 原生 Issue 上供跨 Run 确定性消费的最小�
 | 研发发布 | `dev.publication` | `openspec publish` |
 | PR 交付与恢复 | `pr`、`pr.abandoned` | `pr` 命令组按对应事实契约维护 |
 | 独立 Bug 范围 | `bug.required_repos` | `pr prepare` |
-| 独立 Bug 验收要求 | `verify_agent.required` | Human 明确决定；现行 Bug 收口消费该字符串事实，不通过 Requirement 批准命令登记 |
+| 独立 Bug 验收要求 | `verify_agent.required` | 保留已有字符串值。Prepare 仅用它判断是否报告跳过独立验收结果检查 |
 | 收口与外部回写 | `finalize.pending`、`delivery.tfs_written`、`delivery.tfs_task_plan` | `pr reconcile-status`、`workitem finalize` / `writeback` 按对应事实契约维护 |
 | 最终摘要引用 | `delivery.summary_comment_id` | `workitem finalize --phase complete`；Comment 为正文权威，引用缺失不等于未发布 |
 
