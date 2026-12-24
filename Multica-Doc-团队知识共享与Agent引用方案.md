@@ -1,6 +1,6 @@
 # Multica Doc 团队知识共享与 Agent 引用方案
 
-> 状态：方案草稿，尚未实施或进行端到端验证。2026-12-24。
+> 2026-12-24 · 分发方案草稿。仓内目录与编写约定见 [knowledge/README.md](knowledge/README.md)。Multica Doc 自动分发与 Agent 引用尚未实施或进行端到端验证。
 > 范围：团队规则、业务知识、环境准备说明在每人一个 Workspace 的前提下统一发布，并由 Agent 按需引用。
 
 ## 1. 结论
@@ -21,7 +21,7 @@
 - `multica doc get <doc-id> --output json` 可读取当前正文和 revision；`doc history --version <n>` 可读取历史版本。
 - `doc update` 支持 `base-revision`、并发修改保护和变更说明；`doc search` 支持标题、正文检索，多词为 AND 语义。
 - Agent Run 的 Doc 搜索默认范围为当前 Workspace，不自动获得其他 Workspace 的文档。
-- [Distill Agent](agents/distill-agent/instructions.md) 已具备 Issue 内容查重、沉淀、更新和回读 Docs 的资产说明。
+- [Session Summary](agents/session-summary/instructions.md) 负责从 Issue 提炼 SOP / QA 草稿，查重、更新并回读 Multica Docs。
 - 当前 [rondo-sync](.claude/skills/rondo-sync/SKILL.md) 和 [provision.ts](rondo/src/commands/workspace/provision.ts) 管理 Skill、Agent、Squad、Project 等对象，**尚无 Doc 供给、Doc ID Overlay 或 Instructions 模板变量能力**。
 - 当前 Overlay 已保存各 Workspace 的 Skill、MCP 等对象 ID，可复用相同的映射思路，但不能直接用于 Doc，仍需开发。
 - 尚未验证 Agent 对 `mention://doc/<id>` 的自动展开能力；本方案不依赖该行为，统一使用显式 `multica doc get`。
@@ -52,7 +52,7 @@ rondo workspace provision / rondo-sync
 - **Git 是受管团队文档的唯一发布源**，统一评审、修改和下发。
 - **Multica Doc 是 Workspace 内的阅读与 Agent 消费入口**，不是另一份可独立维护的权威正文。
 - 普通成员直接修改受管 Doc 会造成漂移；下一次同步不得静默覆盖，应先检测并报告，由维护者回收修改或明确接受覆盖。
-- Distill Agent 从个人 Issue 沉淀的草稿默认属于**非受管知识**；需要进入团队统一文档时，先经审核合入仓内发布源，再由同步工具分发。不得让同步工具把所有个人草稿自动互相覆盖。
+- Session Summary 从个人 Issue 提炼的草稿默认属于**非受管知识**。需要统一发布时，先评审并合入 [knowledge/](knowledge/README.md)，再由同步工具分发。个人草稿不参与同步。
 
 > 若坚持“某个中心 Workspace 的 Doc 才是正文权威”，可另做中心 Doc → 目标 Doc 的复制发布，但需额外处理跨 Workspace 读取权限、目标副本漂移、源 revision 与同步状态，复杂度高于复用现有 Git 供给链路。第一阶段不采用双权威或双向同步。
 
@@ -62,54 +62,26 @@ rondo workspace provision / rondo-sync
 
 | 层级 | 仓内位置 | 发布对象 | 典型内容 |
 | --- | --- | --- | --- |
-| 共享知识 | `docs/team-knowledge/shared/` | 全部受管 Workspace | 通用协作规则、安全底线、公共术语 |
-| 团队知识 | `docs/team-knowledge/teams/<team>/` | 指定团队的全部 Workspace | DF / BI 业务知识、团队规则、环境准备 |
+| 共享知识 | `knowledge/shared/` | 全部受管 Workspace | 通用协作规则、安全底线、公共术语 |
+| 团队知识 | `knowledge/<team>/` | 指定团队的全部 Workspace | DF / BI 业务知识、团队规则、环境准备 |
 | 个人知识 | 不进入受管发布目录 | 仅个人 Workspace | 个人笔记、临时草稿、未评审经验 |
 
 第一阶段只管理“需要统一评审、统一下发”的长期知识。个人 Docs 保持原状，不同步到其他 Workspace，也不因团队文档发布而删除或覆盖。`winning-df-ask-service` 等现有专业知识库继续保持原有权威归属，本方案不批量复制其 Wiki、案例或原始材料。
 
-### 4.2 推荐目录
+### 4.2 从目录解析发布范围与分类
 
-```text
-docs/team-knowledge/
-├── README.md                         # 编写规范，不参与发布
-├── shared/
-│   ├── rules/
-│   │   └── collaboration.md
-│   └── business/
-│       └── glossary.md
-└── teams/
-    ├── df/
-    │   ├── rules/
-    │   ├── business/
-    │   │   └── synchronization.md
-    │   └── environment/
-    │       └── development.md
-    └── bi/
-        ├── rules/
-        ├── business/
-        └── environment/
-```
+按 [知识编写约定](knowledge/README.md) 解析 `knowledge/<scope>/<category>/<topic>.md`。例如 `knowledge/df/environment/development.md` 发布到 DF 组的 Workspace，放入「团队知识库 / DF / 环境准备」。
 
-约束：
-
-- 一篇文档一个主题，文件为 UTF-8、LF、无 BOM 的 Markdown。
-- 文件路径可以调整，稳定身份由 front matter 的 `key` 决定；改路径不得导致重复建 Doc。
-- `shared/` 与 `teams/<team>/` 是发布边界，不允许通过 `../` 引用另一团队的正文形成隐式共享。
-- 不在目录中建立 `winning-lilei`、`winning-ydx` 等个人目录；个人 Workspace 是部署目标，不是知识分类。
-- `README.md`、模板、测试 fixture 不参与发布；工具只扫描约定目录中的受管 Markdown。
+同一文档移动或改名时保留 `key`。跨范围移动时重新计算目标 Workspace，评审新增的可见范围，并按第 6.4 节处理移出范围的副本。文件移动本身不撤回已发布的内容。
 
 ### 4.3 Markdown front matter
 
-每篇受管文档自描述发布对象和治理信息，不再维护一份重复的标题、Owner、团队清单。以下仅示意结构：
+以下示例对应 `knowledge/df/environment/development.md`。front matter 只记录文档身份、治理信息和使用条件。
 
 ```markdown
 ---
 key: df.development-environment
 title: "DF 开发环境准备"
-audience:
-  groups: ["df"]
-category: environment
 status: active
 owner: df-maintainers
 reviewed_at: "2026-12-24"
@@ -142,10 +114,8 @@ consumers:
 
 | 字段 | 必填 | 含义 |
 | --- | --- | --- |
-| `key` | 是 | 全局唯一逻辑键，共享文档采用 `shared.<topic>`，团队文档采用 `<team>.<topic>`；创建后不改名 |
+| `key` | 是 | 全局唯一且稳定的逻辑键，创建时建议使用 `<scope>.<topic>`。移动文档后保持原值，发布范围始终按当前目录解析 |
 | `title` | 是 | Multica Doc 标题，直接表达主题，不含人员名或 Workspace 名 |
-| `audience.groups` | 是 | 发布到哪些团队；共享文档使用 `["*"]`，团队文档使用明确组名 |
-| `category` | 是 | `rules` / `business` / `environment`，必须与目录一致 |
 | `status` | 是 | `draft` / `active` / `deprecated` |
 | `owner` | 是 | 负责维护的团队或角色，不要求填写个人姓名 |
 | `reviewed_at` | `active` 必填 | 最近评审日期，不代表所有现场均已验证 |
@@ -164,8 +134,8 @@ consumers:
 发布前执行确定性校验：
 
 1. front matter 可解析，必填字段、枚举、日期和 `key` 格式合法。
-2. `key` 全局唯一；`shared/` 只能使用 `groups: ["*"]`，`teams/df/` 只能发布到 `df`，防止配置错误造成跨团队扩散。
-3. `audience.groups` 必须存在于 `workspace-config/provisioning.json` 的 `workspace_groups`，或等于 `*`。
+2. `key` 全局唯一。检测到重复键时报告冲突路径并停止发布。
+3. 按 [知识编写约定](knowledge/README.md) 校验路径层级、范围与分类。未知范围不得回退到共享发布。拒绝在 front matter 中重复声明发布范围或分类。
 4. `consumers.agent` 必须存在于受管 Agent 清单；同一 Agent 的强制读取条件不重复、不矛盾。
 5. 不引用本机绝对路径，不包含真实凭据或敏感信息；相对链接、图片和附件按第 5.4 节处理。
 6. `active` 文档必须有正文、适用范围、Owner 和评审日期；空标题、只有模板占位符的文档不得发布。
@@ -174,12 +144,12 @@ consumers:
 
 ### 5.1 字段映射
 
-| 仓内字段 | Multica Doc |
+| 仓内来源 | Multica Doc |
 | --- | --- |
 | `key` | 不写入标题；保存在受管标记和 Workspace Overlay，用于稳定识别 |
 | `title` | Doc 标题 |
-| `audience.groups` | 决定发布到哪些 Workspace，不作为 Doc 内的权限表达式 |
-| `category` + 团队 | 决定 Doc Folder 路径 |
+| 路径中的 `scope` | 选择目标 Workspace，确定共享或团队文件夹 |
+| 路径中的 `category` | 确定该范围下的分类文件夹 |
 | `status` / `owner` / `reviewed_at` / `applies_to` | 渲染为正文开头的人类可读治理头 |
 | `consumers` | 用于生成 Agent Instructions，不混进业务正文 |
 | Markdown 正文 | 保留标题、列表、表格、代码块等标准 Markdown |
@@ -207,7 +177,7 @@ Doc 统一使用 `visibility=workspace`。这里的可见性仅表示当前 Work
 
 ---
 
-来源：`docs/team-knowledge/teams/df/environment/development.md`
+来源：`knowledge/df/environment/development.md`
 ```
 
 - HTML 受管标记是辅助识别信息；**Overlay 中的 Doc ID 才是同步主键**。
@@ -249,17 +219,17 @@ Doc 统一使用 `visibility=workspace`。这里的可见性仅表示当前 Work
 
 - `df`：当前登记 DF 团队成员的个人 Workspace；
 - `bi`：当前登记 BI 团队成员的个人 Workspace；
-- 后续新增团队时先登记新的组及其 Workspace，再添加 `teams/<team>/` 文档。
+- 新增团队时先登记组及其 Workspace，再使用 `knowledge/<组名>/` 存放团队文档。
 
-知识 front matter 只声明 `groups`，**不重复登记人员或 Workspace 列表**。新增人员时将其 Workspace 加入相应组，下一次同步自动获得共享知识和本团队知识。
+成员归属只在 `workspace_groups` 维护。新增成员时将其 Workspace 加入相应组，下一次同步即可解析出共享知识和该组知识。
 
 ### 6.2 目标文档集合
 
 对每个目标 Workspace 独立计算：
 
 ```text
-应发布文档 = 全部 groups=["*"] 的 active 文档
-           ∪ audience.groups 与该 Workspace 所属团队相交的 active 文档
+应发布文档 = knowledge/shared/ 下的 active 文档
+           ∪ 该 Workspace 所属各组对应的 knowledge/<组名>/ 下的 active 文档
            ∪ 已在该 Workspace 发布、现在需要展示废止状态的 deprecated 文档
 ```
 

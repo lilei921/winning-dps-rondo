@@ -474,6 +474,7 @@ Delivery Completion Gate
 | 主方案 / 阶段设计文档 | 当前职责、输入、规则、流程、输出、停止与验收要求；帮助理解现行设计的必要业务背景 | 独立维护其他文档已经拥有的完整规则 |
 | Agent / Squad Instructions、Autopilot Prompt | 对实际接收者长期或本次运行必需的约束 | 历史记录、冗长背景、完整专业 Procedure |
 | `SKILL.md` | 当前方法的最小充分执行契约及按需引用 | 版本演进、完整设计说明、整份官方手册 |
+| [Knowledge](knowledge/README.md) | 跨角色复用的团队规则、业务知识与环境说明 | Agent 的专业判断、Skill 的执行方法、CLI 的确定性校验及单次交付事实 |
 | 历史变更记录 | 当时的变更、旧名称和版本引用 | 当前授权、状态机、产物要求或执行依据 |
 
 必要业务背景可以在设计文档中完整保留。Goal Ownership 的权威定义位于 §1.3；Agent Instructions 负责长期专业目标和工作方式，Skill 负责复用的方法与资料（适用时定义局部能力结果），本次变更目标仍按既有 Engineering Truth / Delivery Truth 归属。例如，公司对 TFS Bug / Requirement 的绩效、工作量和 Task 管理差异，是理解管理类型与技术语义分离的依据；不因它不是执行步骤而压缩或删除，也不要求各 Skill 重复加载。
