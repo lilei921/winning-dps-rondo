@@ -5,11 +5,11 @@ import { readFileSync } from "node:fs";
 const read = path => readFileSync(new URL("../../" + path, import.meta.url), "utf8");
 const manifest = JSON.parse(read("workspace-config/provisioning.json"));
 
-test("Session Summary 独立供给、零外部依赖且隔离研发交付流", () => {
-  const agents = manifest.agents.filter(a => a.name === "Session Summary");
+test("Knowledge Curator 独立供给、零外部依赖且隔离研发交付流", () => {
+  const agents = manifest.agents.filter(a => a.name === "Knowledge Curator");
   assert.equal(agents.length, 1);
   const [agent] = agents;
-  assert.equal(agent.dir, "session-summary");
+  assert.equal(agent.dir, "knowledge-curator");
   assert.equal(agent.visibility, "workspace");
   assert.deepEqual(agent.skills, []);
   assert.equal(agent.mcp_servers, undefined);
@@ -19,10 +19,10 @@ test("Session Summary 独立供给、零外部依赖且隔离研发交付流", (
   assert.ok(!manifest.autopilots.some(ap => ap.agent === agent.name));
 
   for (const file of ["README.md", "description.md", "instructions.md"]) {
-    assert.ok(read(`agents/session-summary/${file}`).trim().length > 0, `缺少或为空: ${file}`);
+    assert.ok(read(`agents/knowledge-curator/${file}`).trim().length > 0, `缺少或为空: ${file}`);
   }
 
-  const instructions = read("agents/session-summary/instructions.md");
+  const instructions = read("agents/knowledge-curator/instructions.md");
   assert.match(instructions, /流程文档/);
   assert.match(instructions, /知识QA/);
   assert.match(instructions, /不得执行 `multica repo checkout`/);
@@ -36,7 +36,7 @@ test("Session Summary 独立供给、零外部依赖且隔离研发交付流", (
   assert.match(instructions, /不得修改原 Issue 的 Status/);
   assert.match(instructions, /DF_INGEST_WEBHOOK_URL/);
   assert.match(instructions, /author_type == "member"/);
-  assert.match(instructions, /session_summary_handoff/);
+  assert.match(instructions, /knowledge_curator_handoff/);
   assert.match(instructions, /导出防断链转换/);
   assert.match(instructions, /--data-binary @\.\/handoff\/payload\.json/);
   assert.match(instructions, /待处理文件/);

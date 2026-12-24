@@ -163,8 +163,8 @@
       "skills": []
     },
     {
-      "dir": "session-summary",
-      "name": "Session Summary",
+      "dir": "knowledge-curator",
+      "name": "Knowledge Curator",
       "visibility": "workspace",
       "skills": [],
       "tfs_env": false
