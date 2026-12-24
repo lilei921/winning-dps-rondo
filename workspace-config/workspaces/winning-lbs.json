@@ -1,21 +1,16 @@
 {
   "workspace_id": "bcfe4f31-ceec-4390-b1e8-1b4ed39d28ff",
   "skills": {
-    "analysis-publish": "c491887e-f6ef-457c-8fd9-e5753ca7da69",
-    "backend-engineering": "576219ff-b497-49c8-ac75-dd4aa96dafbe",
+    "analysis-publish": "2de338eb-e4a4-4589-9712-29508772258b",
+    "auto-dev": "7023b030-b4df-453f-aa32-c793f6df240c",
     "bug-analysis": "c1e373dc-5bd6-430c-ad49-c67c420c190c",
-    "bug-delivery": "a9851c8a-d809-4d96-96df-56bbf2542886",
     "codebase-explorer": "6b3650c6-2f7b-47cd-abc1-0400cbf2d9bf",
-    "delivery-flow": "591648a6-b2d6-4e8c-8982-40d10e517131",
-    "delivery-gate": "86b921e4-9c40-47cf-9002-1cbfe3d13adf",
-    "development-execution": "4552e041-8f27-43da-a224-9119f397de6e",
     "diagnosing-bugs": "f63f8650-7a95-40af-bcf6-8573d90633d1",
-    "finalize-delivery": "951c3bc1-90c2-4d4c-9263-0f5811f07631",
-    "frontend-engineering": "44f35fac-6783-4b8d-bd8b-a9646f8bd397",
+    "native-workspace": "1cdb34e7-5c26-43bc-95a5-8578b7f3ec4b",
     "pull-request": "dffa4ace-0948-4523-9124-80ba5b89b07f",
     "requirement-analysis": "08eb2655-141e-4fbf-b1f8-67e38d76a7b3",
     "spec-preparation": "2bf1dc38-f4e6-4ce9-a25a-e4b9855a6203",
-    "workitem-triage": "282ad830-d6ef-45e0-a80a-f949dffefd17"
+    "workitem-finalize": "958f2196-4795-4939-b3ab-f5a8dd3c0f28"
   },
   "delivery_squad_id": "1237c00a-fdf5-495e-b603-594d3a2fd136",
   "project": "6e45c104-76f4-48a7-b786-249ffb63a43b",
@@ -29,6 +24,38 @@
     },
     "remote-ripgrep": {
       "id": "27fc0043-0c76-4daa-85a9-f7229bef7d44"
+    }
+  },
+  "runtime_policy": {
+    "Bug Fix Agent": {
+      "primary_runtime_id": "5242ff01-b1eb-4798-93fa-1c4021d4775a",
+      "primary_runtime_name": "Codex (parrots.local)",
+      "fallback_runtime_id": "5ef6e682-f8eb-49e5-bccc-943b802882df",
+      "fallback_runtime_name": "Claude (test220-pg-db1)"
+    },
+    "Delivery Lead": {
+      "primary_runtime_id": "5242ff01-b1eb-4798-93fa-1c4021d4775a",
+      "primary_runtime_name": "Codex (parrots.local)",
+      "fallback_runtime_id": "5ef6e682-f8eb-49e5-bccc-943b802882df",
+      "fallback_runtime_name": "Claude (test220-pg-db1)"
+    },
+    "Engineer": {
+      "primary_runtime_id": "5242ff01-b1eb-4798-93fa-1c4021d4775a",
+      "primary_runtime_name": "Codex (parrots.local)",
+      "fallback_runtime_id": "5ef6e682-f8eb-49e5-bccc-943b802882df",
+      "fallback_runtime_name": "Claude (test220-pg-db1)"
+    },
+    "Wayfinder Agent": {
+      "primary_runtime_id": "5242ff01-b1eb-4798-93fa-1c4021d4775a",
+      "primary_runtime_name": "Codex (parrots.local)",
+      "fallback_runtime_id": "5ef6e682-f8eb-49e5-bccc-943b802882df",
+      "fallback_runtime_name": "Claude (test220-pg-db1)"
+    },
+    "Workitem Analyst": {
+      "primary_runtime_id": "5242ff01-b1eb-4798-93fa-1c4021d4775a",
+      "primary_runtime_name": "Codex (parrots.local)",
+      "fallback_runtime_id": "5ef6e682-f8eb-49e5-bccc-943b802882df",
+      "fallback_runtime_name": "Claude (test220-pg-db1)"
     }
   }
 }
