@@ -2,6 +2,7 @@
   "workspace_id": "a9469044-700c-4206-80d2-b39bad65de56",
   "skills": {
     "analysis-publish": "93dfdeb9-65df-4b52-b722-dd2c5330fe24",
+    "auto-dev": "f72da97a-8e26-4a16-9685-cdb3dfbc34f8",
     "bug-analysis": "283a02ff-5a9a-4cbb-b667-7dfeb2b8210b",
     "codebase-explorer": "3ee1db3e-63d5-4a12-8c49-da2d72dd670e",
     "diagnosing-bugs": "c78bd45f-25c4-4524-8473-83e76554b1a2",
@@ -9,11 +10,47 @@
     "pull-request": "1cbb0636-44cf-4a83-a401-199410075de5",
     "requirement-analysis": "8f4b09c3-2b46-42bd-98ea-1ce2ab6c1a21",
     "spec-preparation": "9258f32a-3351-4c4f-b39f-a4a1d2ec77c6",
-    "workitem-finalize": "f85e7556-2a57-4a7d-8a14-b7f0ae984558",
-    "auto-dev": "f72da97a-8e26-4a16-9685-cdb3dfbc34f8"
+    "workitem-finalize": "f85e7556-2a57-4a7d-8a14-b7f0ae984558"
   },
   "delivery_squad_id": "03665e95-a7bd-48f0-afe3-c0860ebac5fc",
   "project": "68b81377-601e-4d6c-84fd-122c05f0308f",
+  "project_resources": [
+    {
+      "url": "http://tfs2018-web.winning.com.cn:8080/tfs/WN_Data_Platform/DP-01-%E6%95%B0%E6%8D%AE%E4%BB%93%E5%BA%93/_git/winning-platform-monorepo",
+      "default_branch_hint": "master",
+      "label": "AI Coding 工程根仓：Agent、Skill、OpenSpec、Docs、Graph、Wiki 及共享工具。"
+    },
+    {
+      "url": "http://tfs2018-web.winning.com.cn:8080/tfs/WN_Data_Platform/DP-03-%E6%95%B0%E6%8D%AE%E9%87%87%E9%9B%86%E7%AE%A1%E7%90%86%E8%BD%AF%E4%BB%B6/_git/winning-dps-df-dataintegration",
+      "default_branch_hint": "dev",
+      "label": "数据集成后端（又称集成调度、调度中心）：采集、ETL、数据同步、作业流程设计、任务调度、数据源、集群管理、执行引擎接入。"
+    },
+    {
+      "url": "http://tfs2018-web.winning.com.cn:8080/tfs/WN_Data_Platform/DP-03-%E6%95%B0%E6%8D%AE%E9%87%87%E9%9B%86%E7%AE%A1%E7%90%86%E8%BD%AF%E4%BB%B6/_git/winning-dps-df-dataintegration-web",
+      "default_branch_hint": "dev",
+      "label": "数据集成前端（又称集成调度、调度中心）：ETL、数据同步、作业与集成流程设计、任务配置、数据源、集群及执行引擎相关页面与交互。"
+    },
+    {
+      "url": "http://tfs2018-web.winning.com.cn:8080/tfs/WN_Data_Platform/WiNEX%20DataFactory/_git/winning-dps-df-frame",
+      "default_branch_hint": "dev",
+      "label": "基础框架后端（基座/DF）：租户、用户、登录认证、权限、菜单、角色、组织管理。"
+    },
+    {
+      "url": "http://tfs2018-web.winning.com.cn:8080/tfs/WN_Data_Platform/WiNEX%20DataFactory/_git/winning-dps-df-frame-web",
+      "default_branch_hint": "dev",
+      "label": "基础框架前端（基座/DF）：门户、页面框架、布局、导航、首页、皮肤。"
+    },
+    {
+      "url": "http://tfs2018-web.winning.com.cn:8080/tfs/WN_Data_Platform/DP-03-%E6%95%B0%E6%8D%AE%E9%87%87%E9%9B%86%E7%AE%A1%E7%90%86%E8%BD%AF%E4%BB%B6/_git/winning-dps-df-dataengine",
+      "default_branch_hint": "dev",
+      "label": "数据引擎接入与请求转发服务，提供 HTTP 接口，调用 datatransfer-core SDK 处理 SQL 转换、作业提交与预览，按任务 key 代理 Flink 作业查询与取消。"
+    },
+    {
+      "url": "http://tfs2018-web.winning.com.cn:8080/tfs/WN_Data_Platform/WiNEX%20Data%20Integrated%20Platform/_git/winning-dps-df-datatransfer-core",
+      "default_branch_hint": "dev",
+      "label": "数据集成与交换引擎内核，解析作业 JSON，构建并提交 Flink 流批作业，实现算子、Connector、CDC、JDBC 方言、SQL 扩展与 UDF。"
+    }
+  ],
   "runtime_policy": {
     "Delivery Lead": {
       "primary_runtime_id": "15b27db6-56bc-401c-8491-84dcda80eed1",

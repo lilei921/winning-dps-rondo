@@ -22,6 +22,7 @@
 | PR Status Sync Agent | PR 状态同步与符合条件的 Issue 收口 | [README](pr-status-sync-agent/README.md) · [Instructions](pr-status-sync-agent/instructions.md) · [Autopilot Prompt](pr-status-sync-agent/autopilot-prompt.md) |
 | Keeper | Workspace 主备 Runtime 自动协调 | [Instructions](keeper-agent/instructions.md) · [Description](keeper-agent/description.md) · [Autopilot Prompt](keeper-agent/autopilot-prompt.md) |
 | Knowledge Curator | 将 Issue 会话讨论提炼整理为草稿 SOP / 模块级 QA 并归档至 Multica Docs（按需经 Webhook 投递 DF-Ingest） | [README](knowledge-curator/README.md) · [Instructions](knowledge-curator/instructions.md) · [Description](knowledge-curator/description.md) |
+| Knowledge Assistant | 根据指定任务或材料提炼可复用知识，维护 Multica 知识文档并归档原始 Markdown | [README](knowledge-assistant/README.md) · [Instructions](knowledge-assistant/instructions.md) · [Description](knowledge-assistant/description.md) |
 
 ## 保留但不受管
 

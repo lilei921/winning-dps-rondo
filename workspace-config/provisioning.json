@@ -168,6 +168,13 @@
       "visibility": "workspace",
       "skills": [],
       "tfs_env": false
+    },
+    {
+      "dir": "knowledge-assistant",
+      "name": "Knowledge Assistant",
+      "visibility": "workspace",
+      "skills": [],
+      "tfs_env": false
     }
   ],
   "runtime_skill_exclusions": {
@@ -191,10 +198,6 @@
       {
         "name": "Workitem Analyst",
         "role": "负责现有功能需求与纠正性问题分析，并完成 OpenSpec 研发准备"
-      },
-      {
-        "name": "Feature Agent",
-        "role": "负责与 Human 协同探索和设计新增业务功能，并完成 OpenSpec 研发准备"
       },
       {
         "name": "Engineer",
