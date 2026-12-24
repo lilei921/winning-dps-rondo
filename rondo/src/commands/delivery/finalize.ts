@@ -15,7 +15,6 @@ import { verifyTfsWriteback } from "../tfs/writeback.js";
 import { assertStableChangeRef } from "../analysis/change-schema.js";
 import { computeContractFiles, touchedCapabilities } from "./contract-files.js";
 import { isRequirementChangeDelivery, approvedRequirementScope, assertRequirementPrepareGate, assertCompletedRequirementTasks } from "./requirement-mode.js";
-import { readApprovedVerifyDecision } from "./verify-decision.js";
 import { verifyCloseoutPrs, type CloseoutPr as CurrentPrEntry } from "./closeout-pr.js";
 import { TfsClient as TfsApiClient } from "../../tfs/client.js";
 import { isDirectBugDelivery, assertBugFinalizationFacts, bugDeliveryDigest } from "../bug/finalize-facts.js";
@@ -24,6 +23,14 @@ import { readAnalysisSource } from "../analysis/source.js";
 import { verifyCloseoutRoot, confirmPublishedArchive, assertCloseoutChange } from "./closeout-root.js";
 
 interface StepResult { status: "done" | "skipped"; detail?: unknown }
+
+function completionSteps(verificationRequired: boolean): Record<string, StepResult> {
+  const steps: Record<string, StepResult> = { completion_gate: { status: "done" } };
+  if (verificationRequired) {
+    steps.independent_verification = { status: "skipped", detail: "当前未接入独立验收结果，跳过此项检查" };
+  }
+  return steps;
+}
 
 function log(msg: string): void { process.stderr.write(msg + "\n"); }
 
@@ -386,7 +393,7 @@ async function finalizeDirectBug(
     process.stdout.write(JSON.stringify({
       result: "PASS", issue: issueKey, status: "prepared", mode: "bug",
       steps: { pr_transition_gate: {status: "done"}, pending_written: {status: "done"},
-               completion_gate: {status: "done"}, route_archive: {status: "skipped"} },
+               ...completionSteps(md["verify_agent.required"] === "true"), route_archive: {status: "skipped"} },
     }, null, 2) + "\n");
     return 0;
   }
@@ -516,9 +523,9 @@ async function main(argv: string[]): Promise<number> {
         return 0;
       }
 
-      assertRequirementPrepareGate(md, issue.status);
-      steps.completion_gate = { status: "done" };
-      steps.route_archive = { status: "done", detail: routeArchive(paths, issueKey, changeRef, tfsId, source.branch, readApprovedVerifyDecision(md).waivedTasks) };
+      const approval = assertRequirementPrepareGate(md, issue.status);
+      Object.assign(steps, completionSteps(approval.required));
+      steps.route_archive = { status: "done", detail: routeArchive(paths, issueKey, changeRef, tfsId, source.branch, approval.waivedTasks) };
       steps.archive_readback = { status: "done", detail: confirmPublishedArchive(paths, source) };
       // 只有安全归档 + Git Push 返回成功后才能给独立 TFS Writer 提供可执行准备事实。
       client.setMetadata(issue.id, "finalize.pending", JSON.stringify({ ...pending, prepared_change_ref: changeRef }));

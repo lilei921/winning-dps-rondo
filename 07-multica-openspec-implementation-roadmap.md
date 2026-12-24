@@ -24,7 +24,7 @@
 | Runtime 主备 | [Keeper](agents/keeper-agent/instructions.md)、[reconcile.ts](rondo/src/commands/runtime/reconcile.ts)、[provisioning](workspace-config/provisioning.json) | 实际平台切换 PoC、主备配置、Autopilot 实际触发 |
 | Skill / Agent 同步 | [provisioning.json](workspace-config/provisioning.json)、[rondo-sync](.claude/skills/rondo-sync/SKILL.md) | 实际 Workspace 配置回读、运行版本与绑定 |
 
-Independent Verification 仍有实现缺口：受管配置未注册 Verify Agent，当前 Rondo 能登记/消费验收要求，但未实现独立 PASS 的消费闭环。要求独立验收时按 [02 §9](02-multica-delivery-lifecycle-design.md#independent-verification) 阻断自动 Finalize；此项不是单纯配置或 Runtime E2E 待确认。只在实际需要且获得授权时另行补齐能力，本次不新增实现。
+受管配置未注册 Verify Agent，Rondo 尚未接入独立验收结果。需求与独立 Bug 的收口规则见 [02 §9](02-multica-delivery-lifecycle-design.md#independent-verification)。
 
 ## 3. 实施顺序
 
@@ -45,7 +45,7 @@ Independent Verification 仍有实现缺口：受管配置未注册 Verify Agent
 | 无工程增量 | 普通 Comment，不制造 Change，不把部署待确认当作解决，不绕过已生效的工程契约或交付授权 |
 | Requirement 分析 | 正确 Schema/Scope/Identity、最小工件、一次最终 Gate、固定来源可读取 |
 | Human Approval | 评论与 Commit 一致；独立验证明确决定；真实豁免编号可消费 |
-| Independent Verification（当前限制） | Requirement 要求为 true 或独立 Bug 字符串要求为 "true" 时，Finalize 返回 UNKNOWN，不归档、不写回；完整 PASS 消费尚待按实际需求实现 |
+| Independent Verification（当前限制） | 需求或 Bug 要求独立验收时，确认 Prepare 输出 `skipped` 且保留验收要求，其他交付检查仍然生效 |
 | Native Workspace | 根仓/业务仓平级，真实路径、正确 ref/Origin、已有成果可复用，不误改其他工作区 |
 | 研发与 PR | 授权内单/多仓 Candidate，真实验证和 Code Review，任务实际进度、豁免不误勾选；部分 PR 写入恢复 |
 | 直接 Bug | 不使用 OpenSpec；按 Bug Scope 修复，真实回归/替代验证，唯一 Refs 尾注、登记 PR |

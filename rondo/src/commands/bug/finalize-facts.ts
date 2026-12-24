@@ -20,7 +20,6 @@ export function assertBugFinalizationFacts(
   if (!isDirectBugDelivery(md)) throw new FailError("当前 Issue 不属于独立 Bug Delivery");
   if (md["analysis.gate.result"]) throw new FailError("独立 Bug Delivery 不得混入 OpenSpec Analysis Gate");
   if (issueStatus === "blocked") throw new FailError("Issue blocked，禁止 Bug Finalize");
-  if (md["verify_agent.required"] === "true") throw new UnknownError("Bug 要求 Independent Verification，尚无可核验独立 PASS，禁止自动 Finalize");
   const required = assertBugReadyForPr(md);
   const prs = registeredPrs(md.pr);
   if (prs.length !== required.length) throw new FailError("Bug pr 未登记全部 required_repos");

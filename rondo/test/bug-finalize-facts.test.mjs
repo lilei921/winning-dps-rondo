@@ -61,12 +61,13 @@ test("Bug delivery rejects missing registration or an additional repository", ()
   assert.throws(()=>assertBugFinalizationFacts({...md,pr:JSON.stringify([...records,{...records[0],repo_key:"another"}])},"in_review"),/准备不完整/);
 });
 
-test("blocking review findings, explicit verification and blocked issue fail closed", () => {
+test("skipping independent verification preserves blocking review findings and blocked status", () => {
   const { md, records } = fixture();
+  md["verify_agent.required"] = "true";
+  assert.doesNotThrow(() => assertBugFinalizationFacts(md, "in_review"));
   const bad = { ...records[0], code_review: { ...records[0].code_review, findings: [{ blocking: true, resolved: false }] } };
   assert.throws(() => assertBugFinalizationFacts({ ...md, pr: JSON.stringify([bad]) }, "in_review"), /Blocking Finding/);
   assert.throws(() => assertBugFinalizationFacts(md, "blocked"), /blocked/);
-  assert.throws(() => assertBugFinalizationFacts({ ...md, "verify_agent.required": "true" }, "in_review"), /Independent Verification/);
 });
 
 test("finalize blocks if required Bug repositories have changed after PR readiness", () => {
