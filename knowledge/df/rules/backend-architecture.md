@@ -7,16 +7,6 @@ applies_to:
   products: ["DF"]
   scopes: ["winning-platform-monorepo 内采用相应 Java/Spring 架构的后端子仓"]
   versions: ["以目标仓库当前工程配置和已批准变更为准"]
-consumers:
-  - agent: Engineer
-    when: "修改 DF 后端代码、接口或公共模块时"
-    required: true
-  - agent: Bug Fix Agent
-    when: "修复 DF 后端问题或修改公共模块时"
-    required: true
-  - agent: Workitem Analyst
-    when: "分析涉及 DF 后端架构边界的工程变更时"
-    required: false
 source:
   repository: winning-platform-monorepo
   path: docs/conventions/convention-contract.md
@@ -64,7 +54,7 @@ source:
 
 ## 数据库变更边界
 
-- 涉及物理表、索引或视图时，脚本放在对应业务子仓，目录和命名遵守知识键 `df.sql-conventions`。
+- 涉及物理表、索引或视图时，脚本放在对应业务子仓，目录和命名遵守 [DF SQL 目录与命名规范](knowledge:df.sql-conventions)。
 - PostgreSQL 是源项目主库 DDL 基线；其他方言按目标仓库数据库支持矩阵维护，不能要求所有脚本无条件兼容所有数据库。
 - DDL/DML 的生成不等于获准执行。执行数据修改、权限或破坏性操作前必须遵守授权、备份和确认要求。
 - 不自动执行删除表、索引或视图等破坏性操作。

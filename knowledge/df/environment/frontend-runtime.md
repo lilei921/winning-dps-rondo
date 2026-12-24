@@ -7,13 +7,6 @@ applies_to:
   products: ["DF"]
   scopes: ["已接入 rondo-env frontend 适配器的 DF 前端项目；源试点为 winning-dps-df-dataintegration-web"]
   versions: ["以目标项目 .node-version、package.json、pnpm-lock.yaml 和 .dev-env.json 为准"]
-consumers:
-  - agent: Engineer
-    when: "准备、安装依赖或验证 DF 前端环境时"
-    required: false
-  - agent: Bug Fix Agent
-    when: "修复任务需要准备、安装依赖或验证 DF 前端环境时"
-    required: false
 source:
   repository: winning-platform-monorepo
   path: docs/conventions/frontend-runtime.md

@@ -7,16 +7,6 @@ applies_to:
   products: ["DF"]
   scopes: ["采用 SQL 随业务子仓维护方式的 DF 后端仓库"]
   versions: ["以目标仓库数据库支持矩阵和现有目录为准"]
-consumers:
-  - agent: Engineer
-    when: "新增或修改 DF DDL、DML、升级或查询脚本时"
-    required: true
-  - agent: Bug Fix Agent
-    when: "修复涉及 DF SQL 脚本的问题时"
-    required: true
-  - agent: Workitem Analyst
-    when: "设计涉及 DF 数据库脚本交付的变更时"
-    required: false
 source:
   repository: winning-platform-monorepo
   path: docs/conventions/sql-conventions.md
