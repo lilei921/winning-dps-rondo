@@ -11,6 +11,7 @@
 | Multica | Issue、Run、Agent 与 Squad 协作，维护 Delivery Truth |
 | OpenSpec | Change、Schema 与 Artifact，维护 Engineering Truth |
 | Skill / MCP | 专业方法、上下文获取与工具集成 |
+| Knowledge | 为成员与 Agent 提供共享规则、业务知识与环境说明 |
 | Rondo CLI | 确定性校验、Gate、Git / TFS 交付与 Workspace 管理 |
 
 ## 交付流程
@@ -43,6 +44,7 @@ flowchart LR
 | --- | --- |
 | [agents/](agents/README.md) · [squads/](squads/README.md) | 角色职责与协作 Instructions |
 | [skills/](skills/README.md) · [mcps/](mcps/README.md) | 专业方法与工具配置 |
+| [knowledge/](knowledge/README.md) | 团队知识的维护与发布源，按共享范围和分类组织 |
 | [openspec/](openspec/config.yaml) | Schema 与 Artifact 模板 |
 | [rondo/](rondo/README.md) | CLI 源码、构建、测试与使用说明 |
 | [workspace-config/](workspace-config/) · [projects/](projects/) | Workspace 受管配置与 Project 描述 |
