@@ -163,8 +163,8 @@
       "skills": []
     },
     {
-      "dir": "distill-agent",
-      "name": "Distill Agent",
+      "dir": "session-summary",
+      "name": "Session Summary",
       "visibility": "workspace",
       "skills": [],
       "tfs_env": false

@@ -138,7 +138,7 @@ class AgentEnvRuleTests(unittest.TestCase):
         manifest = {
             "agents": [
                 {"name": "Engineer", "skills": ["pull-request"]},
-                {"name": "Distill Agent", "skills": [], "tfs_env": False},
+                {"name": "Session Summary", "skills": [], "tfs_env": False},
                 {"name": "Keeper", "skills": [], "tfs_env": False,
                  "runtime_policy_key": "RONDO_RUNTIME_POLICY"},
             ],
@@ -149,7 +149,7 @@ class AgentEnvRuleTests(unittest.TestCase):
                 "primary_runtime_id": "primary-1", "primary_runtime_name": "Claude (laptop)",
                 "fallback_runtime_id": "fallback-1", "fallback_runtime_name": "Claude (server)",
             },
-            "Distill Agent": {
+            "Session Summary": {
                 "primary_runtime_id": "primary-1", "primary_runtime_name": "Claude (laptop)",
                 "fallback_runtime_id": "fallback-1", "fallback_runtime_name": "Claude (server)",
             },
@@ -159,7 +159,7 @@ class AgentEnvRuleTests(unittest.TestCase):
         overlay.write_text(json.dumps({"runtime_policy": policy}), encoding="utf-8")
         agents = [
             {"id": "e-1", "name": "Engineer"},
-            {"id": "d-1", "name": "Distill Agent"},
+            {"id": "d-1", "name": "Session Summary"},
             {"id": "v-1", "name": "Keeper"},
         ]
         written = {}
@@ -191,7 +191,7 @@ class AgentEnvRuleTests(unittest.TestCase):
             with self.assertRaises(SystemExit) as raised:
                 tfs.main()
         self.assertEqual(raised.exception.code, 0, out.getvalue())
-        self.assertNotIn("d-1", written, "Distill Agent 不应被写入 TFS 环境变量")
+        self.assertNotIn("d-1", written, "Session Summary 不应被写入 TFS 环境变量")
         self.assertEqual(json.loads(written["v-1"]["RONDO_RUNTIME_POLICY"]), policy)
         self.assertIn("[OK  ] Keeper | 首次写入 RONDO_RUNTIME_POLICY", out.getvalue())
 
