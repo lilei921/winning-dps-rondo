@@ -1,3 +1,0 @@
-$ C:/Users/lilei/.multica/bin/multica.exe issue get TEST-13 --workspace-id 60eb8cf4-31be-4a34-b744-8ef6a0bcf15d --output json
-$ C:/Users/lilei/.multica/bin/multica.exe issue metadata set 01a1d372-e8b3-7ebc-abe0-fe6d3aff8601 --key finalize.pending --value {"event_keys":["TEST-13#frame#3773#completed"],"recorded_at":"2026-11-13T06:20:03.539Z","prepared_change_ref":"m10-260986-runtime-recovery"} --type string --workspace-id 60eb8cf4-31be-4a34-b744-8ef6a0bcf15d --output json
-$ C:/Users/lilei/.multica/bin/multica.exe issue get TEST-13 --workspace-id 60eb8cf4-31be-4a34-b744-8ef6a0bcf15d --output json

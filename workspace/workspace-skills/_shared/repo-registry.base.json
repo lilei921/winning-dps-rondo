@@ -1,0 +1,6 @@
+{
+  "runtime": {
+    "multica_cli": "multica",
+    "rondo": "rondo"
+  }
+}

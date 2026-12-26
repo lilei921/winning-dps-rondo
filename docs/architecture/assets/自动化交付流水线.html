@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>自动化交付流水线 · 团队分享</title>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+<style>
+  :root { --ink:#1f2328; --sub:#57606a; --brand:#2563eb; --bg:#f6f8fa; --card:#fff; --line:#e5e7eb; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif; color:var(--ink); background:var(--bg); line-height:1.8; }
+  .layout { display:flex; max-width:1200px; margin:0 auto; }
+  nav { position:sticky; top:0; align-self:flex-start; width:230px; min-width:230px; height:100vh; overflow:auto; padding:28px 14px; border-right:1px solid var(--line); background:var(--card); font-size:13px; }
+  nav .logo { font-weight:700; font-size:15px; margin-bottom:14px; color:var(--brand); }
+  nav a { display:block; color:var(--sub); text-decoration:none; padding:5px 8px; border-radius:6px; }
+  nav a:hover { background:var(--bg); color:var(--ink); }
+  nav a.h1 { font-weight:600; color:var(--ink); margin-top:10px; }
+  main { flex:1; padding:40px 48px 80px; min-width:0; }
+  h1 { font-size:26px; border-bottom:2px solid var(--brand); padding-bottom:10px; margin-top:48px; }
+  h1:first-child { margin-top:0; }
+  h2 { font-size:20px; margin-top:36px; }
+  h3 { font-size:16px; margin-top:24px; }
+  .lead { background:#eef4ff; border-left:4px solid var(--brand); padding:14px 18px; border-radius:0 8px 8px 0; font-size:15px; }
+  table { border-collapse:collapse; width:100%; margin:16px 0; font-size:14px; background:var(--card); }
+  th,td { border:1px solid var(--line); padding:8px 12px; text-align:left; vertical-align:top; }
+  th { background:var(--bg); font-weight:600; }
+  code { background:#eff1f3; padding:1px 6px; border-radius:4px; font-size:13px; color:#b91c1c; }
+  .mermaid { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:20px; margin:16px 0; text-align:center; overflow-x:auto; }
+  .tip { background:#fffbeb; border:1px solid #f59e0b55; border-radius:8px; padding:10px 16px; font-size:14px; }
+  .ok { background:#f0fdf4; border:1px solid #22c55e44; border-radius:8px; padding:10px 16px; font-size:14px; }
+  .zones { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:16px 0; }
+  .zone { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 16px; font-size:14px; }
+  .zone b { color:var(--brand); }
+  .zone.full { grid-column:1 / -1; }
+  footer { color:var(--sub); font-size:12px; margin-top:60px; border-top:1px solid var(--line); padding-top:16px; }
+  @media (max-width:860px){ nav{display:none} main{padding:24px} }
+  @media print { nav{display:none} main{padding:0} body{background:#fff} .mermaid{page-break-inside:avoid} }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav>
+  <div class="logo">自动化交付流水线</div>
+  <a class="h1" href="#c1">第一章 · 自动化全景</a>
+  <a href="#s-logic">这套系统一句话</a>
+  <a href="#s-terms">术语速览</a>
+  <a href="#s-req">需求全流程</a>
+  <a href="#s-bug">Bug 全流程</a>
+  <a href="#s-env">运行环境与同步节奏</a>
+  <a href="#s-copies">三份拷贝</a>
+  <a href="#s-tags">标记速查表</a>
+  <a href="#s-shadow">影子状态联动</a>
+  <a href="#s-trouble">异常场景处理</a>
+  <a href="#s-trigger">触发入口全集</a>
+  <a href="#s-day">日常操作速查</a>
+  <a href="#s-redline">安全红线</a>
+  <a href="#s-faq1">FAQ（设计取舍）</a>
+  <a class="h1" href="#c2">第二章 · 团队看板</a>
+  <a href="#s-why">为什么标能当看板</a>
+  <a href="#s-zones">看板布局（四个区）</a>
+  <a href="#s-threshold">阈值与限制</a>
+  <a href="#s-faq">FAQ</a>
+</nav>
+<main>
+
+<h1 id="c1">第一章 · 自动化交付流水线全景</h1>
+
+<p class="lead" id="s-logic"><b>一句话看懂：</b>你在 TFS 上给工作项打个标，bot 就把它领走干活：分析、写码、提 PR；你只管两件事——<b>批方案和审 PR</b>；活干完后 TFS 单子和 Issue 自动收口。整个系统只有一个事实源：<b>TFS</b>，其他都是从它投影出来的"分身"。</p>
+
+<h2 id="s-terms">术语速览</h2>
+<table>
+<tr><th>术语</th><th>含义</th></tr>
+<tr><td><b>准入标</b> <code>AI-AUTO-DEV</code></td><td>你亲手打在 TFS 单上的"授权牌"：这活交给 bot 干。摘掉 = 收回授权</td></tr>
+<tr><td><b>bot 工作区</b></td><td>bot 干活的 Multica 工作区（multica-pro-bot），单在这边的分身叫 bot Issue</td></tr>
+<tr><td><b>bot 的角色分工</b></td><td>Wayfinder=准入评估（决定这活能不能自动干）、Analyst=写分析结论、Delivery Squad=开发小队、Bug Fix Agent=修 Bug 单兵</td></tr>
+<tr><td><b>人侧工作区</b></td><td>你自己的 Multica 工作区（lintao / lwm / dangbo / dengkai），里面的分身叫影子 Issue</td></tr>
+<tr><td><b>影子 Issue</b></td><td>TFS 单在你工作区的投影。你的看板、待办都来自它</td></tr>
+<tr><td><b>底标</b> <code>tfs.bot_state</code></td><td>影子 Issue 身上记的一个 metadata 键，写着"我上次镜像时 TFS 是什么标"。镜像逻辑全靠它判断变没变；没底标 = 从未镜像过</td></tr>
+<tr><td><b>认领</b></td><td>bot 把单从"待领"变"我接了"：打 multica:running 标 + 改派 AI003 + 写认领评论</td></tr>
+<tr><td><b>回派</b></td><td>bot 把单的「指派给」（AssignedTo）改回你本人——<b>回到你名下 = 轮到你动了</b></td></tr>
+<tr><td><b>收口</b></td><td>活干完的收尾：摘标、置已解决、回派、写完成评论</td></tr>
+<tr><td><b>审批桥</b></td><td>bot 和人之间的"批准传送带"：bot 送批 → 你批 → 桥放行继续干</td></tr>
+<tr><td><b>hold</b> <code>multica:hold</code></td><td>你的刹车键。打了它，bot 对该单一切动作停手，直到你摘掉</td></tr>
+<tr><td><b>升级</b> <code>multica:blocked</code></td><td>bot 卡住了：打 blocked 标 + 诊断评论 + 回派给你，等你处理</td></tr>
+<tr><td><b>接管</b></td><td>你不放心 bot，中途把活拿回来自己干</td></tr>
+<tr><td><b>镜像</b></td><td>双向同步：TFS 评论 → 影子（【TFS 镜像】）；你的影子评论 → TFS（批准/答复）</td></tr>
+</table>
+
+<h2 id="s-req">需求全流程（主链路）</h2>
+<div class="mermaid">
+flowchart TB
+  subgraph H["human 工作区（你）"]
+    U1["① 打准入标 AI-AUTO-DEV"]
+    U2["⑥ 批准（整行「批准」）<br/>或答复待定问题"]
+    U3["⑨ 审 PR：approve + 合并"]
+    U4["验收：TFS 单已解决"]
+  end
+  subgraph TFS["TFS（事实源）"]
+    T1[工作项带着标等你认领]
+  end
+  subgraph B["bot 工作区"]
+    B0["（或）每晚 19:30<br/>补标 autopilot 代打"]
+    B1["② 认领：打 multica:running 标<br/>改派 AI003 + 认领评论"]
+    B2["③ Wayfinder 准入评估<br/>eligible / needs_human / unsupported"]
+    B3["④ Analyst 出分析结论"]
+    B4["⑤ 送批：打 multica:review 标<br/>【bot 待批】评论 + 回派你"]
+    P9{"免批闸门？"}
+    B4A["⑥′ 免批生效：<br/>自动放行继续开发"]
+    B5["⑦ Squad 开发<br/>分支 feat/单号 → 提 PR"]
+    B6["⑧ 送审：打 multica:pr_review 标<br/>【bot 待审】评论 + 回派你"]
+    B7["⑩ finalize 收口：<br/>TFS 置已解决 + 摘标<br/>+ 回派你 + 完成评论"]
+  end
+  U1 --> T1 --> B1 --> B2 --> B3 --> B4 --> P9
+  B0 -.-> T1
+  P9 -.->|回派=轮到你批| U2
+  P9 -->|观察期内没人喊停| B4A
+  B4A --> B5
+  U2 -.->|批准后 bot 继续| B5
+  B5 --> B6
+  B6 -->|回派=轮到你审| U3
+  U3 -->|合并触发| B7 --> U4
+</div>
+<p><b>三个关键动作</b>（其余全自动）：</p>
+<table>
+<tr><th>时机</th><th>你要做的</th><th>信号</th></tr>
+<tr><td>第 ⑥ 步</td><td>TFS 评论<b>单独一行写「批准」</b>（多一个字都不算数）；不认可回<b>整行</b>「不批准：<原因>」或「分析不合理：<原因>」。在影子 Issue 里回评论效果一样（会反向镜像到 TFS）</td><td>单回到你名下 + multica:review 标</td></tr>
+<tr><td>第 ⑨ 步</td><td>PR 页面 approve + 完成合并</td><td>单回到你名下 + multica:pr_review 标</td></tr>
+<tr><td>全程任意时刻</td><td>想刹车：跟助理说「暂停 TFS 单号」</td><td>multica:hold 标</td></tr>
+</table>
+<p class="tip"><b>免批闸门（已启用）</b>：送批那一刻，系统先判断这单"够不够低风险"。判断标准不看前端/后端，看两条——<b>修缺陷的小改</b>：只动 1 个仓、不超过 200 行 / 10 个文件，且不碰高危区（路由、状态store、权限、SQL/迁移、依赖清单、配置文件等，一碰就必须人工）；<b>新做的东西</b>：只有"纯界面小改"可能免批——不超过 100 行 / 5 个文件、改动全部在页面/组件/样式目录内、验收标准写齐了；涉及逻辑、接口、权限的<b>永远人工</b>，前+后端都改的新需求也永远人工。免批不是直接开干：bot 写【bot 自动批准】评论后，<b>至少留 5 分钟观察期（初定值，后续按数据调整），到下一轮对账（≤15 分钟）时没人否决才放行</b>；你在窗内回<b>整行</b>「不批准：<原因>」→ 立即转人工，连续 2 次被否决系统整体停闸（熔断保护，须人工复位）。</p>
+
+<h2 id="s-bug">Bug 全流程（轻量专线）</h2>
+<div class="mermaid">
+flowchart TB
+  subgraph H["human 工作区（你）"]
+    U1["① 打准入标 AI-AUTO-DEV"]
+    U2["⑥ 审 PR：approve + 合并"]
+    U3["⑧ 验收：确认修复后<br/>手动把 TFS 单置已解决"]
+  end
+  subgraph TFS["TFS（事实源）"]
+    T1[工作项带着标等你认领]
+  end
+  subgraph B["bot 工作区"]
+    B0["（或）每晚 19:30<br/>补标 autopilot 代打"]
+    B1["② 认领：打 multica:running<br/>改派 AI003 + 认领评论"]
+    B2["③ 准入评估<br/>→ 交接 Bug Fix Agent"]
+    B3["④ 修复 → 分支 → PR"]
+    B3B["⑤ 送审：打 multica:pr_review 标<br/>【bot 待审】评论 + 回派你"]
+    B4["⑦ pr-status-sync 直跑收口：<br/>TFS 保持「活动」+ 摘 multica:running / pr_review<br/>+ 回派你 +【bot 交付完成】评论"]
+  end
+  U1 --> T1 --> B1
+  B0 -.-> T1
+  B1 --> B2 --> B3 --> B3B
+  B3B -->|回派=轮到你审| U2
+  U2 -->|合并触发| B4 --> U3
+</div>
+<table>
+<tr><th>环节</th><th>需求</th><th>独立 Bug</th></tr>
+<tr><td>谁来干</td><td>Delivery Squad（小队）</td><td>Bug Fix Agent（单兵）</td></tr>
+<tr><td>分析审批门</td><td><b>有</b>（送批 → 你批准才动手）</td><td><b>没有</b>，领了直接修</td></tr>
+<tr><td>送审前置</td><td>需要开发派发记录（dev.dispatch）</td><td>用修复事实（bug.delivery）替代</td></tr>
+<tr><td>谁执行收口</td><td>finalize 完整流程（含发布动作）</td><td>PR Status Sync <b>直跑</b>，跳过发布</td></tr>
+<tr><td>TFS 单终态</td><td>bot 置「已解决」</td><td><b>保持「活动」</b>，你验收后手动关</td></tr>
+<tr><td>完成评论</td><td>普通交付评论</td><td>首行固定<b>【bot 交付完成】</b>（这是给影子的信号弹）</td></tr>
+<tr><td>影子怎么 done</td><td>标消失 + TFS 终态</td><td>看到【bot 交付完成】评论就 done；你手动关单后也有终态兜底</td></tr>
+</table>
+<p class="tip"><b>为什么 Bug 不让 bot 关单？</b>修复算不算数要你验收。bot 把标、回派、评论都收拾干净，最后一下关单留给你。</p>
+
+<h2 id="s-env">运行环境与同步节奏</h2>
+<div class="mermaid">
+flowchart LR
+  subgraph PC["你的电脑"]
+    R1["rondo CLI<br/>全局安装"]
+    SEC["~/.multica/secrets/<br/>agent-env.json<br/>（各工作区身份+PAT）"]
+  end
+  subgraph PF["平台侧"]
+    W1["multica-pro-bot<br/>bot 工作区"]
+    W2["multica-pro-lintao / lwm /<br/>dangbo / dengkai<br/>人侧工作区（每人一个）"]
+  end
+  subgraph EXT["外部系统"]
+    TF[("TFS 2018<br/>工作项 + PR + 标记<br/>唯一事实源")]
+  end
+  R1 --> W1 & W2
+  SEC -.->|凭据供给| R1
+  W1 & W2 <-->|"TFS Sync 每 15 分钟轮询"| TF
+</div>
+<table>
+<tr><th>要点</th><th>说明</th></tr>
+<tr><td>每个工作区一个身份</td><td>bot 工作区用 bot 账号（AI003），你的工作区用你本人的凭据，凭据只存在本机，不进仓库</td></tr>
+<tr><td>同步靠轮询，不是实时</td><td>每 <b>15 分钟</b>对一轮账。你在 TFS 批了"批准"，最坏 15 分钟后 bot 才知道；等不及可找管理员手动跑一轮</td></tr>
+<tr><td>两边各管各的</td><td>bot 工作区管认领和干活，你的工作区管投影和镜像，互不越界</td></tr>
+</table>
+
+<h2 id="s-copies">三份拷贝：TFS 工作项 · bot Issue · 影子 Issue</h2>
+<p>同一个工作项，系统里有三份拷贝，靠 metadata 键对上号：</p>
+<div class="mermaid">
+flowchart LR
+  subgraph TF["TFS"]
+    T["TFS 工作项<br/>System.Id = 272xxx<br/>AssignedTo / State / Tags"]
+  end
+  subgraph BW["bot 工作区"]
+    BI["bot Issue<br/>tfs.id = 272xxx<br/>tfs.assignee = 你的回寄地址"]
+  end
+  subgraph YW["你的工作区"]
+    SI["影子 Issue<br/>tfs.id = 272xxx<br/>tfs.bot_state = 底标"]
+  end
+  T <-->|"bot 侧 sync 投影"| BI
+  T <-->|"人侧 sync 投影"| SI
+</div>
+<table>
+<tr><th>拷贝</th><th>在哪</th><th>干嘛用</th></tr>
+<tr><td><b>TFS 工作项</b></td><td>TFS（唯一事实源）</td><td>你只信它。状态、标记、经办人都在这里</td></tr>
+<tr><td><b>bot Issue</b></td><td>bot 工作区（multica-pro-bot）</td><td>bot 的执行现场，人不用碰</td></tr>
+<tr><td><b>影子 Issue</b></td><td>你的工作区（lintao / lwm / dangbo / dengkai）</td><td>TFS 单在你这边的投影，你的看板待办都来自它，状态自动跟着 TFS 走</td></tr>
+</table>
+<table>
+<tr><th>metadata 键</th><th>记在哪</th><th>干嘛用</th></tr>
+<tr><td><code>tfs.id</code></td><td>两个 Issue 都有</td><td>对号：这个 Issue 对应 TFS 哪个单</td></tr>
+<tr><td><code>tfs.assignee</code></td><td>bot Issue</td><td><b>回寄地址</b>——bot 送批/送审/升级时回派给谁</td></tr>
+<tr><td><code>tfs.bot_state</code></td><td>影子 Issue</td><td>底标：上次镜像时的 TFS 标，镜像逻辑全靠它判断"变没变"</td></tr>
+<tr><td><code>tfs.comments_mirrored</code> 等</td><td>影子 Issue</td><td>水印：评论镜像到第几条了，防止重复发</td></tr>
+</table>
+<p class="tip">原则：<b>分身不产生独立状态</b>。影子不对劲，先查 TFS 上标对不对。</p>
+
+<h2 id="s-tags">标记速查表（谁打谁摘）</h2>
+<table>
+<tr><th>标</th><th>含义</th><th>谁打</th><th>谁摘</th><th>注意事项</th></tr>
+<tr><td><code>AI-AUTO-DEV</code></td><td>授权 bot 干</td><td>你 / 19:30 补标</td><td>你（摘掉=收回授权）</td><td>—</td></tr>
+<tr><td><code>multica:running</code></td><td>bot 持有中（互斥锁）</td><td>bot 认领时</td><td>bot 收口/退出时</td><td>别手摘（除非接管）</td></tr>
+<tr><td><code>multica:review</code></td><td>分析完等你批</td><td>bot 送批时</td><td>审批桥放行时自摘</td><td><b>千万别手摘</b>（摘了桥就瞎了，项变孤儿）</td></tr>
+<tr><td><code>multica:question</code></td><td>有待定问题等你答</td><td>bot（送批前的待定守卫）</td><td>答复镜像通道自摘</td><td>别手摘</td></tr>
+<tr><td><code>multica:pr_review</code></td><td>PR 等你审</td><td>bot 送审时</td><td>合并收口 / 升级 / 接管时 bot 摘</td><td>别手摘，审 PR 去 PR 页面</td></tr>
+<tr><td><code>multica:blocked</code></td><td>bot 卡住等你救</td><td>bot 升级时</td><td><b>你</b>处理完摘（可重打准入标）</td><td>—</td></tr>
+<tr><td><code>multica:hold</code></td><td>你的刹车</td><td>你（跟助理说"暂停 TFS 单号"）</td><td>你（"恢复 TFS 单号"）</td><td>—</td></tr>
+</table>
+<p class="ok">一句话：<b>带 multica: 前缀的标都由 bot 自动管理，你只碰两个——blocked（你摘）和 hold（你打你摘）。</b></p>
+
+<h2 id="s-shadow">影子 Issue 状态联动规则</h2>
+<p>你工作区的 reconcile 每 15 分钟对一轮账，规则就三句话：</p>
+<div class="mermaid">
+flowchart LR
+  subgraph TG["TFS 标"]
+    R["multica:review"]
+    Q["multica:question"]
+    P["multica:pr_review"]
+    H["multica:hold"]
+    X["multica:blocked"]
+  end
+  subgraph SS["影子状态"]
+    R2["in_review"]
+    Q2["in_review"]
+    P2["pr_review"]
+    H2["on_hold"]
+    X2["blocked"]
+  end
+  R -.-> R2
+  Q -.-> Q2
+  P -.-> P2
+  H -.-> H2
+  X -.-> X2
+</div>
+<table>
+<tr><th>规则</th><th>说明</th></tr>
+<tr><td><b>标 → 状态</b></td><td>TFS 上有什么标，影子就拨什么状态（对照见上图）。multica:running 不拨状态，只记成底标哨兵</td></tr>
+<tr><td><b>评论 → 影子</b></td><td>bot 在 TFS 写的里程碑评论（【bot 认领】【bot 待批】【bot 待审】【bot 升级】【bot 交付完成】……），下轮以【TFS 镜像】前缀搬进影子。<b>镜像块只读，要表态请另发新评论</b></td></tr>
+<tr><td><b>收口 → done</b></td><td>需求看"标消失 + TFS 终态"，Bug 看【bot 交付完成】评论（或你手动关单）。拨 done 后摘底标，影子退役，全程你不用碰它</td></tr>
+</table>
+<p class="ok">两个保护：<b>你动过状态的影子，bot 永远不再碰</b>（人优先）；带底标的影子只拨镜像自己立起来的状态，不覆盖你手拨的。</p>
+
+<h2 id="s-trouble">异常场景处理</h2>
+<table>
+<tr><th>岔子</th><th>怎么办</th></tr>
+<tr><td>想暂停某单</td><td>跟助理说「暂停 TFS 单号」，bot 一切动作停（已经开工的活会让它跑完，不中途掐断）；「恢复」后继续</td></tr>
+<tr><td>bot 卡住（multica:blocked）</td><td>看【bot 升级】诊断评论 → 处理 → 摘掉 blocked 标，下轮自动接续（不用重打准入标，重打也没坏处）</td></tr>
+<tr><td>想自己干</td><td>在影子 Issue 上点「准入」即接管（或跟助理说「这单我自己干」）：bot 三连——摘 multica:running+review → 回派你 → 现场评论，之后永不再碰</td></tr>
+<tr><td>PR 不想要了</td><td>PR 页面 abandon，bot 自动升级：打 multica:blocked + 摘 pr_review +【bot 升级】诊断评论 + 回派你</td></tr>
+<tr><td>批准超时没人理</td><td>超时升级，同 multica:blocked 处理</td></tr>
+</table>
+<p class="ok">三个"永远"：<b>回派到你名下 = 轮到你动</b>（先看评论里 bot 说了什么）；<b>blocked 恢复不用重打准入标</b>（摘 blocked 标就行）；<b>multica:hold 只拦新动作、不掐断已开工的活</b>，要立即停止得找管理员 cancel-task。</p>
+
+<h2 id="s-trigger">触发入口全集</h2>
+<table>
+<tr><th>你做的事</th><th>谁接棒</th><th>多久生效</th></tr>
+<tr><td>TFS 打 <code>AI-AUTO-DEV</code></td><td>bot 侧 sync → 认领</td><td>≤15 分钟</td></tr>
+<tr><td>（忘了打标）</td><td>补标 autopilot</td><td>每晚 19:30</td></tr>
+<tr><td>评论整行「批准」/「不批准」</td><td>审批桥扫描</td><td>≤15 分钟</td></tr>
+<tr><td>（免批）观察期内回整行「不批准：<原因>」</td><td>审批桥 → 转人工 + 计熔断</td><td>≤15 分钟</td></tr>
+<tr><td>影子 Issue 里回评论（批准/答复）</td><td>反向镜像 → 审批桥</td><td>≤15 分钟</td></tr>
+<tr><td>影子评论（待定问题的答复）</td><td>mirror-answer → TFS</td><td>≤15 分钟</td></tr>
+<tr><td>PR 页 approve + 合并</td><td>PR Status Sync → finalize</td><td>≤15 分钟</td></tr>
+<tr><td>PR 页 abandon</td><td>PR Status Sync → 自动升级</td><td>≤15 分钟</td></tr>
+<tr><td>跟助理说「暂停/恢复 TFS 单号」</td><td><code>rondo tfs hold</code></td><td>立即</td></tr>
+<tr><td>影子 Issue 点「准入」（即接管）</td><td>takeover 三连</td><td>立即</td></tr>
+<tr><td>手动跑 <code>rondo tfs reconcile-workitem --id &lt;单号&gt;</code></td><td>人侧 reconcile</td><td>立即</td></tr>
+</table>
+
+<h2 id="s-day">日常操作速查</h2>
+<table>
+<tr><th>看到影子状态</th><th>含义</th><th>动作</th></tr>
+<tr><td><code>in_review</code></td><td>等你批方案</td><td>进 TFS 看【bot 待批】，回整行「批准」</td></tr>
+<tr><td><code>pr_review</code></td><td>等你审 PR</td><td>点 PR 链接 approve + 合并</td></tr>
+<tr><td><code>blocked</code></td><td>等你救场</td><td>看诊断评论，处理完摘标</td></tr>
+<tr><td><code>on_hold</code></td><td>你自己刹停的单</td><td>想继续：跟助理说「恢复 TFS 单号」</td></tr>
+</table>
+<p>白天随时：想刹车说「暂停 TFS 单号」；想自己干就在影子上走接管。<b>Bug 修完后</b>：确认没问题，把 TFS 单置「已解决」，影子自动 done。</p>
+<p class="tip"><b>永远不用做的</b>：手摘 multica:review / pr_review / question 标；直接改 bot Issue；回复【TFS 镜像】评论（没用，另发一条）。</p>
+
+<h2 id="s-redline">安全红线</h2>
+<table>
+<tr><th>红线</th><th>为什么</th></tr>
+<tr><td>凭据（PAT）严格保密</td><td>不进聊天记录、不截图外发；怀疑泄露立刻上报，吊销重建</td></tr>
+<tr><td>人不改 bot Issue，bot 不改你手拨过的影子</td><td>两边越界都会打乱镜像逻辑</td></tr>
+<tr><td>影子上的整行「批准」是正式审批</td><td>与在 TFS 上书写具有同等效力，不要发「批准」二字做测试</td></tr>
+<tr><td>不要给历史遗留单补标</td><td>尤其给老 Bug 补 multica:pr_review，会把影子卡死在 pr_review 状态</td></tr>
+<tr><td>发现署名串号立刻上报</td><td>比如 bot 的提交挂在你名下——串号按事故处理</td></tr>
+</table>
+
+<h2 id="s-faq1">FAQ（设计取舍）</h2>
+<table>
+<tr><th>问</th><th>答</th></tr>
+<tr><td>为什么 TFS 是事实源，平台不算吗？</td><td>你只信 TFS。平台是 bot 的执行现场，但所有需要你决策的事都回写到 TFS（评论、标、回派）。哪天平台挂了，TFS 上的单子照样能看懂、能手工继续。</td></tr>
+<tr><td>为什么 15 分钟轮询，不搞实时推送？</td><td>轮询简单可靠、幂等可重入。实时推送（service hooks）评估过，属于增强不是必需，等轮询跑稳了再说。</td></tr>
+<tr><td>影子的负责人为什么永远是 Wayfinder，不改派给我？</td><td>底标判定靠"负责人=准入 Agent"来识别无底标影子，这是镜像逻辑的地基。你的待办靠<b>状态栏</b>（in_review / pr_review / blocked）表达，不靠改派。</td></tr>
+<tr><td>为什么 Bug 修完不把 TFS 单关掉？</td><td>修复是否算数要你验收。bot 把能收的都收了（标、回派、评论），最后一下关单留给你。</td></tr>
+<tr><td>自动批准靠谱吗？</td><td>免批策略已启用：命中低风险档的单走「观察期内没人喊停」自动放行，其余一律人工。带熔断保护（连续 2 次被否决整体停闸，须人工复位），阈值会按实际运行数据持续校准。</td></tr>
+</table>
+
+<h1 id="c2">第二章 · 团队看板设计方案</h1>
+
+<p class="lead"><b>一句话：</b>bot 打的那些 multica:* 标，顺手就是现成的管理数据源。不用装新系统，用 TFS 自带的查询和仪表板，就能搭出「机器干了多少、人卡在哪、谁该动没动」的团队看板。</p>
+
+<h2 id="s-why">为什么标能当看板用</h2>
+<p>TFS 单的「状态」栏很粗（活动/已解决），回答不了<b>卡在谁手里、卡在哪一环</b>。标补上这根轴：</p>
+<table>
+<tr><th>标</th><th>含义</th><th>当前责任方</th></tr>
+<tr><td><code>multica:running</code></td><td>bot 正在干</td><td>机器</td></tr>
+<tr><td><code>multica:review</code> / <code>question</code> / <code>pr_review</code> / <code>blocked</code></td><td>等批 / 等答 / 等审 / 等救</td><td><b>人</b></td></tr>
+<tr><td><code>multica:hold</code></td><td>人为刹停</td><td>人</td></tr>
+<tr><td><code>AI-PR-CHECK</code></td><td>PR 已合并，等验收</td><td><b>人</b></td></tr>
+</table>
+<p>叠加自动化纪律「<b>回派到你名下 = 轮到你动</b>」：<b>标 = 卡在哪个环节，AssignedTo = 卡在谁身上</b>。两个条件一组合，管理视图全能拼出来。</p>
+
+<h2 id="s-zones">看板布局（四个区）</h2>
+<div class="zones">
+  <div class="zone full"><b>A 区 · 大盘数字</b>：7 个磁贴排一行——bot 在干 / 等人批 / 等人答 / 等人审 / 等救场 / 刹停 / 待验收。四个「等人」之和 = 人侧待办合计。</div>
+  <div class="zone"><b>B 区 · 滞留清单</b>：待批超 2 天、待审 PR 超 1 天、救场超 1 天的单子，按负责人分组。晨会扫一眼，当场分清该谁动。</div>
+  <div class="zone"><b>C 区 · 负载矩阵</b>：「等人事项 × 人」分布图 + 本周交付量。谁积压、压在哪一环，事实说话。</div>
+  <div class="zone full"><b>D 区 · 例外与风险</b>：孤儿单（打了授权标一天没动静）、刹车忘松（multica:hold 超 3 天）、Bug 验收超期（修完 3 天没人关单）。</div>
+</div>
+
+<h3>A 区明细</h3>
+<table>
+<tr><th>磁贴</th><th>数的是什么</th><th>管理含义</th></tr>
+<tr><td>bot 在干</td><td>带 <code>multica:running</code></td><td>自动化正在消化的工作量</td></tr>
+<tr><td>等人批 / 答 / 审</td><td>带 multica:review / multica:question / multica:pr_review</td><td>人侧瓶颈，持续上涨=人侧产能不足</td></tr>
+<tr><td>等救场</td><td>带 <code>multica:blocked</code></td><td>健康度红灯，平时应该是 0</td></tr>
+<tr><td>人工刹停</td><td>带 <code>multica:hold</code></td><td>防止忘了松刹车</td></tr>
+<tr><td>待验收</td><td>带 <code>AI-PR-CHECK</code></td><td>验收积压：PR 合了人还没确认</td></tr>
+</table>
+
+<h2 id="s-threshold">阈值初值与两个限制</h2>
+<table>
+<tr><th>参数</th><th>初值</th><th>逻辑</th></tr>
+<tr><td>待批超期</td><td>2 天</td><td>批方案要读分析结论，给足阅读时间</td></tr>
+<tr><td>待审 PR 超期</td><td>1 天</td><td>PR 挂着不合，整条线都在等</td></tr>
+<tr><td>救场超期</td><td>1 天</td><td>红灯过夜就该有人问</td></tr>
+<tr><td>刹停 / 验收超期</td><td>3 天</td><td>提醒性质，别成骚扰</td></tr>
+</table>
+<p class="tip">① 趋势类图表（周期走势、升级率）TFS 原生做不了，需另写小脚本翻历史，v1 不做；② 图表能否按标分组搭的时候实测，不行就降级为「每标一个磁贴 + 按人清单」，信息不丢。</p>
+
+<h2 id="s-faq">FAQ</h2>
+<table>
+<tr><th>问</th><th>答</th></tr>
+<tr><td>要开发吗？</td><td>不用。TFS 自带查询 + 仪表板部件，半天搭完。</td></tr>
+<tr><td>数据准吗？</td><td>标是 bot 干活的必经动作（认领必打、收口必摘），机器打的标比人填的字段靠谱。</td></tr>
+<tr><td>免批功能会影响看板吗？</td><td>口径不变——免批只省掉"你批"的动作，标照样打照样摘；观察期内的免批单仍带 <code>multica:review</code>，计入「等人批」磁贴。</td></tr>
+</table>
+</main>
+</div>
+<script>
+  mermaid.initialize({ startOnLoad:true, theme:"default", flowchart:{ htmlLabels:true, curve:"basis" } });
+</script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+{
+  "policy_version": "1.0.0",
+  "enabled": true,
+  "notes": "D9 分析审批门自动批策略（docs/plans/bot-auto-run/共享工作区bot自动跑-分析审批门自动批落地方案.md）。enabled=false = 影子模式：review-request 照常走人工门，评论附影子判定行供校准；≥2 周影子数据比对后调阈值再翻 true。阈值均为初值待校准。依赖清单/lock 文件在 denylist——F5/B8（依赖小版本）v1 实际转人工，后续可拆『构建配置不含依赖清单』子档。",
+  "tiers": {
+    "corrective": { "max_repos": 1, "max_lines": 200, "max_files": 10 },
+    "ui_minor": { "max_repos": 1, "max_lines": 100, "max_files": 5, "require_acceptance_criteria": true, "force_verify_agent": false }
+  },
+  "paths": {
+    "ui_allowlist": [
+      "src/views/**",
+      "src/components/**",
+      "src/styles/**",
+      "src/pages/**",
+      "src/assets/**"
+    ],
+    "denylist": [
+      "**/router/**",
+      "**/routes/**",
+      "**/store/**",
+      "**/stores/**",
+      "**/permission*",
+      "**/auth/**",
+      "**/migration/**",
+      "**/migrations/**",
+      "**/*.sql",
+      "**/styles/variables*",
+      "**/styles/theme*",
+      "**/application*.yml",
+      "**/application*.yaml",
+      "**/pom.xml",
+      "**/package.json",
+      "**/pnpm-lock.yaml",
+      "**/package-lock.json",
+      "**/yarn.lock",
+      "**/Dockerfile",
+      "**/.github/**",
+      "**/*.env*"
+    ]
+  },
+  "veto_window": {
+    "minutes": 5
+  },
+  "kill_switch": { "consecutive_vetoes": 2 }
+}

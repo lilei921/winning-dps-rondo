@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "role": "human",
+  "require": [],
+  "forbid": ["service_account", "admission_tag"],
+  "notes": "个人工作区：查询回落 base 的 @me；不含 bot 物件（service_account/admission_tag）；tag_batch 仅支持显式 tag 形态（禁 assignees），补标范围固定 AssignedTo=@me，tag 值须等于 base admission.tag；approval_mirror_map 按成员配置。"
+}

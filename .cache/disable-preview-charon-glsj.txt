@@ -1,0 +1,13 @@
+Mode: DRY RUN | workspace: 65b8f2ac-dbb0-48a6-b25c-3701be20f9d6
+Selected agents: 4
+[SKIP] Delivery Lead: HTTP 503 (POST /api/runtimes/f8614813-39f0-4aca-816b-49d851c411b4/local-skills): {"error":"runtime is offline"}
+
+[SKIP] Workitem Analyst: HTTP 503 (POST /api/runtimes/f8614813-39f0-4aca-816b-49d851c411b4/local-skills): {"error":"runtime is offline"}
+
+
+Summary: planned=0, changed=0, skipped_agents=0, failures=4
+Dry-run only. Add --apply to save these changes.
+[FAIL] Agent Mika [e22093cd-e02a-4e18-822c-46258e187843]: HTTP 503 (POST /api/runtimes/f8614813-39f0-4aca-816b-49d851c411b4/local-skills): {"error":"runtime is offline"}
+
+[FAIL] Agent Performance-Engineer [47d365d7-5885-4222-85b8-ee63a2394c82]: HTTP 503 (POST /api/runtimes/53a7143b-3e4d-4a59-92e2-e8b819ee10a0/local-skills): {"error":"runtime is offline"}
+

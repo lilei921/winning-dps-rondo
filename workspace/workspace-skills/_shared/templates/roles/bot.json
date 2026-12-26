@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "role": "bot",
+  "tfs_query_template": [
+    "SELECT [System.Id], [System.WorkItemType], [System.Title], [System.AssignedTo],",
+    "       [System.State], [System.Tags], [System.CreatedDate], [System.ChangedDate]",
+    "FROM workitems",
+    "WHERE [System.WorkItemType] IN ('需求','Bug')",
+    "  AND [System.State] IN ('已建议','已分析','活动')",
+    "  AND [System.Tags] CONTAINS '{{admission_tag}}'",
+    "  AND [System.AssignedTo] IN ({{assignees}})",
+    "  AND [System.Tags] NOT CONTAINS 'multica:hold'",
+    "  AND [System.Tags] NOT CONTAINS 'multica:blocked'",
+    "ORDER BY [System.ChangedDate]"
+  ],
+  "require": ["role", "service_account", "admission_tag", "tag_batch.assignees"],
+  "forbid": ["approval_mirror_map"],
+  "tag_batch_tag_from": "admission_tag",
+  "notes": "准入标单一事实源：查询 CONTAINS 与补标 tag 同源（改 admission_tag 一处生效）；查询 AssignedTo 与补标名单同源（tag_batch.assignees），空名单渲染为不可能命中的哨兵 = 待配零写入。"
+}

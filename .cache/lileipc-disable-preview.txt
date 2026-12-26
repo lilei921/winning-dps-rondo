@@ -1,0 +1,53 @@
+Mode: DRY RUN | workspace: a9469044-700c-4206-80d2-b39bad65de56
+[FAIL] Agent Delivery Lead [3c1c3ac1-a922-4e7b-abdf-07a6268398a3]: HTTP 503 (POST /api/runtimes/15b27db6-56bc-401c-8491-84dcda80eed1/local-skills): {"error":"runtime is offline"}
+
+Selected agents: 8
+
+Agent: Wayfinder Agent [3068117f-163c-4ba9-86bf-fae3bfc1f6bf]
+  Runtime: a35e3e28-0fd8-44d3-b39c-af9eb326e4bf | discovered: 27 | to disable: 0
+
+Agent: Workitem Analyst [46e4b7dd-d186-470e-beb3-2c2d322871e1]
+  Runtime: a35e3e28-0fd8-44d3-b39c-af9eb326e4bf | discovered: 27 | to disable: 27
+  [PREVIEW] disable agent-browser (provider:agent-browser)
+  [PREVIEW] disable chrome-devtools-mcp:a11y-debugging (plugin:chrome-devtools-mcp:a11y-debugging)
+  [PREVIEW] disable chrome-devtools-mcp:chrome-devtools (plugin:chrome-devtools-mcp:chrome-devtools)
+  [PREVIEW] disable chrome-devtools-mcp:chrome-devtools-cli (plugin:chrome-devtools-mcp:chrome-devtools-cli)
+  [PREVIEW] disable chrome-devtools-mcp:cookie-debugging (plugin:chrome-devtools-mcp:cookie-debugging)
+  [PREVIEW] disable chrome-devtools-mcp:debug-optimize-lcp (plugin:chrome-devtools-mcp:debug-optimize-lcp)
+  [PREVIEW] disable chrome-devtools-mcp:memory-leak-debugging (plugin:chrome-devtools-mcp:memory-leak-debugging)
+  [PREVIEW] disable chrome-devtools-mcp:troubleshooting (plugin:chrome-devtools-mcp:troubleshooting)
+  [PREVIEW] disable claude-code-setup:claude-automation-recommender (plugin:claude-code-setup:claude-automation-recommender)
+  [PREVIEW] disable codex-teammate (universal:codex-teammate)
+  [PREVIEW] disable codex:codex-cli-runtime (plugin:codex:codex-cli-runtime)
+  [PREVIEW] disable codex:codex-result-handling (plugin:codex:codex-result-handling)
+  [PREVIEW] disable codex:gpt-5-4-prompting (plugin:codex:gpt-5-4-prompting)
+  [PREVIEW] disable defuddle (universal:defuddle)
+  [PREVIEW] disable excalidraw-diagram (universal:excalidraw-diagram)
+  [PREVIEW] disable find-skills (universal:find-skills)
+  [PREVIEW] disable frontend-design:frontend-design (plugin:frontend-design:frontend-design)
+  [PREVIEW] disable json-canvas (universal:json-canvas)
+  [PREVIEW] disable mermaid-visualizer (universal:mermaid-visualizer)
+  [PREVIEW] disable obsidian-bases (provider:obsidian-bases)
+  [PREVIEW] disable obsidian-canvas-creator (universal:obsidian-canvas-creator)
+  [PREVIEW] disable obsidian-cli (provider:obsidian-cli)
+  [PREVIEW] disable obsidian-markdown (provider:obsidian-markdown)
+  [PREVIEW] disable playwright-cli (provider:playwright-cli)
+  [PREVIEW] disable summarize-ai-work-week (provider:summarize-ai-work-week)
+  [PREVIEW] disable tfs-commit-linker (provider:tfs-commit-linker)
+  [PREVIEW] disable weekly-commit-summary (provider:weekly-commit-summary)
+
+Agent: TFS Sync Agent [ecdbd930-275c-4fa5-b27f-b1f2ab08a0fe]
+  Runtime: a35e3e28-0fd8-44d3-b39c-af9eb326e4bf | discovered: 27 | to disable: 0
+
+Agent: PR Status Sync Agent [34986774-e980-4695-816b-4266a25a86c9]
+  Runtime: a35e3e28-0fd8-44d3-b39c-af9eb326e4bf | discovered: 27 | to disable: 0
+[SKIP] Mika: HTTP 503 (POST /api/runtimes/15b27db6-56bc-401c-8491-84dcda80eed1/local-skills): {"error":"runtime is offline"}
+
+[SKIP] Bug Fix Agent: HTTP 503 (POST /api/runtimes/15b27db6-56bc-401c-8491-84dcda80eed1/local-skills): {"error":"runtime is offline"}
+
+
+Agent: Engineer [f3d2ba4b-ca63-4b76-b7eb-afe7cd43bf21]
+  Runtime: a35e3e28-0fd8-44d3-b39c-af9eb326e4bf | discovered: 27 | to disable: 0
+
+Summary: planned=27, changed=0, skipped_agents=0, failures=3
+Dry-run only. Add --apply to save these changes.

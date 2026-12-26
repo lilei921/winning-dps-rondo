@@ -1,0 +1,4 @@
+workspace-skills/_shared/workspaces/
+workspace-skills/*/config/repo-registry.json
+workspace-skills/*/config/sync-config.json
+workspace-skills/*/config/auto-approval-policy.json

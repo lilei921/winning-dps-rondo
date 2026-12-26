@@ -1,0 +1,54 @@
+﻿total items: 110
+command executions: 30
+
+=== TIMELINE ===
+ 1 12:09:00   0.286 "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -Command "Get-Content 'D:/Multica/default/winning-lil-b39bad  [exit=None status=completed]
+ 2 12:09:00   0.278 "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -Command "Get-Content 'D:/Multica/default/winning-lil-b39bad  [exit=None status=completed]
+ 3 12:09:00   0.636 "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -Command '& "$env:MULTICA_CLI_PATH" autopilot get ba14e806-e  [exit=None status=completed]
+ 4 12:09:06   0.236 "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -Command 'Get-ChildItem -Path . -Filter repo-registry.json -  [exit=None status=completed]
+ 5 12:09:12    0.18 "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -Command 'Get-ChildItem -Force | Select-Object Mode,Name,Ful  [exit=None status=completed]
+ 6 12:09:12   0.442 "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -Command '& "$env:MULTICA_CLI_PATH" --help'  [exit=None status=completed]
+ 7 12:09:16   0.168 "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -Command 'Get-ChildItem -Force -Recurse | Select-Object Full  [exit=None status=completed]
+ 8 12:09:23  21.608 "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -Command '& "$env:MULTICA_CLI_PATH" repo checkout '"'http://  [exit=None status=completed]
+ 9 12:09:49   0.216 RONDO -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source'  [exit=None status=completed]
+10 12:09:57   0.293 "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -Command "rg --files -g '*repo*registry*' -g '"'!node_module  [exit=None status=completed]
+11 12:09:57   0.284 "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -Command 'Get-ChildItem -Force | Select-Object Name,Mode'  [exit=None status=completed]
+12 12:09:57   0.673 RONDO pr reconcile-status --help'  [exit=None status=failed]
+13 12:10:03   0.708 RONDO --help'  [exit=None status=completed]
+14 12:10:03   2.211 "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -Command "rg -n --hidden 'repo-registry\.json|repo_registry'  [exit=None status=completed]
+15 12:10:11   1.329 "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -Command "Get-ChildItem -Path 'D:/Multica/default' -Filter r  [exit=None status=failed]
+16 12:10:17   0.271 "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -Command '& "$env:MULTICA_CLI_PATH"'  [exit=None status=completed]
+17 12:10:18   0.235 "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -Command "Get-Content 'D:/Multica/default/winning-lil-b39bad  [exit=None status=completed]
+18 12:10:22   2.248 RONDO pr reconcile-status --config 'D:/Multica/default/winning-lil-b39bad65de56/task-352455e42d54/codex-home/skills/  [exit=None status=completed]
+19 12:10:30   0.239 "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -Command '& "$env:MULTICA_CLI_PATH" issue get LEI-49 --outpu  [exit=None status=completed]
+20 12:11:50    0.14 GIT -ErrorAction SilentlyContinue | Select-Object Id,CPU,StartTime,Path; Get-ChildItem -Force 'D:/Multica/default/  [exit=None status=completed]
+21 12:12:40    0.14 GIT -ErrorAction SilentlyContinue | Select-Object Id,CPU,StartTime; Get-ChildItem -Path 'D:/Multica/default/winnin  [exit=None status=completed]
+22 12:13:31   0.743 "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -Command 'Get-CimInstance Win32_Process | Where-Object { $_.  [exit=None status=completed]
+23 12:13:52   0.153 GIT -ErrorAction SilentlyContinue | Select-Object Id,CPU,StartTime'  [exit=None status=completed]
+24 12:14:56   0.742 GIT -ErrorAction SilentlyContinue | Select-Object Id,CPU; Get-CimInstance Win32_Process | Where-Object { $_.Proces  [exit=None status=completed]
+25 12:16:01   0.177 GIT -ErrorAction SilentlyContinue | Select-Object Id,CPU'  [exit=None status=completed]
+26 12:16:29    0.13 GIT -ErrorAction SilentlyContinue | Select-Object Id,CPU'  [exit=None status=completed]
+27 12:17:04   0.949 GIT -ErrorAction SilentlyContinue | Select-Object Id,CPU'  [exit=None status=completed]
+28 12:10:35  396.46 RONDO delivery root-clone --issue LEI-49 --config 'D:/Multica/default/winning-lil-b39bad65de56/task-352455e42d54/cod  [exit=None status=completed]
+29 12:17:17  17.382 RONDO delivery finalize --phase prepare --issue LEI-49 --config 'D:/Multica/default/winning-lil-b39bad65de56/task-35  [exit=None status=completed]
+30 12:17:40   8.742 RONDO tfs writeback --issue LEI-49 --config 'D:/Multica/default/winning-lil-b39bad65de56/task-352455e42d54/codex-hom  [exit=None status=completed]
+
+=== TOP 15 BY DURATION ===
+  396.5s 12:10:35 RONDO delivery root-clone --issue LEI-49 --config 'D:/Multica/default/winning-lil-b39bad65de56/task-352455e42d54/cod
+   21.6s 12:09:23 "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -Command '& "$env:MULTICA_CLI_PATH" repo checkout '"'http://
+   17.4s 12:17:17 RONDO delivery finalize --phase prepare --issue LEI-49 --config 'D:/Multica/default/winning-lil-b39bad65de56/task-35
+    8.7s 12:17:40 RONDO tfs writeback --issue LEI-49 --config 'D:/Multica/default/winning-lil-b39bad65de56/task-352455e42d54/codex-hom
+    2.2s 12:10:22 RONDO pr reconcile-status --config 'D:/Multica/default/winning-lil-b39bad65de56/task-352455e42d54/codex-home/skills/
+    2.2s 12:10:03 "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -Command "rg -n --hidden 'repo-registry\.json|repo_registry'
+    1.3s 12:10:11 "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -Command "Get-ChildItem -Path 'D:/Multica/default' -Filter r
+    0.9s 12:17:04 GIT -ErrorAction SilentlyContinue | Select-Object Id,CPU'
+    0.7s 12:13:31 "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -Command 'Get-CimInstance Win32_Process | Where-Object { $_.
+    0.7s 12:14:56 GIT -ErrorAction SilentlyContinue | Select-Object Id,CPU; Get-CimInstance Win32_Process | Where-Object { $_.Proces
+    0.7s 12:10:03 RONDO --help'
+    0.7s 12:09:57 RONDO pr reconcile-status --help'
+    0.6s 12:09:00 "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -Command '& "$env:MULTICA_CLI_PATH" autopilot get ba14e806-e
+    0.4s 12:09:12 "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -Command '& "$env:MULTICA_CLI_PATH" --help'
+    0.3s 12:09:57 "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -Command "rg --files -g '*repo*registry*' -g '"'!node_module
+
+=== ITEM TYPE COUNTS ===
+Counter({'reasoning': 72, 'commandExecution': 30, 'agentMessage': 7, 'userMessage': 1})

@@ -1,0 +1,370 @@
+﻿=== ALL LINES WITH RUN IDENTIFIERS ===
+136304 12:08:44.540 DBG task wakeup received component=daemon runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 task_id=01a20697-8f6d-7c66-a79e-352455e42d54
+136305 12:08:44.589 INF task received component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 target=""
+136306 12:08:44.589 INF task phase recorded component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 task_id=01a20697-8f6d-7c66-a79e-352455e42d54 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 task_phase=claimed phase_elapsed_ms=0 total_elapsed_ms=0
+136307 12:08:44.589 INF picked task component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 issue="" agent="PR Status Sync Agent" provider=codex
+136308 12:08:44.589 DBG task context component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 workspace_id=a9469044-700c-4206-80d2-b39bad65de56 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 agent_id=34986774-e980-4695-816b-4266a25a86c9 repos=1 project_id="" autopilot_run_id=01a20697
+136309 12:08:44.606 INF task phase recorded component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 task_id=01a20697-8f6d-7c66-a79e-352455e42d54 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 task_phase=prepare_started phase_elapsed_ms=16 total_elapsed_ms=16
+136310 12:08:44.653 INF task phase recorded component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 task_id=01a20697-8f6d-7c66-a79e-352455e42d54 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 task_phase=skills_ready phase_elapsed_ms=47 total_elapsed_ms=63
+136311 12:08:44.882 INF task phase recorded component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 task_id=01a20697-8f6d-7c66-a79e-352455e42d54 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 task_phase=environment_ready phase_elapsed_ms=229 total_elapsed_ms=293
+136312 12:08:44.936 DBG codex shell environment: wrote managed shell_environment_policy component=daemon config_path=D:\Multica\default\winning-lil-b39bad65de56\task-352455e42d54\codex-home\config.toml include_count=89
+136313 12:08:44.936 INF starting agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 provider=codex workdir=D:\Multica\default\winning-lil-b39bad65de56\task-352455e42d54\workdir model=gpt-6-luna resume_reachable=false
+136314 12:08:44.937 DBG invoking backend component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 provider=codex model=gpt-6-luna prompt_bytes=1031 custom_args=2 extra_args=0 mcp_config=false inline_system_prompt=false resume_session=false timeout=0s idle_watchdog=0s
+136316 12:08:45.098 INF codex lifecycle component=daemon phase=spawn task_id=01a20697-8f6d-7c66-a79e-352455e42d54 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 pid=42692 process_group=42692 cwd=D:\Multica\default\winning-lil-b39bad65de56\task-352455e42d54\workdir attempt=1 active_laun
+136317 12:08:45.098 INF task phase recorded component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 task_id=01a20697-8f6d-7c66-a79e-352455e42d54 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 task_phase=runtime_started phase_elapsed_ms=216 total_elapsed_ms=509
+136318 12:08:45.098 DBG backend started, draining messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+136319 12:08:45.098 INF codex lifecycle component=daemon phase=initialize_sent task_id=01a20697-8f6d-7c66-a79e-352455e42d54 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 pid=42692 attempt=1 active_launches=1
+136320 12:08:45.543 INF codex lifecycle component=daemon phase=initialize_response task_id=01a20697-8f6d-7c66-a79e-352455e42d54 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 pid=42692 attempt=1 latency=445ms
+136321 12:08:45.543 INF codex lifecycle component=daemon phase=thread_start_sent task_id=01a20697-8f6d-7c66-a79e-352455e42d54 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 pid=42692 attempt=1 active_launches=1 method=thread/start
+136325 12:08:48.081 INF codex lifecycle component=daemon phase=thread_start_response task_id=01a20697-8f6d-7c66-a79e-352455e42d54 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 pid=42692 attempt=1 active_launches=1 method=thread/start latency=2.537s latency_ms=2537
+136326 12:08:48.171 INF codex thread started component=daemon thread_id=01a20697-8eee-7a03-a2a9-2309bda1e998
+136327 12:08:48.171 INF codex turn/start sent component=daemon request_id=4 thread_id=01a20697-8eee-7a03-a2a9-2309bda1e998
+136341 12:08:54.948 INF task phase recorded component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 task_id=01a20697-8f6d-7c66-a79e-352455e42d54 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 task_phase=first_output_received phase_elapsed_ms=9849 total_elapsed_ms=10358
+136342 12:08:54.948 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text=我
+136343 12:08:54.957 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=1
+136376 12:08:55.544 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text="会先读取 PR 状态同步与收口 Skill 的流程要求，并查看这次 Autopilot 的配置，再按已核实的 PR"
+136377 12:08:55.606 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=2
+136386 12:08:55.860 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text="结果推进符合条件的 Issue 收口。"
+136387 12:08:56.108 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=3
+136391 12:09:00.868 INF task phase recorded component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 task_id=01a20697-8f6d-7c66-a79e-352455e42d54 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 task_phase=first_tool_use phase_elapsed_ms=5920 total_elapsed_ms=16279
+136392 12:09:00.868 INF tool #1: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+136395 12:09:00.885 INF tool #2: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+136398 12:09:00.912 INF tool #3: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+136400 12:09:01.107 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=3 last_seq=6
+136499 12:09:01.261 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=7 tool=exec_command call_id=exec-7cd9615d-9756-4db6-bde0-ca2eb09110e6
+136504 12:09:01.547 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=8 tool=exec_command call_id=exec-9cd847fa-e9ae-4b71-bc2b-004c957c6f95
+136506 12:09:01.627 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=2 last_seq=8
+136513 12:09:01.836 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=9 tool=exec_command call_id=exec-e1a23dd6-329e-4c49-a9a9-c6b722e9abb1
+136514 12:09:02.116 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=9
+136521 12:09:06.206 INF tool #4: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+136522 12:09:06.609 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=10
+136526 12:09:06.750 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=11 tool=exec_command call_id=exec-3f9e879f-6853-4c7d-b266-f741abc572c3
+136527 12:09:07.107 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=11
+136533 12:09:12.700 INF tool #5: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+136536 12:09:12.731 INF tool #6: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+136549 12:09:13.114 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=2 last_seq=13
+136555 12:09:13.174 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=14 tool=exec_command call_id=exec-28ae1349-4605-47aa-816a-3f2013b2707b
+136559 12:09:13.493 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=15 tool=exec_command call_id=exec-71778117-6c87-4a4a-ae86-588e56417365
+136560 12:09:13.620 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=2 last_seq=15
+136568 12:09:16.960 INF tool #7: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+136570 12:09:17.110 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=16
+136585 12:09:17.221 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=17 tool=exec_command call_id=exec-2dfb560a-535d-44c0-9062-25dd1582ab84
+136587 12:09:17.613 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=17
+136594 12:09:20.063 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text=当前
+136602 12:09:20.110 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=18
+136629 12:09:20.616 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text=运行目录没有仓库配置文件；我会按工作区提供的仓库地址准备根仓，定位注册表配置后再执行状态扫描
+136632 12:09:20.842 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text=。
+136633 12:09:21.107 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=19
+136690 12:09:23.446 INF tool #8: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+136691 12:09:23.614 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=20
+136705 12:09:45.024 INF repo checkout: isolated checkout ready component=daemon url=http://tfs2018-web.winning.com.cn:8080/tfs/WN_Data_Platform/DP-01-%E6%95%B0%E6%8D%AE%E4%BB%93%E5%BA%93/_git/winning-platform-monorepo path=D:\Multica\default\winning-lil-b39bad65de56\task-352455e42d54\wo
+136711 12:09:45.067 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=21 tool=exec_command call_id=exec-cb0e05ea-7c55-4c0a-a40d-025ae42047f4
+136712 12:09:45.118 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=21
+136721 12:09:49.248 INF tool #9: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+136724 12:09:49.631 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=22
+136728 12:09:49.723 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=23 tool=exec_command call_id=exec-beefa0c3-4c68-407d-a072-cee0f6e56dd8
+136729 12:09:50.124 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=23
+136735 12:09:57.240 INF tool #10: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+136738 12:09:57.255 INF tool #11: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+136741 12:09:57.270 INF tool #12: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+136797 12:09:57.607 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=3 last_seq=26
+136801 12:09:57.656 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=27 tool=exec_command call_id=exec-a540b6c0-a8b9-4eff-9dbf-76cc0b26aef2
+136805 12:09:57.927 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=28 tool=exec_command call_id=exec-92f127ec-b091-4627-8566-15bb0ae3c132
+136807 12:09:58.108 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=2 last_seq=28
+136811 12:09:58.206 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=29 tool=exec_command call_id=exec-346c9b70-aafe-435a-8b58-eff2faa98cbd
+136812 12:09:58.617 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=29
+136821 12:10:03.514 INF tool #13: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+136824 12:10:03.528 INF tool #14: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+136825 12:10:03.606 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=2 last_seq=31
+136854 12:10:04.238 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=32 tool=exec_command call_id=exec-eaeeebda-759d-44ff-ae43-eea376617d5c
+136866 12:10:04.654 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=32
+136877 12:10:05.763 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=33 tool=exec_command call_id=exec-e01bfecf-c3d1-4016-8d30-5aa78d0bba35
+136878 12:10:06.120 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=33
+136886 12:10:11.691 INF tool #15: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+136895 12:10:12.107 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=34
+136945 12:10:13.308 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=35 tool=exec_command call_id=exec-1b22ecc2-a1ba-494d-a893-9056235a9982
+136950 12:10:13.608 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=35
+136959 12:10:17.774 INF tool #16: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+136975 12:10:18.067 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=37 tool=exec_command call_id=exec-ab1bbb21-d519-4619-b5cd-52e256ed4658
+136978 12:10:18.109 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=2 last_seq=37
+136981 12:10:18.263 INF tool #17: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+137167 12:10:18.513 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=39 tool=exec_command call_id=exec-bfe01f47-eedb-427a-9b4b-559ba349d6d1
+137170 12:10:18.617 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=2 last_seq=39
+137182 12:10:22.379 INF tool #18: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+137183 12:10:22.607 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=40
+137192 12:10:24.651 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=41 tool=exec_command call_id=exec-bab7e7cc-830a-464f-856e-c9f7997ab47d
+137194 12:10:25.116 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=41
+137253 12:10:28.029 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text=状态
+137254 12:10:28.120 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=42
+137284 12:10:28.557 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text="扫描可信（`result=PASS`）：LEI-52 无需动作，LEI-49 有待恢复"
+137285 12:10:28.634 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=43
+137319 12:10:29.094 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text="的 `finalize.pending`。我正在核对 LEI-49 的类型、批准信息和仓库分支，再"
+137320 12:10:29.109 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=44
+137334 12:10:29.381 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text="按收口 Gate 执行。"
+137351 12:10:29.607 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=45
+137381 12:10:30.884 INF tool #19: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+137384 12:10:31.108 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=46
+137388 12:10:31.135 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=47 tool=exec_command call_id=exec-09a78434-d289-4a65-8c77-7edfed3207a5
+137390 12:10:31.640 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=47
+137443 12:10:35.963 INF tool #20: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+137451 12:10:36.114 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=48
+137684 12:11:08.551 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text=根
+137685 12:11:08.611 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=49
+137714 12:11:09.117 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text="仓准备命令正在按批准的 `main` 分支克隆根仓；完成后我会复用其返回"
+137733 12:11:09.599 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text=的根仓与清理令牌执行收口，并在结束时清理根仓。
+137734 12:11:09.609 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=50
+137736 12:11:10.109 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=51
+137771 12:11:50.706 INF tool #21: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+137794 12:11:50.947 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=53 tool=exec_command call_id=exec-fa82ff15-153a-4cd4-8d40-082a2456333a
+137795 12:11:51.110 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=2 last_seq=53
+137818 12:12:15.053 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text=克
+137819 12:12:15.107 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=54
+137852 12:12:15.637 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text="隆仍在运行，Git 子进程有活动；我会等它返回确认的 `root_repo` 和"
+137861 12:12:15.980 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text=`cleanup_token`，避免重复启动同组克隆。
+137863 12:12:16.110 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=55
+137885 12:12:40.614 INF tool #22: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+137911 12:12:40.860 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=57 tool=exec_command call_id=exec-62d715b4-687d-4ca6-ba31-06985043937d
+137912 12:12:41.113 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=2 last_seq=57
+137956 12:13:31.846 INF tool #23: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+137957 12:13:32.119 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=58
+137977 12:13:32.865 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=59 tool=exec_command call_id=exec-b0c3fdb7-47ba-4001-bfe4-01c988c867f0
+137978 12:13:33.107 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=59
+137996 12:13:52.476 INF tool #24: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+137997 12:13:52.606 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=60
+138009 12:13:52.908 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=61 tool=exec_command call_id=exec-8affd82f-7694-450e-acf1-8a990bd5aa09
+138010 12:13:53.113 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=61
+138040 12:14:23.915 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text=克
+138050 12:14:24.107 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=62
+138066 12:14:24.421 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text="隆过程仍由 `git index-pack` 处理 TFS 返回的数据，尚未有成功或"
+138077 12:14:24.604 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=63
+138090 12:14:24.926 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text="失败结论；我继续等待这一轮准备结果，不会对同组再次发起 Clone。"
+138091 12:14:25.106 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=64
+138118 12:14:56.802 INF tool #25: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+138120 12:14:57.107 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=65
+138137 12:14:57.658 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=66 tool=exec_command call_id=exec-c559d9e1-f798-4635-adb5-fed915b882e0
+138138 12:14:58.113 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=66
+138194 12:16:01.627 INF tool #26: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+138214 12:16:01.901 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=68 tool=exec_command call_id=exec-45bdc2d5-97e3-44f9-a12e-921473098a4a
+138215 12:16:02.105 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=2 last_seq=68
+138245 12:16:29.000 INF tool #27: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+138252 12:16:29.116 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=69
+138256 12:16:29.248 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=70 tool=exec_command call_id=exec-e54de12e-2859-46b7-a8a0-bf3dadaf7e69
+138257 12:16:29.610 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=70
+138270 12:16:38.299 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text=`
+138283 12:16:38.609 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=71
+138302 12:16:38.837 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text="git index-pack` 的 CPU 用量持续增加，克隆仍在处理数据。我会等待它"
+138315 12:16:39.108 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=72
+138320 12:16:39.331 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text="完成；收口还未开始，因此目前没有发生 TFS 写回或 Issue 状态变更。"
+138321 12:16:39.610 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=73
+138345 12:17:04.466 INF tool #28: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+138346 12:17:04.724 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=74
+138361 12:17:05.748 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=75 tool=exec_command call_id=exec-3c865920-b251-4ff5-a9a2-bdcb3f3682e6
+138362 12:17:06.160 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=75
+138378 12:17:12.484 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=76 tool=exec_command call_id=exec-325ff392-e9d9-412c-90bc-47e9199531fa
+138379 12:17:12.638 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=76
+138391 12:17:17.527 INF tool #29: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+138392 12:17:17.652 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=77
+138461 12:17:34.914 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=78 tool=exec_command call_id=exec-27655091-4317-4410-8f58-ff4938909d1e
+138462 12:17:35.130 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=78
+138468 12:17:40.227 INF tool #30: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+138469 12:17:40.607 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=79
+138511 12:17:48.992 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=80 tool=exec_command call_id=exec-f3af061c-a233-4fb5-9d55-5296faa0621b
+138512 12:17:49.127 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=80
+
+=== 12:50-13:05 task/fail/complete lines (non-heartbeat) ===
+40451 12:58:29.969 WRN re-resolved agent executable failed version detection; keeping pinned path component=daemon provider=copilot command=copilot new_path="D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe" error="detect version for D:\\Program Files\\VSCode-win32-x
+40453 12:58:30.118 WRN skip registering runtime component=daemon name=copilot attempts=1 error="detect version for D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe: exit status 127"
+46405 13:02:02.257 DBG task wakeup websocket unavailable; polling fallback remains active component=daemon error="read tcp 198.18.0.0:50547->172.17.1.97:8080: wsarecv: An established connection was aborted by the software in your host machine." retry_in=1s
+46409 13:02:03.498 WRN gc: batch issue check failed component=daemon workspace=65b8f2ac-dbb0-48a6-b25c-3701be20f9d6 count=2 error="POST /api/daemon/workspaces/65b8f2ac-dbb0-48a6-b25c-3701be20f9d6/issues/gc-check returned 404: {\"error\":\"not found\"}"
+46410 13:02:03.498 INF task wakeup websocket connected component=daemon runtimes=4
+46411 13:02:04.870 WRN gc: batch issue check failed component=daemon workspace=cabca166-0b02-4551-8ce6-b8a2bb5b39b6 count=1 error="POST /api/daemon/workspaces/cabca166-0b02-4551-8ce6-b8a2bb5b39b6/issues/gc-check returned 404: {\"error\":\"not found\"}"
+46412 13:02:05.231 WRN re-resolved agent executable failed version detection; keeping pinned path component=daemon provider=copilot command=copilot new_path="D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe" error="detect version for D:\\Program Files\\VSCode-win32-x
+46414 13:02:05.554 WRN gc: batch issue check failed component=daemon workspace=f82ad313-09ac-4444-acf3-7d086bc43298 count=6 error="POST /api/daemon/workspaces/f82ad313-09ac-4444-acf3-7d086bc43298/issues/gc-check returned 404: {\"error\":\"not found\"}"
+46416 13:02:06.056 WRN skip registering runtime component=daemon name=copilot attempts=1 error="detect version for D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe: exit status 127"
+46417 13:02:06.160 INF gc: eligible for artifact cleanup component=daemon dir=df-2-8ad377317ba6 kind=issue issue=01a1858d-fe0a-7ec6-bc33-685b93907e5c status=backlog completed_at=2026-10-29T02:52:10Z
+46418 13:02:06.600 INF gc: eligible for artifact cleanup component=daemon dir=df-2-da164d0297a7 kind=issue issue=01a1858d-fe0a-7ec6-bc33-685b93907e5c status=backlog completed_at=2026-10-29T02:51:30Z
+46419 13:02:06.671 INF gc: eligible for cleanup component=daemon dir=df-3-8c3c4955a583 kind=issue issue=01a1858e-031e-7e54-b2da-0f2fb083581e status=cancelled updated_at=2026-10-29T11:22:53+08:00
+46426 13:02:07.827 INF gc: eligible for artifact cleanup component=daemon dir=df-5-a1c48da806a4 kind=issue issue=01a1858e-0cab-7eb4-8fb1-84dd74bfa100 status=blocked completed_at=2026-11-03T05:12:57Z
+46427 13:02:07.894 INF gc: eligible for artifact cleanup component=daemon dir=df-5-a2a1475274d4 kind=issue issue=01a1858e-0cab-7eb4-8fb1-84dd74bfa100 status=blocked completed_at=2026-10-29T02:50:59Z
+46428 13:02:08.037 INF gc: eligible for artifact cleanup component=daemon dir=df-5-d4c4496e16f3 kind=issue issue=01a1858e-0cab-7eb4-8fb1-84dd74bfa100 status=blocked completed_at=2026-11-03T07:00:43Z
+46451 13:02:10.589 WRN re-resolved agent executable failed version detection; keeping pinned path component=daemon provider=copilot command=copilot new_path="D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe" error="detect version for D:\\Program Files\\VSCode-win32-x
+46458 13:02:11.234 WRN skip registering runtime component=daemon name=copilot attempts=1 error="detect version for D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe: exit status 127"
+46473 13:03:03.469 DBG task wakeup websocket unavailable; polling fallback remains active component=daemon error="websocket: close 1006 (abnormal closure): unexpected EOF" retry_in=1s
+46474 13:03:08.472 WRN batch claim failed component=daemon error="Post \"http://172.17.1.97:8080/api/daemon/tasks/claim\": context deadline exceeded"
+46478 13:03:13.388 INF task wakeup websocket connected component=daemon runtimes=4
+46485 13:03:29.966 WRN heartbeat failed component=daemon runtime_id=97664dcf-bed1-46b0-8a3f-714d9c81cc42 error="Post \"http://172.17.1.97:8080/api/daemon/heartbeat\": read tcp 198.18.0.0:57498->172.17.1.97:8080: wsarecv: An established connection was aborted by the software in your hos
+46487 13:03:33.786 WRN re-resolved agent executable failed version detection; keeping pinned path component=daemon provider=copilot command=copilot new_path="D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe" error="detect version for D:\\Program Files\\VSCode-win32-x
+46490 13:03:33.938 DBG agent version probe failed; retrying component=daemon name=copilot attempt=1 error="detect version for D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe: exit status 127"
+46492 13:03:34.599 WRN re-resolved agent executable failed version detection; keeping pinned path component=daemon provider=copilot command=copilot new_path="D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe" error="detect version for D:\\Program Files\\VSCode-win32-x
+46493 13:03:34.760 WRN skip registering runtime component=daemon name=copilot attempts=2 error="detect version for D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe: exit status 127"
+65571 12:51:47.017 WRN re-resolved agent executable failed version detection; keeping pinned path component=daemon provider=copilot command=copilot new_path="D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe" error="detect version for D:\\Program Files\\VSCode-win32-x
+65575 12:51:47.221 WRN skip registering runtime component=daemon name=copilot attempts=1 error="detect version for D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe: exit status 127"
+65763 12:59:38.316 DBG workspace sync failed component=daemon error="list workspaces: Get \"http://172.17.1.97:8080/api/daemon/workspaces\": context deadline exceeded"
+65817 13:01:47.087 WRN re-resolved agent executable failed version detection; keeping pinned path component=daemon provider=copilot command=copilot new_path="D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe" error="detect version for D:\\Program Files\\VSCode-win32-x
+65821 13:01:47.289 WRN skip registering runtime component=daemon name=copilot attempts=1 error="detect version for D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe: exit status 127"
+65870 13:03:47.739 WRN re-resolved agent executable failed version detection; keeping pinned path component=daemon provider=copilot command=copilot new_path="D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe" error="detect version for D:\\Program Files\\VSCode-win32-x
+65875 13:03:47.920 WRN skip registering runtime component=daemon name=copilot attempts=1 error="detect version for D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe: exit status 127"
+89623 12:51:31.436 WRN re-resolved agent executable failed version detection; keeping pinned path component=daemon provider=copilot command=copilot new_path="D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe" error="detect version for D:\\Program Files\\VSCode-win32-x
+89626 12:51:31.695 WRN skip registering runtime component=daemon name=copilot attempts=1 error="detect version for D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe: exit status 127"
+89819 12:59:31.336 WRN re-resolved agent executable failed version detection; keeping pinned path component=daemon provider=copilot command=copilot new_path="D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe" error="detect version for D:\\Program Files\\VSCode-win32-x
+89822 12:59:31.594 WRN skip registering runtime component=daemon name=copilot attempts=1 error="detect version for D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe: exit status 127"
+89873 13:01:29.873 INF poll loop stopping, waiting for in-flight tasks component=daemon max_wait=30s
+89874 13:01:29.873 DBG daemon main loop returning component=daemon error="context canceled"
+89879 13:01:30.505 DBG daemon config resolved component=daemon daemon_id=01a01965-2f6a-72fe-899f-3e7556c5d51d device_name=lileipc workspaces_root=D:\Multica\default health_port=19514 poll_interval=30s ws_claim_poll_interval=3m0s heartbeat_interval=15s agent_timeout=0s idle_watchdog=2h0
+89885 13:01:31.007 WRN re-resolved agent executable failed version detection; keeping pinned path component=daemon provider=copilot command=copilot new_path="D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe" error="detect version for D:\\Program Files\\VSCode-win32-x
+89888 13:01:31.238 DBG agent version probe failed; retrying component=daemon name=copilot attempt=1 error="detect version for D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe: exit status 127"
+89891 13:01:31.855 WRN re-resolved agent executable failed version detection; keeping pinned path component=daemon provider=copilot command=copilot new_path="D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe" error="detect version for D:\\Program Files\\VSCode-win32-x
+89892 13:01:32.023 WRN skip registering runtime component=daemon name=copilot attempts=2 error="detect version for D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe: exit status 127"
+89910 13:01:32.122 DBG background loops launched (workspace-sync, terminal-report-replay, task-wakeup, heartbeat, gc, auto-update, token-renewal); health now reporting ready component=daemon
+89912 13:01:32.122 INF gc: started component=daemon interval=2h0m0s ttl=24h0m0s completed_task_ttl=336h0m0s orphan_ttl=72h0m0s artifact_ttl=12h0m0s repo_ttl=720h0m0s repo_maintenance_enabled=true artifact_patterns="[node_modules .next .turbo]" managed_artifact_subpaths="[codex-home\\.s
+89914 13:01:32.151 INF task wakeup websocket connected component=daemon runtimes=6
+89929 13:02:02.130 WRN gc: skipping directory without valid task ownership component=daemon dir=D:\Multica\default\_m01_archive\20261113T032330Z-before-main-cold error="execenv: env root owner must name both workspace and task"
+89930 13:02:02.148 WRN gc: batch issue check failed component=daemon workspace=65b8f2ac-dbb0-48a6-b25c-3701be20f9d6 count=2 error="POST /api/daemon/workspaces/65b8f2ac-dbb0-48a6-b25c-3701be20f9d6/issues/gc-check returned 404: {\"error\":\"not found\"}"
+89931 13:02:02.155 WRN gc: batch issue check failed component=daemon workspace=cabca166-0b02-4551-8ce6-b8a2bb5b39b6 count=1 error="POST /api/daemon/workspaces/cabca166-0b02-4551-8ce6-b8a2bb5b39b6/issues/gc-check returned 404: {\"error\":\"not found\"}"
+89947 13:02:06.009 WRN gc: batch issue check failed component=daemon workspace=f82ad313-09ac-4444-acf3-7d086bc43298 count=6 error="POST /api/daemon/workspaces/f82ad313-09ac-4444-acf3-7d086bc43298/issues/gc-check returned 404: {\"error\":\"not found\"}"
+89948 13:02:06.574 INF gc: removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-2-8ad377317ba6 bytes_reclaimed=43122607 reason="completed task retention expired" retention=336h0m0s status=backlog kind=issue issue=01a1858d-fe0a-7ec6-bc33-685b93907e5c
+89949 13:02:06.610 INF gc: removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-2-da164d0297a7 bytes_reclaimed=63424820 reason="completed task retention expired" retention=336h0m0s status=backlog kind=issue issue=01a1858d-fe0a-7ec6-bc33-685b93907e5c
+89950 13:02:06.710 INF gc: local Codex home removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-3-8c3c4955a583 reason="completed task retention expired; daemon logs and output retained" completed_at=2026-10-29T03:02:38Z completed_task_ttl=336h0m0s bytes_reclaime
+89951 13:02:07.292 INF gc: local Codex home removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-4-0db497515585 reason="completed task retention expired; daemon logs and output retained" completed_at=2026-10-29T03:04:08Z completed_task_ttl=336h0m0s bytes_reclaime
+89952 13:02:07.608 INF gc: local Codex home removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-4-1d3c1ad66be2 reason="completed task retention expired; daemon logs and output retained" completed_at=2026-10-29T04:42:21Z completed_task_ttl=336h0m0s bytes_reclaime
+89953 13:02:07.678 INF gc: local Codex home removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-4-78fa2f8088b9 reason="completed task retention expired; daemon logs and output retained" completed_at=2026-10-29T02:59:43Z completed_task_ttl=336h0m0s bytes_reclaime
+89954 13:02:07.759 INF gc: local Codex home removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-4-96db9f2332e1 reason="completed task retention expired; daemon logs and output retained" completed_at=2026-10-29T05:45:31Z completed_task_ttl=336h0m0s bytes_reclaime
+89955 13:02:07.845 INF gc: local Codex home removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-4-bc7dad8797a7 reason="completed task retention expired; daemon logs and output retained" completed_at=2026-10-29T04:39:09Z completed_task_ttl=336h0m0s bytes_reclaime
+89957 13:02:08.327 INF gc: local Codex home removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-4-f59b1ac212f0 reason="completed task retention expired; daemon logs and output retained" completed_at=2026-10-29T03:22:03Z completed_task_ttl=336h0m0s bytes_reclaime
+89960 13:02:08.333 INF gc: local task directory retained after cache cleanup component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-5-a1c48da806a4 reason="local directory policy preserves daemon logs and output" bytes_reclaimed=55956345
+89961 13:02:08.788 INF gc: local Codex home removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-7-3c3fe84ad7df reason="completed task retention expired; daemon logs and output retained" completed_at=2026-10-29T08:01:14Z completed_task_ttl=336h0m0s bytes_reclaime
+89962 13:02:08.864 INF gc: local Codex home removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-7-48b667686553 reason="completed task retention expired; daemon logs and output retained" completed_at=2026-10-29T07:43:48Z completed_task_ttl=336h0m0s bytes_reclaime
+89963 13:02:08.929 INF gc: local Codex home removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-7-53a4ce1faff9 reason="completed task retention expired; daemon logs and output retained" completed_at=2026-10-29T07:52:00Z completed_task_ttl=336h0m0s bytes_reclaime
+89964 13:02:09.023 INF gc: local Codex home removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-7-87bc5c294ede reason="completed task retention expired; daemon logs and output retained" completed_at=2026-10-29T08:29:18Z completed_task_ttl=336h0m0s bytes_reclaime
+89965 13:02:09.114 INF gc: local Codex home removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-7-dc590dc3c41c reason="completed task retention expired; daemon logs and output retained" completed_at=2026-10-29T08:25:16Z completed_task_ttl=336h0m0s bytes_reclaime
+89966 13:02:09.623 INF gc: local Codex home removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-8-1ef41e4542ae reason="completed task retention expired; daemon logs and output retained" completed_at=2026-10-30T02:58:33Z completed_task_ttl=336h0m0s bytes_reclaime
+89967 13:02:09.701 INF gc: local Codex home removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-8-200036611804 reason="completed task retention expired; daemon logs and output retained" completed_at=2026-10-30T06:52:13Z completed_task_ttl=336h0m0s bytes_reclaime
+89968 13:02:10.333 INF gc: local Codex home removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-8-244908d5622e reason="completed task retention expired; daemon logs and output retained" completed_at=2026-10-30T04:15:30Z completed_task_ttl=336h0m0s bytes_reclaime
+89971 13:02:10.829 INF gc: local Codex home removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-8-36ca57a2763d reason="completed task retention expired; daemon logs and output retained" completed_at=2026-10-30T03:03:16Z completed_task_ttl=336h0m0s bytes_reclaime
+89972 13:02:10.896 INF gc: local Codex home removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-8-39fab00954c5 reason="completed task retention expired; daemon logs and output retained" completed_at=2026-10-30T02:29:27Z completed_task_ttl=336h0m0s bytes_reclaime
+89974 13:02:11.036 INF gc: local Codex home removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-8-44cf13ac7c95 reason="completed task retention expired; daemon logs and output retained" completed_at=2026-10-30T06:58:51Z completed_task_ttl=336h0m0s bytes_reclaime
+89975 13:02:11.535 INF gc: local Codex home removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-8-658ec1958ef5 reason="completed task retention expired; daemon logs and output retained" completed_at=2026-10-30T03:55:43Z completed_task_ttl=336h0m0s bytes_reclaime
+89976 13:02:12.043 INF gc: local Codex home removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-8-76c2fcdd7f24 reason="completed task retention expired; daemon logs and output retained" completed_at=2026-10-30T05:44:49Z completed_task_ttl=336h0m0s bytes_reclaime
+89977 13:02:12.582 INF gc: local Codex home removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-8-c74bfa16458e reason="completed task retention expired; daemon logs and output retained" completed_at=2026-10-30T02:15:29Z completed_task_ttl=336h0m0s bytes_reclaime
+89978 13:02:12.657 INF gc: local Codex home removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-8-d109113d24db reason="completed task retention expired; daemon logs and output retained" completed_at=2026-10-30T07:13:57Z completed_task_ttl=336h0m0s bytes_reclaime
+89979 13:02:13.232 INF gc: local Codex home removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-8-d7c18cda285d reason="completed task retention expired; daemon logs and output retained" completed_at=2026-10-30T06:46:26Z completed_task_ttl=336h0m0s bytes_reclaime
+89980 13:02:13.323 INF gc: local Codex home removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-8-e4ef0d16bb07 reason="completed task retention expired; daemon logs and output retained" completed_at=2026-10-30T07:18:38Z completed_task_ttl=336h0m0s bytes_reclaime
+89982 13:02:13.886 INF gc: local Codex home removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-8-e80d170d87b9 reason="completed task retention expired; daemon logs and output retained" completed_at=2026-10-30T02:34:12Z completed_task_ttl=336h0m0s bytes_reclaime
+89983 13:02:13.953 INF gc: local Codex home removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-8-ec7eeae407d0 reason="completed task retention expired; daemon logs and output retained" completed_at=2026-10-30T02:20:51Z completed_task_ttl=336h0m0s bytes_reclaime
+89986 13:02:13.960 INF gc: local task directory retained after cache cleanup component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-9-0fbee9b3083d reason="local directory policy preserves daemon logs and output" bytes_reclaimed=55981094
+89989 13:02:13.965 INF gc: local task directory retained after cache cleanup component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-9-2d45e28aa4a4 reason="local directory policy preserves daemon logs and output" bytes_reclaimed=56080026
+89992 13:02:14.411 INF gc: local task directory retained after cache cleanup component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-9-5828974c17c8 reason="local directory policy preserves daemon logs and output" bytes_reclaimed=92212765
+89996 13:02:14.774 INF gc: local task directory retained after cache cleanup component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-9-68e7e2f016bd reason="local directory policy preserves daemon logs and output" bytes_reclaimed=90286826
+89998 13:02:14.776 INF gc: local task directory retained after cache cleanup component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-9-76206a74aaf0 reason="local directory policy preserves daemon logs and output" bytes_reclaimed=0
+90000 13:02:14.779 INF gc: local task directory retained after cache cleanup component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-9-779f4460d4f9 reason="local directory policy preserves daemon logs and output" bytes_reclaimed=56021472
+90003 13:02:14.781 INF gc: local task directory retained after cache cleanup component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-9-785eec28c8cf reason="local directory policy preserves daemon logs and output" bytes_reclaimed=55995296
+90005 13:02:14.783 INF gc: local task directory retained after cache cleanup component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-9-89b69cddbb3f reason="local directory policy preserves daemon logs and output" bytes_reclaimed=0
+90008 13:02:14.787 INF gc: local task directory retained after cache cleanup component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-9-ad027d7a75a1 reason="local directory policy preserves daemon logs and output" bytes_reclaimed=56013296
+90011 13:02:15.219 INF gc: local task directory retained after cache cleanup component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-9-b68bf88d6dbf reason="local directory policy preserves daemon logs and output" bytes_reclaimed=90331816
+90014 13:02:15.223 INF gc: local task directory retained after cache cleanup component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-9-cbfd48edd26e reason="local directory policy preserves daemon logs and output" bytes_reclaimed=56013296
+90017 13:02:15.688 INF gc: local task directory retained after cache cleanup component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-9-ce576bf5ea4e reason="local directory policy preserves daemon logs and output" bytes_reclaimed=92200225
+90020 13:02:16.153 INF gc: local task directory retained after cache cleanup component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-9-d9096f59dcb0 reason="local directory policy preserves daemon logs and output" bytes_reclaimed=92200649
+90023 13:02:16.159 INF gc: local task directory retained after cache cleanup component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-9-d9bb97d6f027 reason="local directory policy preserves daemon logs and output" bytes_reclaimed=56013296
+90025 13:02:16.879 INF gc: local task directory retained after cache cleanup component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-9-e439c2e26693 reason="local directory policy preserves daemon logs and output" bytes_reclaimed=34246611
+90028 13:02:16.882 INF gc: local task directory retained after cache cleanup component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\df-9-f90d0927b297 reason="local directory policy preserves daemon logs and output" bytes_reclaimed=55981091
+90029 13:02:17.209 INF gc: cycle complete component=daemon cleaned=2 orphaned=0 skipped=70 local_directories_retained=48 codex_homes_reclaimed=26 artifact_dirs=25 artifact_removed=45 codex_session_stores_reclaimed=0 hermes_memory_stores_reclaimed=0 hermes_session_stores_reclaimed=0 rep
+90060 13:03:33.697 WRN re-resolved agent executable failed version detection; keeping pinned path component=daemon provider=copilot command=copilot new_path="D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe" error="detect version for D:\\Program Files\\VSCode-win32-x
+90063 13:03:34.108 WRN skip registering runtime component=daemon name=copilot attempts=1 error="detect version for D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe: exit status 127"
+104645 12:53:12.261 DBG task wakeup websocket unavailable; polling fallback remains active component=daemon error="read tcp 172.17.29.74:54078->172.17.1.97:8080: wsarecv: An existing connection was forcibly closed by the remote host." retry_in=1s
+104653 12:53:13.241 INF task wakeup websocket connected component=daemon runtimes=6
+104659 12:53:14.642 WRN re-resolved agent executable failed version detection; keeping pinned path component=daemon provider=copilot command=copilot new_path="D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe" error="detect version for D:\\Program Files\\VSCode-win32-x
+104662 12:53:15.037 WRN skip registering runtime component=daemon name=copilot attempts=1 error="detect version for D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe: exit status 127"
+104707 12:55:09.091 WRN re-resolved agent executable failed version detection; keeping pinned path component=daemon provider=copilot command=copilot new_path="D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe" error="detect version for D:\\Program Files\\VSCode-win32-x
+104710 12:55:09.291 WRN skip registering runtime component=daemon name=copilot attempts=1 error="detect version for D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe: exit status 127"
+104761 12:57:09.800 WRN re-resolved agent executable failed version detection; keeping pinned path component=daemon provider=copilot command=copilot new_path="D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe" error="detect version for D:\\Program Files\\VSCode-win32-x
+104763 12:57:10.003 DBG agent version probe failed; retrying component=daemon name=copilot attempt=1 error="detect version for D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe: exit status 127"
+104764 12:57:10.699 WRN re-resolved agent executable failed version detection; keeping pinned path component=daemon provider=copilot command=copilot new_path="D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe" error="detect version for D:\\Program Files\\VSCode-win32-x
+104765 12:57:10.906 WRN skip registering runtime component=daemon name=copilot attempts=2 error="detect version for D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe: exit status 127"
+138531 13:01:31.347 DBG daemon config resolved component=daemon daemon_id=01a01965-2f6a-72fe-899f-3e7556c5d51d device_name=lileipc workspaces_root=D:\Multica\default health_port=19514 poll_interval=30s ws_claim_poll_interval=3m0s heartbeat_interval=15s agent_timeout=0s idle_watchdog=2h0
+138539 13:01:31.933 WRN re-resolved agent executable failed version detection; keeping pinned path component=daemon provider=copilot command=copilot new_path="D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe" error="detect version for D:\\Program Files\\VSCode-win32-x
+138540 13:01:31.993 DBG agent version probe failed; retrying component=daemon name=copilot attempt=1 error="detect version for D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe: exit status 127"
+138541 13:01:32.574 WRN re-resolved agent executable failed version detection; keeping pinned path component=daemon provider=copilot command=copilot new_path="D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe" error="detect version for D:\\Program Files\\VSCode-win32-x
+138542 13:01:32.640 WRN skip registering runtime component=daemon name=copilot attempts=2 error="detect version for D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe: exit status 127"
+138564 13:01:33.821 DBG background loops launched (workspace-sync, terminal-report-replay, task-wakeup, heartbeat, gc, auto-update, token-renewal); health now reporting ready component=daemon
+138567 13:01:33.822 INF gc: started component=daemon interval=2h0m0s ttl=24h0m0s completed_task_ttl=336h0m0s orphan_ttl=72h0m0s artifact_ttl=12h0m0s repo_ttl=720h0m0s repo_maintenance_enabled=true artifact_patterns="[node_modules .next .turbo]" managed_artifact_subpaths="[codex-home\\.s
+138568 13:01:33.845 INF task wakeup websocket connected component=daemon runtimes=6
+138569 13:01:33.867 INF task received component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 target=""
+138570 13:01:33.867 INF task phase recorded component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 task_id=01a206a1-ed16-7d2a-b8bd-04baf8260617 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 task_phase=claimed phase_elapsed_ms=0 total_elapsed_ms=0
+138571 13:01:33.867 INF picked task component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 issue="" agent="TFS Sync Agent" provider=codex
+138572 13:01:33.867 DBG task context component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 workspace_id=a9469044-700c-4206-80d2-b39bad65de56 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 agent_id=ecdbd930-275c-4fa5-b27f-b1f2ab08a0fe repos=1 project_id="" autopilot_run_id=01a206a1
+138574 13:01:33.883 INF task phase recorded component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 task_id=01a206a1-ed16-7d2a-b8bd-04baf8260617 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 task_phase=prepare_started phase_elapsed_ms=16 total_elapsed_ms=16
+138575 13:01:33.919 INF task phase recorded component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 task_id=01a206a1-ed16-7d2a-b8bd-04baf8260617 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 task_phase=skills_ready phase_elapsed_ms=35 total_elapsed_ms=51
+138577 13:01:34.120 INF task phase recorded component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 task_id=01a206a1-ed16-7d2a-b8bd-04baf8260617 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 task_phase=environment_ready phase_elapsed_ms=201 total_elapsed_ms=252
+138578 13:01:34.241 DBG codex shell environment: wrote managed shell_environment_policy component=daemon config_path=D:\Multica\default\winning-lil-b39bad65de56\task-04baf8260617\codex-home\config.toml include_count=87
+138579 13:01:34.241 INF starting agent component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 provider=codex workdir=D:\Multica\default\winning-lil-b39bad65de56\task-04baf8260617\workdir model=gpt-6-luna resume_reachable=false
+138580 13:01:34.241 DBG invoking backend component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 provider=codex model=gpt-6-luna prompt_bytes=948 custom_args=0 extra_args=0 mcp_config=false inline_system_prompt=false resume_session=false timeout=0s idle_watchdog=0s
+138582 13:01:34.321 INF codex lifecycle component=daemon phase=spawn task_id=01a206a1-ed16-7d2a-b8bd-04baf8260617 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 pid=3108 process_group=3108 cwd=D:\Multica\default\winning-lil-b39bad65de56\task-04baf8260617\workdir attempt=1 active_launch
+138583 13:01:34.321 INF task phase recorded component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 task_id=01a206a1-ed16-7d2a-b8bd-04baf8260617 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 task_phase=runtime_started phase_elapsed_ms=201 total_elapsed_ms=453
+138584 13:01:34.321 DBG backend started, draining messages component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617
+138585 13:01:34.321 INF codex lifecycle component=daemon phase=initialize_sent task_id=01a206a1-ed16-7d2a-b8bd-04baf8260617 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 pid=3108 attempt=1 active_launches=1
+138587 13:01:34.518 DBG heartbeat: pending actions component=daemon runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 update=false model_list=true local_skills=false local_skill_import=false
+138589 13:01:35.272 INF codex lifecycle component=daemon phase=initialize_response task_id=01a206a1-ed16-7d2a-b8bd-04baf8260617 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 pid=3108 attempt=1 latency=951ms
+138590 13:01:35.272 INF codex lifecycle component=daemon phase=thread_start_sent task_id=01a206a1-ed16-7d2a-b8bd-04baf8260617 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 pid=3108 attempt=1 active_launches=1 method=thread/start
+138594 13:01:36.831 DBG heartbeat: pending actions component=daemon runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 update=false model_list=true local_skills=false local_skill_import=false
+138597 13:01:39.296 INF codex lifecycle component=daemon phase=thread_start_response task_id=01a206a1-ed16-7d2a-b8bd-04baf8260617 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 pid=3108 attempt=1 active_launches=1 method=thread/start latency=4.024s latency_ms=4023
+138616 13:01:46.271 INF task phase recorded component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 task_id=01a206a1-ed16-7d2a-b8bd-04baf8260617 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 task_phase=first_output_received phase_elapsed_ms=11949 total_elapsed_ms=12403
+138617 13:01:46.271 DBG agent component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 text=我
+138636 13:01:46.284 DBG reported task messages component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 count=1 last_seq=1
+138646 13:01:46.652 DBG agent component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 text="会先读取 `tfs-sync` 的同步约定和本轮 Autopilot 配置，再按配置执行同步并核对结果。"
+138647 13:01:46.832 DBG reported task messages component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 count=1 last_seq=2
+138652 13:01:51.594 INF task phase recorded component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 task_id=01a206a1-ed16-7d2a-b8bd-04baf8260617 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 task_phase=first_tool_use phase_elapsed_ms=5322 total_elapsed_ms=17726
+138653 13:01:51.594 INF tool #1: exec_command component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617
+138656 13:01:51.602 INF tool #2: exec_command component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617
+138659 13:01:51.832 DBG reported task messages component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 count=2 last_seq=4
+138663 13:01:51.956 INF tool_result observed component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 seq=5 tool=exec_command call_id=exec-5c5bcbb6-4216-4bd1-a90f-8754a8a22cda
+138668 13:01:52.189 INF tool_result observed component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 seq=6 tool=exec_command call_id=exec-6b29cb60-2393-4d37-86ca-b5ae2feeeb28
+138669 13:01:52.334 DBG reported task messages component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 count=2 last_seq=6
+138676 13:01:57.750 INF tool #3: exec_command component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617
+138677 13:01:57.830 DBG reported task messages component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 count=1 last_seq=7
+138685 13:01:58.258 INF tool_result observed component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 seq=8 tool=exec_command call_id=exec-1dbe9be5-b107-4c2a-8a35-3f349a528f14
+138686 13:01:58.331 DBG reported task messages component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 count=1 last_seq=8
+138693 13:02:00.040 DBG agent component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 text=配置
+138706 13:02:00.333 DBG reported task messages component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 count=1 last_seq=9
+138718 13:02:00.594 DBG agent component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 text="范围是指派给当前 TFS 用户、未进入“已验证/已关闭”的需求和"
+138730 13:02:00.830 DBG reported task messages component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 count=1 last_seq=10
+138740 13:02:01.052 DBG agent component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 text="Bug，单轮最多 50 项。同步工具可用，我现在执行对账。"
+138742 13:02:01.331 DBG reported task messages component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 count=1 last_seq=11
+138745 13:02:03.242 INF tool #4: exec_command component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617
+138746 13:02:03.331 DBG reported task messages component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 count=1 last_seq=12
+138748 13:02:04.145 INF gc: removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\task-276c143b964a bytes_reclaimed=46481567 reason="autopilot run finished" status=completed kind=autopilot_run autopilot_run=01a2067d-7d8b-7222-8008-6a349d3fefdb
+138749 13:02:04.659 INF gc: removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\task-2b81156d9022 bytes_reclaimed=45003935 reason="autopilot run finished" status=completed kind=autopilot_run autopilot_run=01a20674-55e6-7b42-9d5f-bb0f8347216b
+138752 13:02:05.188 INF gc: removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\task-4c7cafff8232 bytes_reclaimed=46498467 reason="autopilot run finished" status=completed kind=autopilot_run autopilot_run=01a20662-0660-7a7e-af93-1fd7152f9de4
+138760 13:02:05.626 INF tool_result observed component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 seq=13 tool=exec_command call_id=exec-05ecb3b3-63f4-4b3d-ab63-f6e2446a6d03
+138763 13:02:05.850 DBG reported task messages component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 count=1 last_seq=13
+138764 13:02:06.364 INF gc: removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\task-5f2d30a30459 bytes_reclaimed=46388857 reason="autopilot run finished" status=completed kind=autopilot_run autopilot_run=01a20686-a581-7a38-ba03-2962db602443
+138765 13:02:07.064 INF gc: removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\task-ac87fca2d1ba bytes_reclaimed=45805737 reason="autopilot run finished" status=completed kind=autopilot_run autopilot_run=01a2066b-2df4-73ed-ac25-4956158b1343
+138766 13:02:07.936 INF gc: removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\task-af89883e8e41 bytes_reclaimed=45887605 reason="autopilot run finished" status=completed kind=autopilot_run autopilot_run=01a20698-c55a-7e74-a9b8-6518809687b2
+138772 13:02:08.444 DBG agent component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 text=本
+138786 13:02:08.773 INF gc: removed component=daemon dir=D:\Multica\default\winning-lil-b39bad65de56\task-fb1bb95b71ba bytes_reclaimed=46615020 reason="autopilot run finished" status=completed kind=autopilot_run autopilot_run=01a2068f-f7b7-71ec-a420-6f44e8385acf
+138793 13:02:08.832 DBG reported task messages component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 count=1 last_seq=14
+138806 13:02:09.082 DBG agent component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 text="轮 TFS 同步完成，退出码为 0：  - 新建：0；更新：0；跳过：4；"
+138825 13:02:09.338 DBG reported task messages component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 count=1 last_seq=15
+138832 13:02:09.423 INF gc: cycle complete component=daemon cleaned=7 orphaned=0 skipped=6 local_directories_retained=0 codex_homes_reclaimed=0 artifact_dirs=0 artifact_removed=0 codex_session_stores_reclaimed=0 hermes_memory_stores_reclaimed=0 hermes_session_stores_reclaimed=0 repo_cac
+138851 13:02:09.771 DBG agent component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 text="失败：0 - 跳过原因：管理字段、正文与附件均无变化 - 对应 Issue：TFS 262296 → `01a1ca"
+138852 13:02:09.830 DBG reported task messages component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 count=1 last_seq=16
+138887 13:02:10.344 DBG agent component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 text="21-a927-7ef5-adf2-63ae5824cb64`；262301 → `01a1ca21-ad0b-7"
+138911 13:02:10.834 DBG reported task messages component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 count=1 last_seq=17
+138922 13:02:10.886 DBG agent component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 text="cb5-80ec-065678f7875c`；267307 → `01a1fc8d-4ebe-79aa-b"
+138945 13:02:11.331 DBG reported task messages component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 count=1 last_seq=18
+138950 13:02:11.460 DBG agent component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 text="302-a544c548a9ed`；267394 → `01a20650-4513-756b-bcd5-7d876"
+138960 13:02:11.578 DBG agent component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 text="2378cef`  无待处理事项。"
+138961 13:02:11.711 INF codex turn/completed received component=daemon thread_id=01a206c7-ecbf-7981-934c-e04c027cb622 turn_id=01a206c7-fd23-7bc2-9062-715d40ccd111 status=completed
+138962 13:02:11.711 INF codex finished component=daemon pid=3108 status=completed duration=37.39s
+138963 13:02:11.834 DBG reported task messages component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 count=1 last_seq=19
+138964 13:02:11.864 INF codex lifecycle component=daemon phase=cleanup task_id=01a206a1-ed16-7d2a-b8bd-04baf8260617 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 pid=3108 process_group=3108 attempt=1 latency=37.543s reaped=true exit_status="exit status 0" wait_error=<nil> stderr_bytes
+138965 13:02:11.864 INF codex lifecycle component=daemon phase=first_item_wait task_id=01a206a1-ed16-7d2a-b8bd-04baf8260617 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 pid=3108 attempt=1 active_launches=1 method=turn/start thread_id=01a206c7-ecbf-7981-934c-e04c027cb622 turn_id=01a20
+138966 13:02:11.864 INF task phase recorded component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 task_id=01a206a1-ed16-7d2a-b8bd-04baf8260617 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 task_phase=turn_completed phase_elapsed_ms=20270 total_elapsed_ms=37997
+138967 13:02:11.864 INF agent finished component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 status=completed duration=38s tools=4
+138968 13:02:11.864 DBG agent result detail component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 status=completed output_bytes=406 session_id=01a206c7-ecbf-7981-934c-e04c027cb622 models_with_usage=1 agent_error=""
+138969 13:02:11.915 INF task completed component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 status=completed
+138970 13:02:11.969 DBG task wakeup received component=daemon runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 task_id=""
+138971 13:02:11.984 INF task phase recorded component=daemon task=01a206a1-ed16-7d2a-b8bd-04baf8260617 task_id=01a206a1-ed16-7d2a-b8bd-04baf8260617 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 task_phase=finished phase_elapsed_ms=119 total_elapsed_ms=38116
+139005 13:03:34.219 WRN re-resolved agent executable failed version detection; keeping pinned path component=daemon provider=copilot command=copilot new_path="D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe" error="detect version for D:\\Program Files\\VSCode-win32-x
+139007 13:03:34.302 DBG agent version probe failed; retrying component=daemon name=copilot attempt=1 error="detect version for D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe: exit status 127"
+139009 13:03:34.875 WRN re-resolved agent executable failed version detection; keeping pinned path component=daemon provider=copilot command=copilot new_path="D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe" error="detect version for D:\\Program Files\\VSCode-win32-x
+139010 13:03:34.934 WRN skip registering runtime component=daemon name=copilot attempts=2 error="detect version for D:\\Program Files\\VSCode-win32-x64\\bin\\copilot-shim\\copilot.exe: exit status 127"

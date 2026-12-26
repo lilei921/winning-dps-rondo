@@ -1,0 +1,45 @@
+{
+  "name": "@winning/rondo",
+  "version": "2.4.0",
+  "description": "rondo —— Multica 交付流水线统一 CLI(skill-flow 编排层 + tfs-cli TFS API 层合并;方案: projects/plans/rondo-cli-merge-plan.md)",
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "rondo": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "build:exe": "node scripts/build-exe.mjs",
+    "prepack": "npm run build",
+    "pack": "npm pack",
+    "test": "node --test test/*.test.mjs \"dist/**/*.test.js\""
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.19"
+  },
+  "dependencies": {
+    "azure-devops-node-api": "^6.6.2",
+    "commander": "^14.0.1",
+    "execa": "^9.6.0",
+    "marked": "^17.0.5",
+    "yaml": "^2.9.1"
+  },
+  "bundleDependencies": [
+    "azure-devops-node-api",
+    "commander",
+    "execa",
+    "marked",
+    "yaml"
+  ],
+  "devDependencies": {
+    "@types/node": "^20.0.2",
+    "esbuild": "^0.28.2",
+    "postject": "^1.0.0-alpha.6",
+    "typescript": "^5.4.0"
+  },
+  "files": [
+    "dist"
+  ]
+}

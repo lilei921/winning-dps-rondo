@@ -1,0 +1,17 @@
+node_modules/
+dist/
+build/
+dist-exe/
+package-lock.json
+# 部署用 TFS 凭证文件（含 PAT），只随 npm pack 进 tgz，永不提交
+config/tfs.config.json
+test/*
+!test/dev-preflight-frontend.test.mjs
+!test/issue-status.test.mjs
+!test/dev-brief.test.mjs
+!test/delivery-handoff.test.mjs
+!test/multica-write-confirm.test.mjs
+!test/dev-validate.test.mjs
+!test/dev-warmup.test.mjs
+!test/mock-multica.cjs
+winning-rondo-*.tgz

@@ -1,0 +1,195 @@
+﻿matched lines: 167 first file line: 136304 last: 138512
+
+=== PHASES ===
+136306 12:08:44.589 INF task phase recorded component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 task_id=01a20697-8f6d-7c66-a79e-352455e42d54 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 task_phase=claimed phase_elapsed_ms=0 tot
+136309 12:08:44.606 INF task phase recorded component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 task_id=01a20697-8f6d-7c66-a79e-352455e42d54 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 task_phase=prepare_started phase_elapsed_
+136310 12:08:44.653 INF task phase recorded component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 task_id=01a20697-8f6d-7c66-a79e-352455e42d54 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 task_phase=skills_ready phase_elapsed_ms=
+136311 12:08:44.882 INF task phase recorded component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 task_id=01a20697-8f6d-7c66-a79e-352455e42d54 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 task_phase=environment_ready phase_elapse
+136317 12:08:45.098 INF task phase recorded component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 task_id=01a20697-8f6d-7c66-a79e-352455e42d54 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 task_phase=runtime_started phase_elapsed_
+136341 12:08:54.948 INF task phase recorded component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 task_id=01a20697-8f6d-7c66-a79e-352455e42d54 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 task_phase=first_output_received phase_el
+136391 12:09:00.868 INF task phase recorded component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 task_id=01a20697-8f6d-7c66-a79e-352455e42d54 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 task_phase=first_tool_use phase_elapsed_m
+
+=== COUNTS ===
+tool invocations: 30 tool results: 30
+first tool: 136392 last tool: 138468
+first result: 136499 last result: 138511
+
+=== TOP 30 GAPS >= 5s ===
+
+--- 63.5s (lines 138138->138194) ---
+FROM: 12:14:58.113 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=66
+TO:   12:16:01.627 INF tool #26: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+
+--- 50.7s (lines 137912->137956) ---
+FROM: 12:12:41.113 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=2 last_seq=57
+TO:   12:13:31.846 INF tool #23: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+
+--- 40.6s (lines 137736->137771) ---
+FROM: 12:11:10.109 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=51
+TO:   12:11:50.706 INF tool #21: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+
+--- 32.4s (lines 137451->137684) ---
+FROM: 12:10:36.114 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=48
+TO:   12:11:08.551 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text=根
+
+--- 31.7s (lines 138091->138118) ---
+FROM: 12:14:25.106 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=64
+TO:   12:14:56.802 INF tool #25: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+
+--- 30.8s (lines 138010->138040) ---
+FROM: 12:13:53.113 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=61
+TO:   12:14:23.915 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text=克
+
+--- 26.9s (lines 138215->138245) ---
+FROM: 12:16:02.105 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=2 last_seq=68
+TO:   12:16:29.000 INF tool #27: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+
+--- 24.9s (lines 138321->138345) ---
+FROM: 12:16:39.610 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=73
+TO:   12:17:04.466 INF tool #28: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+
+--- 24.5s (lines 137863->137885) ---
+FROM: 12:12:16.110 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=55
+TO:   12:12:40.614 INF tool #22: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+
+--- 23.9s (lines 137795->137818) ---
+FROM: 12:11:51.110 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=2 last_seq=53
+TO:   12:12:15.053 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text=克
+
+--- 21.5s (lines 136691->136711) ---
+FROM: 12:09:23.614 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=20
+TO:   12:09:45.067 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=21 tool=exec_command call_id=exec-cb0e05ea-7c55-4c0a-a40d-025ae42047f4
+
+--- 19.4s (lines 137978->137996) ---
+FROM: 12:13:33.107 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=59
+TO:   12:13:52.476 INF tool #24: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+
+--- 17.3s (lines 138392->138461) ---
+FROM: 12:17:17.652 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=77
+TO:   12:17:34.914 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=78 tool=exec_command call_id=exec-27655091-4317-4410-8f58-ff4938909d1e
+
+--- 8.7s (lines 138257->138270) ---
+FROM: 12:16:29.610 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=70
+TO:   12:16:38.299 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text=`
+
+--- 8.4s (lines 138469->138511) ---
+FROM: 12:17:40.607 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=79
+TO:   12:17:48.992 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=80 tool=exec_command call_id=exec-f3af061c-a233-4fb5-9d55-5296faa0621b
+
+--- 7.1s (lines 136729->136735) ---
+FROM: 12:09:50.124 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=23
+TO:   12:09:57.240 INF tool #10: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+
+--- 6.9s (lines 136325->136341) ---
+FROM: 12:08:48.081 INF codex lifecycle component=daemon phase=thread_start_response task_id=01a20697-8f6d-7c66-a79e-352455e42d54 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 pid=42692 attempt=1 active_launches=1 method=thre
+TO:   12:08:54.948 INF task phase recorded component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 task_id=01a20697-8f6d-7c66-a79e-352455e42d54 runtime_id=c0ae7474-866b-4bd1-b869-a361ab6d8be3 task_phase=first_output_receive
+
+--- 6.3s (lines 138362->138378) ---
+FROM: 12:17:06.160 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=75
+TO:   12:17:12.484 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=76 tool=exec_command call_id=exec-325ff392-e9d9-412c-90bc-47e9199531fa
+
+--- 5.6s (lines 136527->136533) ---
+FROM: 12:09:07.107 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=11
+TO:   12:09:12.700 INF tool #5: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+
+--- 5.6s (lines 136878->136886) ---
+FROM: 12:10:06.120 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=33
+TO:   12:10:11.691 INF tool #15: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+
+--- 5.1s (lines 138462->138468) ---
+FROM: 12:17:35.130 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=78
+TO:   12:17:40.227 INF tool #30: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+
+=== TOOL CALL DURATIONS (tool -> next result) ===
+tool line 136392: 0.4s -> result line 136499
+tool line 136395: 0.4s -> result line 136499
+tool line 136398: 0.3s -> result line 136499
+tool line 136521: -4.9s -> result line 136499
+tool line 136533: -11.4s -> result line 136499
+tool line 136536: -11.5s -> result line 136499
+tool line 136568: -15.7s -> result line 136499
+tool line 136690: -22.2s -> result line 136499
+tool line 136721: -48.0s -> result line 136499
+tool line 136735: -56.0s -> result line 136499
+tool line 136738: -56.0s -> result line 136499
+tool line 136741: -56.0s -> result line 136499
+tool line 136821: -62.3s -> result line 136499
+tool line 136824: -62.3s -> result line 136499
+tool line 136886: -70.4s -> result line 136499
+tool line 136959: -76.5s -> result line 136499
+tool line 136981: -77.0s -> result line 136499
+tool line 137182: -81.1s -> result line 136499
+tool line 137381: -89.6s -> result line 136499
+tool line 137443: -94.7s -> result line 136499
+tool line 137771: -169.4s -> result line 136499
+tool line 137885: -219.4s -> result line 136499
+tool line 137956: -270.6s -> result line 136499
+tool line 137996: -291.2s -> result line 136499
+tool line 138118: -355.5s -> result line 136499
+tool line 138194: -420.4s -> result line 136499
+tool line 138245: -447.7s -> result line 136499
+tool line 138345: -483.2s -> result line 136499
+tool line 138391: -496.3s -> result line 136499
+tool line 138468: -518.7s -> result line 136504
+
+=== LAST 60 MATCHED LINES ===
+137714 12:11:09.117 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text="仓准备命令正在按批准的 `main` 分支克隆根仓；完成后我会复用其返回"
+137733 12:11:09.599 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text=的根仓与清理令牌执行收口，并在结束时清理根仓。
+137734 12:11:09.609 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=50
+137736 12:11:10.109 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=51
+137771 12:11:50.706 INF tool #21: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+137794 12:11:50.947 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=53 tool=exec_command call_id=exec-fa82ff15-153a-4cd4-8d40-082a2456333a
+137795 12:11:51.110 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=2 last_seq=53
+137818 12:12:15.053 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text=克
+137819 12:12:15.107 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=54
+137852 12:12:15.637 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text="隆仍在运行，Git 子进程有活动；我会等它返回确认的 `root_repo` 和"
+137861 12:12:15.980 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text=`cleanup_token`，避免重复启动同组克隆。
+137863 12:12:16.110 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=55
+137885 12:12:40.614 INF tool #22: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+137911 12:12:40.860 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=57 tool=exec_command call_id=exec-62d715b4-687d-4ca6-ba31-06985043937d
+137912 12:12:41.113 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=2 last_seq=57
+137956 12:13:31.846 INF tool #23: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+137957 12:13:32.119 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=58
+137977 12:13:32.865 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=59 tool=exec_command call_id=exec-b0c3fdb7-47ba-4001-bfe4-01c988c867f0
+137978 12:13:33.107 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=59
+137996 12:13:52.476 INF tool #24: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+137997 12:13:52.606 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=60
+138009 12:13:52.908 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=61 tool=exec_command call_id=exec-8affd82f-7694-450e-acf1-8a990bd5aa09
+138010 12:13:53.113 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=61
+138040 12:14:23.915 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text=克
+138050 12:14:24.107 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=62
+138066 12:14:24.421 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text="隆过程仍由 `git index-pack` 处理 TFS 返回的数据，尚未有成功或"
+138077 12:14:24.604 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=63
+138090 12:14:24.926 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text="失败结论；我继续等待这一轮准备结果，不会对同组再次发起 Clone。"
+138091 12:14:25.106 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=64
+138118 12:14:56.802 INF tool #25: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+138120 12:14:57.107 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=65
+138137 12:14:57.658 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=66 tool=exec_command call_id=exec-c559d9e1-f798-4635-adb5-fed915b882e0
+138138 12:14:58.113 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=66
+138194 12:16:01.627 INF tool #26: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+138214 12:16:01.901 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=68 tool=exec_command call_id=exec-45bdc2d5-97e3-44f9-a12e-921473098a4a
+138215 12:16:02.105 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=2 last_seq=68
+138245 12:16:29.000 INF tool #27: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+138252 12:16:29.116 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=69
+138256 12:16:29.248 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=70 tool=exec_command call_id=exec-e54de12e-2859-46b7-a8a0-bf3dadaf7e69
+138257 12:16:29.610 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=70
+138270 12:16:38.299 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text=`
+138283 12:16:38.609 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=71
+138302 12:16:38.837 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text="git index-pack` 的 CPU 用量持续增加，克隆仍在处理数据。我会等待它"
+138315 12:16:39.108 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=72
+138320 12:16:39.331 DBG agent component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 text="完成；收口还未开始，因此目前没有发生 TFS 写回或 Issue 状态变更。"
+138321 12:16:39.610 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=73
+138345 12:17:04.466 INF tool #28: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+138346 12:17:04.724 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=74
+138361 12:17:05.748 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=75 tool=exec_command call_id=exec-3c865920-b251-4ff5-a9a2-bdcb3f3682e6
+138362 12:17:06.160 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=75
+138378 12:17:12.484 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=76 tool=exec_command call_id=exec-325ff392-e9d9-412c-90bc-47e9199531fa
+138379 12:17:12.638 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=76
+138391 12:17:17.527 INF tool #29: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+138392 12:17:17.652 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=77
+138461 12:17:34.914 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=78 tool=exec_command call_id=exec-27655091-4317-4410-8f58-ff4938909d1e
+138462 12:17:35.130 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=78
+138468 12:17:40.227 INF tool #30: exec_command component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54
+138469 12:17:40.607 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=79
+138511 12:17:48.992 INF tool_result observed component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 seq=80 tool=exec_command call_id=exec-f3af061c-a233-4fb5-9d55-5296faa0621b
+138512 12:17:49.127 DBG reported task messages component=daemon task=01a20697-8f6d-7c66-a79e-352455e42d54 count=1 last_seq=80

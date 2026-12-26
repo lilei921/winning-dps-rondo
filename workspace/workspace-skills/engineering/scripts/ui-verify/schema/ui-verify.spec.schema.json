@@ -1,0 +1,394 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://multica.local/schemas/ui-verify.spec.schema.json",
+  "title": "Ego UI Verify task-level declarative spec",
+  "description": "Pure JSON declarative UI verification spec. No eval, arbitrary JS, external URLs, real credentials, or business logic in the generic engine.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "specId", "title", "baseUrl", "scenarios", "screenshots", "reportScenarioId"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "specId": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[A-Za-z0-9._-]+$" },
+    "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "taskRefs": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[A-Za-z0-9._:-]+$" }
+    },
+    "baseUrl": { "type": "string", "pattern": "^https?://(127[.]0[.]0[.]1|localhost|\\[::1\\])(:[0-9]+)?/(?:[^?#]*/)?$" },
+    "initialStorage": {
+      "type": "object",
+      "propertyNames": { "minLength": 1, "maxLength": 128 },
+      "additionalProperties": { "type": "string", "maxLength": 2000 }
+    },
+    "secrets": {
+      "type": "array",
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 4, "maxLength": 512 }
+    },
+    "apiPatterns": {
+      "type": "array",
+      "maxItems": 50,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300, "not": { "pattern": "^\\*+$" } }
+    },
+    "defaultMockResponse": { "$ref": "#/$defs/templateValue" },
+    "selectors": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Za-z][A-Za-z0-9_-]*$" },
+      "additionalProperties": { "$ref": "#/$defs/locator" }
+    },
+    "collections": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Za-z0-9._-]+$" },
+      "additionalProperties": {
+        "type": "array",
+        "maxItems": 500,
+        "items": { "type": "object", "additionalProperties": true }
+      }
+    },
+    "mocks": {
+      "type": "array",
+      "maxItems": 100,
+      "items": { "$ref": "#/$defs/mock" }
+    },
+    "scenarios": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "items": { "$ref": "#/$defs/scenario" }
+    },
+    "screenshots": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 5, "maxLength": 120, "pattern": "^[A-Za-z0-9._-]+[.]png$" }
+    },
+    "reportScenarioId": { "type": "integer", "minimum": 1, "maximum": 100000 },
+    "faults": {
+      "type": "object",
+      "maxProperties": 20,
+      "propertyNames": { "pattern": "^[A-Za-z0-9._-]+$" },
+      "additionalProperties": { "$ref": "#/$defs/fault" }
+    },
+    "budgets": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "defaultTimeoutMs": { "type": "integer", "minimum": 5000, "maximum": 300000, "default": 120000 },
+        "waitForTimeoutMs": { "type": "integer", "minimum": 50, "maximum": 120000, "default": 5000 },
+        "maxScreenshots": { "type": "integer", "minimum": 1, "maximum": 50, "default": 30 }
+      }
+    }
+  },
+  "$defs": {
+    "jsonValue": {
+      "anyOf": [
+        { "type": "null" },
+        { "type": "boolean" },
+        { "type": "number" },
+        { "type": "string" },
+        { "type": "array", "items": { "$ref": "#/$defs/jsonValue" } },
+        { "type": "object", "additionalProperties": { "$ref": "#/$defs/jsonValue" } }
+      ]
+    },
+    "templateValue": {
+      "anyOf": [
+        { "type": "null" },
+        { "type": "boolean" },
+        { "type": "number" },
+        { "type": "string" },
+        { "type": "array", "items": { "$ref": "#/$defs/templateValue" } },
+        { "type": "object", "additionalProperties": { "$ref": "#/$defs/templateValue" } }
+      ]
+    },
+    "templateMap": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^[A-Za-z0-9_$-]+$" },
+      "additionalProperties": {
+        "anyOf": [
+          { "type": "string" },
+          { "type": "number" },
+          { "type": "boolean" },
+          { "type": "null" }
+        ]
+      }
+    },
+    "formItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["css", "labelCss", "label"],
+      "properties": {
+        "css": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "labelCss": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "label": { "type": "string", "minLength": 1, "maxLength": 200 }
+      }
+    },
+    "locator": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ref": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$" },
+        "css": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "role": { "type": "string", "pattern": "^[A-Za-z-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "tag": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9-]*$" },
+        "testId": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "formItem": { "$ref": "#/$defs/formItem" },
+        "within": { "$ref": "#/$defs/locator" },
+        "containsText": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "equalsText": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "visible": { "anyOf": [{ "type": "boolean" }, { "const": "any" }], "default": true },
+        "pick": { "enum": ["first", "last"], "default": "first" }
+      },
+      "minProperties": 1,
+      "anyOf": [
+        { "required": ["ref"] },
+        { "required": ["css"] },
+        { "required": ["role"] },
+        { "required": ["text"] },
+        { "required": ["testId"] },
+        { "required": ["formItem"] },
+        { "required": ["within"] }
+      ]
+    },
+    "mock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "pathContains"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9._-]+$" },
+        "method": { "enum": ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS", "*"] },
+        "pathContains": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "status": { "type": "integer", "minimum": 100, "maximum": 599, "default": 200 },
+        "delayMs": { "type": "integer", "minimum": 0, "maximum": 10000, "default": 0 },
+        "capture": { "type": "boolean", "default": false },
+        "response": { "$ref": "#/$defs/templateValue" },
+        "onRequest": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["collection", "op"],
+          "properties": {
+            "collection": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$" },
+            "op": { "const": "upsert" },
+            "match": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["field", "from"],
+              "properties": {
+                "field": { "type": "string", "pattern": "^[A-Za-z0-9_$-]+$" },
+                "from": { "type": "string" }
+              }
+            },
+            "update": { "$ref": "#/$defs/templateMap" },
+            "insert": { "$ref": "#/$defs/templateMap" },
+            "position": { "enum": ["prepend", "append"], "default": "prepend" },
+            "autoIdPrefix": { "type": "string", "maxLength": 64, "pattern": "^[A-Za-z0-9._-]*$", "default": "mock-" }
+          },
+          "allOf": [
+            { "if": { "required": ["update"] }, "then": { "required": ["match"] } },
+            { "anyOf": [{ "required": ["update"] }, { "required": ["insert"] }] }
+          ]
+        }
+      }
+    },
+    "fault": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "selector", "expectedFailedScenarios"],
+          "properties": {
+            "type": { "enum": ["hideSelector", "noopSelector"] },
+            "description": { "type": "string", "minLength": 1, "maxLength": 300 },
+            "selector": { "type": "string", "minLength": 1, "maxLength": 500 },
+            "expectedFailedScenarios": { "$ref": "#/$defs/scenarioKeyList" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "mock", "expectedFailedScenarios"],
+          "properties": {
+            "type": { "enum": ["failMock", "dropRequest"] },
+            "description": { "type": "string", "minLength": 1, "maxLength": 300 },
+            "mock": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9._-]+$" },
+            "expectedFailedScenarios": { "$ref": "#/$defs/scenarioKeyList" }
+          }
+        }
+      ]
+    },
+    "scenarioKeyList": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[A-Za-z0-9._-]+$" }
+    },
+    "scenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "key", "name", "steps"],
+      "properties": {
+        "id": { "type": "integer", "minimum": 1, "maximum": 100000 },
+        "key": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[A-Za-z0-9._-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "steps": { "type": "array", "minItems": 1, "maxItems": 200, "items": { "$ref": "#/$defs/step" } }
+      }
+    },
+    "targetLocator": { "$ref": "#/$defs/locator" },
+    "step": {
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false, "required": ["action", "url"],
+          "properties": { "action": { "const": "goto" }, "label": { "type": "string" }, "url": { "type": "string", "minLength": 1, "maxLength": 1000 } }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["action"],
+          "properties": { "action": { "const": "reload" }, "label": { "type": "string" } }
+        },
+        {
+          "oneOf": [
+            {
+              "type": "object", "additionalProperties": false, "required": ["action", "contains"],
+              "properties": { "action": { "const": "waitForUrl" }, "label": { "type": "string" }, "contains": { "type": "string", "minLength": 1, "maxLength": 500 }, "timeoutMs": { "$ref": "#/$defs/timeoutMs" } }
+            },
+            {
+              "type": "object", "additionalProperties": false, "required": ["action", "equals"],
+              "properties": { "action": { "const": "waitForUrl" }, "label": { "type": "string" }, "equals": { "type": "string", "minLength": 1, "maxLength": 1000 }, "timeoutMs": { "$ref": "#/$defs/timeoutMs" } }
+            }
+          ]
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["action", "target"],
+          "properties": { "action": { "enum": ["click", "dblclick", "hover"] }, "label": { "type": "string" }, "target": { "$ref": "#/$defs/targetLocator" }, "timeoutMs": { "$ref": "#/$defs/timeoutMs" } }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["action", "target", "value"],
+          "properties": { "action": { "enum": ["fill", "select"] }, "label": { "type": "string" }, "target": { "$ref": "#/$defs/targetLocator" }, "value": { "type": "string", "maxLength": 2000 }, "timeoutMs": { "$ref": "#/$defs/timeoutMs" } }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["action", "key"],
+          "properties": {
+            "action": { "const": "press" }, "label": { "type": "string" },
+            "target": { "$ref": "#/$defs/targetLocator" },
+            "key": { "type": "string", "pattern": "^(?:[A-Za-z0-9]|Enter|Tab|Escape|Esc|Backspace|Delete|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Home|End|PageUp|PageDown|Space)$" },
+            "timeoutMs": { "$ref": "#/$defs/timeoutMs" }
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["action"],
+          "properties": { "action": { "const": "scroll" }, "label": { "type": "string" }, "target": { "$ref": "#/$defs/targetLocator" }, "dy": { "type": "integer", "minimum": -10000, "maximum": 10000 }, "timeoutMs": { "$ref": "#/$defs/timeoutMs" } }
+        },
+        {
+          "oneOf": [
+            {
+              "type": "object", "additionalProperties": false, "required": ["action", "target", "state"],
+              "properties": { "action": { "const": "waitFor" }, "label": { "type": "string" }, "target": { "$ref": "#/$defs/targetLocator" }, "state": { "enum": ["visible", "hidden"] }, "timeoutMs": { "$ref": "#/$defs/timeoutMs" } }
+            },
+            {
+              "type": "object", "additionalProperties": false, "required": ["action", "target", "state", "value"],
+              "properties": { "action": { "const": "waitFor" }, "label": { "type": "string" }, "target": { "$ref": "#/$defs/targetLocator" }, "state": { "const": "value" }, "value": { "type": "string", "maxLength": 2000 }, "timeoutMs": { "$ref": "#/$defs/timeoutMs" } }
+            },
+            {
+              "type": "object", "additionalProperties": false, "required": ["action", "request", "minCount"],
+              "properties": { "action": { "const": "waitFor" }, "label": { "type": "string" }, "request": { "$ref": "#/$defs/mockId" }, "minCount": { "type": "integer", "minimum": 1, "maximum": 1000 }, "scope": { "$ref": "#/$defs/scope" }, "timeoutMs": { "$ref": "#/$defs/timeoutMs" } }
+            }
+          ]
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["action", "target"],
+          "properties": { "action": { "enum": ["expectVisible", "expectHidden"] }, "label": { "type": "string" }, "target": { "$ref": "#/$defs/targetLocator" }, "timeoutMs": { "$ref": "#/$defs/timeoutMs" } }
+        },
+        {
+          "oneOf": [
+            {
+              "type": "object", "additionalProperties": false, "required": ["action", "target", "equals"],
+              "properties": { "action": { "const": "expectText" }, "label": { "type": "string" }, "target": { "$ref": "#/$defs/targetLocator" }, "equals": { "type": "string", "maxLength": 1000 }, "normalize": { "type": "boolean" }, "timeoutMs": { "$ref": "#/$defs/timeoutMs" } }
+            },
+            {
+              "type": "object", "additionalProperties": false, "required": ["action", "target", "contains"],
+              "properties": { "action": { "const": "expectText" }, "label": { "type": "string" }, "target": { "$ref": "#/$defs/targetLocator" }, "contains": { "type": "string", "maxLength": 1000 }, "normalize": { "type": "boolean" }, "timeoutMs": { "$ref": "#/$defs/timeoutMs" } }
+            },
+            {
+              "type": "object", "additionalProperties": false, "required": ["action", "target", "matches"],
+              "properties": { "action": { "const": "expectText" }, "label": { "type": "string" }, "target": { "$ref": "#/$defs/targetLocator" }, "matches": { "type": "string", "minLength": 1, "maxLength": 200 }, "normalize": { "type": "boolean" }, "timeoutMs": { "$ref": "#/$defs/timeoutMs" } }
+            }
+          ]
+        },
+        {
+          "oneOf": [
+            {
+              "type": "object", "additionalProperties": false, "required": ["action", "target", "equals"],
+              "properties": { "action": { "const": "expectValue" }, "label": { "type": "string" }, "target": { "$ref": "#/$defs/targetLocator" }, "equals": { "type": "string", "maxLength": 1000 }, "timeoutMs": { "$ref": "#/$defs/timeoutMs" } }
+            },
+            {
+              "type": "object", "additionalProperties": false, "required": ["action", "target", "matches"],
+              "properties": { "action": { "const": "expectValue" }, "label": { "type": "string" }, "target": { "$ref": "#/$defs/targetLocator" }, "matches": { "type": "string", "minLength": 1, "maxLength": 200 }, "timeoutMs": { "$ref": "#/$defs/timeoutMs" } }
+            }
+          ]
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["action", "target"],
+          "properties": {
+            "action": { "const": "expectCount" }, "label": { "type": "string" }, "target": { "$ref": "#/$defs/targetLocator" },
+            "count": { "type": "integer", "minimum": 0, "maximum": 1000 },
+            "minCount": { "type": "integer", "minimum": 0, "maximum": 1000 },
+            "maxCount": { "type": "integer", "minimum": 0, "maximum": 1000 },
+            "timeoutMs": { "$ref": "#/$defs/timeoutMs" }
+          },
+          "anyOf": [{ "required": ["count"] }, { "required": ["minCount"] }, { "required": ["maxCount"] }]
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["action", "target"],
+          "properties": { "action": { "const": "expectDisabled" }, "label": { "type": "string" }, "target": { "$ref": "#/$defs/targetLocator" }, "equals": { "type": "boolean", "default": true }, "timeoutMs": { "$ref": "#/$defs/timeoutMs" } }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["action"],
+          "properties": {
+            "action": { "const": "expectRequest" }, "label": { "type": "string" },
+            "mock": { "$ref": "#/$defs/mockId" }, "pathContains": { "type": "string", "minLength": 1, "maxLength": 300 },
+            "method": { "$ref": "#/$defs/stepMethod" }, "scope": { "$ref": "#/$defs/scope" },
+            "index": { "type": "integer", "minimum": 0, "maximum": 1000 }, "which": { "enum": ["first", "last"], "default": "last" },
+            "count": { "type": "integer", "minimum": 0, "maximum": 1000 },
+            "minCount": { "type": "integer", "minimum": 0, "maximum": 1000 },
+            "maxCount": { "type": "integer", "minimum": 0, "maximum": 1000 },
+            "bodyEquals": { "type": "object", "minProperties": 1, "additionalProperties": { "$ref": "#/$defs/jsonValue" } },
+            "bodyMatches": { "type": "object", "minProperties": 1, "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 200 } },
+            "bodyKeys": { "type": "array", "minItems": 1, "maxItems": 100, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z0-9_$-]+$" } },
+            "timeoutMs": { "$ref": "#/$defs/timeoutMs" }
+          },
+          "anyOf": [{ "required": ["mock"] }, { "required": ["pathContains"] }]
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["action"],
+          "properties": {
+            "action": { "const": "expectNoRequest" }, "label": { "type": "string" },
+            "mock": { "$ref": "#/$defs/mockId" }, "pathContains": { "type": "string", "minLength": 1, "maxLength": 300 },
+            "method": { "$ref": "#/$defs/stepMethod" }, "scope": { "$ref": "#/$defs/scope" },
+            "timeoutMs": { "$ref": "#/$defs/timeoutMs" }
+          },
+          "anyOf": [{ "required": ["mock"] }, { "required": ["pathContains"] }]
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["action", "name"],
+          "properties": {
+            "action": { "const": "screenshot" }, "label": { "type": "string" },
+            "name": { "type": "string", "minLength": 5, "maxLength": 120, "pattern": "^[A-Za-z0-9._-]+[.]png$" },
+            "description": { "type": "string", "minLength": 1, "maxLength": 300 }
+          }
+        }
+      ]
+    },
+    "mockId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9._-]+$" },
+    "timeoutMs": { "type": "integer", "minimum": 50, "maximum": 120000 },
+    "scope": { "enum": ["scenario", "all"], "default": "scenario" },
+    "stepMethod": { "enum": ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"] }
+  }
+}

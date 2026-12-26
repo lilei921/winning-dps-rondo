@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>团队看板 · 原型（虚构数据）</title>
+<style>
+  :root { --ink:#1f2328; --sub:#57606a; --brand:#2563eb; --bg:#f6f8fa; --card:#fff; --line:#e5e7eb;
+          --red:#dc2626; --amber:#d97706; --green:#16a34a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif; color:var(--ink); background:var(--bg); line-height:1.6; }
+  .page { max-width:1280px; margin:0 auto; padding:24px 28px 60px; }
+  header.top { display:flex; align-items:baseline; gap:14px; margin-bottom:18px; }
+  header.top h1 { font-size:22px; margin:0; }
+  header.top .meta { color:var(--sub); font-size:13px; }
+  .proto { background:#fff7ed; border:1px solid #fdba7455; color:#9a3412; border-radius:8px; padding:8px 14px; font-size:13px; margin-bottom:18px; }
+  .zone-title { font-size:15px; font-weight:700; margin:26px 0 10px; display:flex; align-items:baseline; gap:10px; }
+  .zone-title .hint { font-weight:400; font-size:12.5px; color:var(--sub); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; }
+
+  /* A 区磁贴 */
+  .tiles { display:grid; grid-template-columns:repeat(7,1fr); gap:10px; }
+  .tile { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 14px 12px; }
+  .tile .n { font-size:32px; font-weight:700; line-height:1.1; }
+  .tile .l { font-size:13px; color:var(--sub); margin-top:4px; }
+  .tile .tag { font-size:11px; color:#9ca3af; margin-top:2px; font-family:Consolas,monospace; }
+  .tile.bot .n { color:var(--brand); }
+  .tile.human .n { color:var(--amber); }
+  .tile.alarm { border-color:#fca5a5; background:#fef2f2; }
+  .tile.alarm .n { color:var(--red); }
+  .tile.ok .n { color:var(--green); }
+  .debt { margin-top:10px; background:#eef4ff; border-left:4px solid var(--brand); border-radius:0 8px 8px 0; padding:10px 16px; font-size:14px; }
+
+  /* B/C 区两栏 */
+  .grid2 { display:grid; grid-template-columns:1.1fr 1fr; gap:14px; align-items:start; }
+  .card .card-h { padding:12px 16px; border-bottom:1px solid var(--line); font-weight:600; font-size:14px; display:flex; justify-content:space-between; align-items:baseline; }
+  .card .card-h .thr { font-weight:400; font-size:12px; color:var(--sub); }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  th,td { padding:7px 12px; text-align:left; vertical-align:top; }
+  thead th { color:var(--sub); font-weight:600; font-size:12px; border-bottom:1px solid var(--line); background:var(--bg); }
+  tbody tr + tr td { border-top:1px solid #f0f1f3; }
+  .wi { color:var(--brand); font-family:Consolas,monospace; font-size:12.5px; white-space:nowrap; }
+  .days { font-weight:700; white-space:nowrap; }
+  .days.over { color:var(--red); }
+  .owner { display:inline-block; background:#eff1f3; border-radius:10px; padding:0 9px; font-size:12px; margin-right:4px; white-space:nowrap; }
+  .person-row td { background:#f8fafc; font-weight:600; font-size:12.5px; color:var(--sub); }
+  .empty { padding:14px 16px; color:var(--sub); font-size:13px; }
+
+  /* C 区矩阵 */
+  .matrix td.num, .matrix th.num { text-align:center; width:64px; }
+  .matrix td.num b { display:inline-block; min-width:22px; padding:1px 0; border-radius:5px; }
+  .h1x { background:#fef3c7; }
+  .h2x { background:#fed7aa; }
+  .h3x { background:#fecaca; color:var(--red); }
+  .bars { padding:12px 16px 16px; }
+  .bar-row { display:flex; align-items:center; gap:10px; margin-top:8px; font-size:13px; }
+  .bar-row .who { width:56px; color:var(--sub); text-align:right; }
+  .bar-row .track { flex:1; background:#f0f1f3; border-radius:4px; height:18px; }
+  .bar-row .fill { background:var(--brand); border-radius:4px; height:18px; }
+  .bar-row .val { width:28px; font-weight:700; }
+
+  /* D 区三卡 */
+  .grid3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:14px; align-items:start; }
+  .reason { color:var(--sub); font-size:12px; }
+
+  footer { color:var(--sub); font-size:12px; margin-top:36px; border-top:1px solid var(--line); padding-top:14px; }
+  @media (max-width:1000px){ .tiles{grid-template-columns:repeat(4,1fr)} .grid2,.grid3{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<div class="page">
+
+<header class="top">
+  <h1>自动化交付 · 团队看板</h1>
+  <span class="meta">数据时点：2026-12-11 09:15（看板实时读 TFS；标的变化跟随 bot 每 15 分钟一轮同步）</span>
+</header>
+<div class="proto">⚠ 原型稿：所有单号、人数、时长均为<b>虚构数据</b>，仅用于评审布局与口径。正式版用 TFS「查询 + 仪表板部件」搭建，零开发。</div>
+
+<!-- ============ A 区 ============ -->
+<div class="zone-title">A 区 · 大盘数字 <span class="hint">机器背了多少活，人还压着多少待办</span></div>
+<div class="tiles">
+  <div class="tile bot"><div class="n">3</div><div class="l">bot 在干</div><div class="tag">multica:running</div></div>
+  <div class="tile human"><div class="n">4</div><div class="l">等人批方案</div><div class="tag">multica:review</div></div>
+  <div class="tile human"><div class="n">2</div><div class="l">等人答复</div><div class="tag">multica:question</div></div>
+  <div class="tile human"><div class="n">5</div><div class="l">等人审 PR</div><div class="tag">multica:pr_review</div></div>
+  <div class="tile alarm"><div class="n">1</div><div class="l">等救场</div><div class="tag">multica:blocked</div></div>
+  <div class="tile human"><div class="n">1</div><div class="l">人工刹停</div><div class="tag">multica:hold</div></div>
+  <div class="tile ok"><div class="n">3</div><div class="l">待验收</div><div class="tag">AI-PR-CHECK</div></div>
+</div>
+<div class="debt">人侧待办合计（待批+待答+待审+待救）= <b>12</b> 单 · 合计持续上涨 = 人侧产能跟不上机器产出，该加人审还是限流，看这条线</div>
+
+<!-- ============ B / C 区 ============ -->
+<div class="grid2" style="margin-top:26px">
+  <div>
+    <div class="zone-title" style="margin-top:0">B 区 · 滞留清单 <span class="hint">哪几单、在谁名下、挂了多久 · 晨会逐条过</span></div>
+
+    <div class="card" style="margin-bottom:12px">
+      <div class="card-h">待批超时 <span class="thr">multica:review 超 2 天</span></div>
+      <table>
+        <thead><tr><th>单号</th><th>标题</th><th>已挂</th></tr></thead>
+        <tbody>
+          <tr class="person-row"><td colspan="3">👤 李文明</td></tr>
+          <tr><td class="wi">273014</td><td>结算导出增加按门店汇总维度</td><td class="days over">3.5 天</td></tr>
+          <tr class="person-row"><td colspan="3">👤 林涛</td></tr>
+          <tr><td class="wi">272981</td><td>会员积分规则调整（分析结论待批）</td><td class="days over">2.2 天</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card" style="margin-bottom:12px">
+      <div class="card-h">待审 PR 超时 <span class="thr">multica:pr_review 超 1 天</span></div>
+      <table>
+        <thead><tr><th>单号</th><th>标题</th><th>已挂</th></tr></thead>
+        <tbody>
+          <tr class="person-row"><td colspan="3">👤 党博</td></tr>
+          <tr><td class="wi">272955</td><td>库存同步接口重试优化（PR #418）</td><td class="days over">2.1 天</td></tr>
+          <tr class="person-row"><td colspan="3">👤 邓凯</td></tr>
+          <tr><td class="wi">273002</td><td>报表中心日期筛选修复（PR #422）</td><td class="days over">1.4 天</td></tr>
+          <tr class="person-row"><td colspan="3">👤 林涛</td></tr>
+          <tr><td class="wi">272870</td><td>订单列表分页性能优化（PR #415）</td><td class="days over">1.1 天</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <div class="card-h">救场滞留 <span class="thr">multica:blocked 超 1 天</span></div>
+      <table>
+        <thead><tr><th>单号</th><th>标题 / 诊断</th><th>已挂</th></tr></thead>
+        <tbody>
+          <tr class="person-row"><td colspan="3">👤 党博</td></tr>
+          <tr><td class="wi">272760</td><td>配送单打印格式错乱 <span class="reason">— bot 诊断：TFS 附件 404，需重传截图</span></td><td class="days over">1.8 天</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div>
+    <div class="zone-title" style="margin-top:0">C 区 · 人员负载矩阵 <span class="hint">谁积压、压在哪一环，事实说话</span></div>
+
+    <div class="card" style="margin-bottom:12px">
+      <div class="card-h">等人事项 × 人 <span class="thr">颜色 = 积压热度</span></div>
+      <table class="matrix">
+        <thead><tr><th></th><th class="num">待批</th><th class="num">待答复</th><th class="num">待审PR</th><th class="num">待救场</th><th class="num">合计</th></tr></thead>
+        <tbody>
+          <tr><td>党博</td><td class="num"><b class="h1x">1</b></td><td class="num"><b class="h1x">1</b></td><td class="num"><b class="h2x">2</b></td><td class="num"><b class="h1x">1</b></td><td class="num"><b class="h3x">5</b></td></tr>
+          <tr><td>林涛</td><td class="num"><b class="h1x">1</b></td><td class="num"><b class="h1x">1</b></td><td class="num"><b class="h1x">1</b></td><td class="num">0</td><td class="num"><b class="h2x">3</b></td></tr>
+          <tr><td>李文明</td><td class="num"><b class="h2x">2</b></td><td class="num">0</td><td class="num"><b class="h1x">1</b></td><td class="num">0</td><td class="num"><b class="h2x">3</b></td></tr>
+          <tr><td>邓凯</td><td class="num">0</td><td class="num">0</td><td class="num"><b class="h1x">1</b></td><td class="num">0</td><td class="num"><b class="h1x">1</b></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <div class="card-h">本周交付量 <span class="thr">本周置「已解决」，按验收人（人+机协作成果）</span></div>
+      <div class="bars">
+        <div class="bar-row"><span class="who">李文明</span><div class="track"><div class="fill" style="width:100%"></div></div><span class="val">6</span></div>
+        <div class="bar-row"><span class="who">林涛</span><div class="track"><div class="fill" style="width:67%"></div></div><span class="val">4</span></div>
+        <div class="bar-row"><span class="who">党博</span><div class="track"><div class="fill" style="width:50%"></div></div><span class="val">3</span></div>
+        <div class="bar-row"><span class="who">邓凯</span><div class="track"><div class="fill" style="width:33%"></div></div><span class="val">2</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ D 区 ============ -->
+<div class="zone-title">D 区 · 例外与风险 <span class="hint">专门捞流程没覆盖到的边角</span></div>
+<div class="grid3">
+  <div class="card">
+    <div class="card-h">孤儿疑似单 <span class="thr">打了 AI-AUTO-DEV 但 1 天+ 没动静</span></div>
+    <table>
+      <thead><tr><th>单号</th><th>标题</th><th>静候</th></tr></thead>
+      <tbody>
+        <tr><td class="wi">273040</td><td>供应商对账导出 <span class="reason">— 认领失败或标被误摘，不捞就永远躺着</span><br><span class="owner">党博</span></td><td class="days over">1.3 天</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="card">
+    <div class="card-h">刹车忘松 <span class="thr">multica:hold 超 3 天</span></div>
+    <table>
+      <thead><tr><th>单号</th><th>标题</th><th>已刹</th></tr></thead>
+      <tbody>
+        <tr><td class="wi">272650</td><td>价格体系重构 <span class="reason">— 暂停是手段不是归宿</span><br><span class="owner">林涛</span></td><td class="days over">4.2 天</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="card">
+    <div class="card-h">Bug 验收超期 <span class="thr">AI-PR-CHECK 超 3 天未关单</span></div>
+    <table>
+      <thead><tr><th>单号</th><th>标题</th><th>超期</th></tr></thead>
+      <tbody>
+        <tr><td class="wi">272706</td><td>详情页图片显示异常 <span class="reason">— 修完没人验收，等于没修</span><br><span class="owner">邓凯</span></td><td class="days over">3.6 天</td></tr>
+        <tr><td class="wi">272812</td><td>列表页偶发闪退<br><span class="owner">李文明</span></td><td class="days over">3.1 天</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<footer>
+  阈值初值：待批 2 天 / 待审 PR 1 天 / 救场 1 天 / 刹停·验收 3 天（跑两周后按实际分布调） 
+</footer>
+
+</div>
+</body>
+</html>

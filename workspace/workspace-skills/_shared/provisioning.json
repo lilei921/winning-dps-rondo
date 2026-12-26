@@ -1,0 +1,142 @@
+{
+  "managed_skills": [
+    "analysis",
+    "codebase-explorer",
+    "engineering",
+    "delivery",
+    "platform-sync",
+    "diagnosing-bugs",
+    "contracts"
+  ],
+  "agents": [
+    {
+      "dir": "delivery-lead",
+      "name": "Delivery Lead",
+      "visibility": "workspace",
+      "skills": [
+        "delivery",
+        "contracts"
+      ],
+      "env": { "TFS_URL": "shared", "TFS_COLLECTION": "shared", "TFS_PAT": "secret:tfs_pat", "GIT_AUTHOR_NAME": "shared", "GIT_AUTHOR_EMAIL": "shared", "GIT_COMMITTER_NAME": "shared", "GIT_COMMITTER_EMAIL": "shared", "GIT_CONFIG_TFS_IDENTITY": "derived:git_tfs_identity" }
+    },
+    {
+      "dir": "analysis-agent",
+      "name": "Analysis Agent",
+      "visibility": "workspace",
+      "skills": [
+        "analysis",
+        "codebase-explorer",
+        "contracts"
+      ],
+      "env": { "TFS_URL": "shared", "TFS_COLLECTION": "shared", "TFS_PAT": "secret:tfs_pat", "GIT_AUTHOR_NAME": "shared", "GIT_AUTHOR_EMAIL": "shared", "GIT_COMMITTER_NAME": "shared", "GIT_COMMITTER_EMAIL": "shared", "GIT_CONFIG_TFS_IDENTITY": "derived:git_tfs_identity" }
+    },
+    {
+      "dir": "bug-fix-agent",
+      "name": "Bug Fix Agent",
+      "visibility": "workspace",
+      "skills": [
+        "engineering",
+        "delivery",
+        "diagnosing-bugs",
+        "contracts"
+      ],
+      "env": { "TFS_URL": "shared", "TFS_COLLECTION": "shared", "TFS_PAT": "secret:tfs_pat", "GIT_AUTHOR_NAME": "shared", "GIT_AUTHOR_EMAIL": "shared", "GIT_COMMITTER_NAME": "shared", "GIT_COMMITTER_EMAIL": "shared", "GIT_CONFIG_TFS_IDENTITY": "derived:git_tfs_identity" }
+    },
+    {
+      "dir": "backend-engineer",
+      "name": "Backend Engineer",
+      "visibility": "workspace",
+      "skills": [
+        "engineering",
+        "contracts"
+      ],
+      "env": { "TFS_URL": "shared", "TFS_COLLECTION": "shared", "TFS_PAT": "secret:tfs_pat", "GIT_AUTHOR_NAME": "shared", "GIT_AUTHOR_EMAIL": "shared", "GIT_COMMITTER_NAME": "shared", "GIT_COMMITTER_EMAIL": "shared", "GIT_CONFIG_TFS_IDENTITY": "derived:git_tfs_identity" }
+    },
+    {
+      "dir": "frontend-engineer",
+      "name": "Frontend Engineer",
+      "visibility": "workspace",
+      "skills": [
+        "engineering",
+        "contracts"
+      ],
+      "env": { "TFS_URL": "shared", "TFS_COLLECTION": "shared", "TFS_PAT": "secret:tfs_pat", "GIT_AUTHOR_NAME": "shared", "GIT_AUTHOR_EMAIL": "shared", "GIT_COMMITTER_NAME": "shared", "GIT_COMMITTER_EMAIL": "shared", "GIT_CONFIG_TFS_IDENTITY": "derived:git_tfs_identity" }
+    },
+    {
+      "dir": "platform-sync-agent",
+      "name": "Platform Sync Agent",
+      "visibility": "workspace",
+      "skills": [
+        "platform-sync",
+        "contracts"
+      ],
+      "env": { "TFS_URL": "shared", "TFS_COLLECTION": "shared", "TFS_PAT": "secret:tfs_pat", "GIT_AUTHOR_NAME": "shared", "GIT_AUTHOR_EMAIL": "shared", "GIT_COMMITTER_NAME": "shared", "GIT_COMMITTER_EMAIL": "shared", "GIT_CONFIG_TFS_IDENTITY": "derived:git_tfs_identity" }
+    }
+  ],
+  "squad": {
+    "name": "Delivery Squad",
+    "leader": "Delivery Lead",
+    "members": [
+      {
+        "name": "Analysis Agent",
+        "role": "负责准入评估、需求与 Bug 分析及 OpenSpec 研发准备"
+      },
+      {
+        "name": "Backend Engineer",
+        "role": "负责后端服务实现与开发侧验证"
+      },
+      {
+        "name": "Frontend Engineer",
+        "role": "负责前端功能实现与开发侧验证"
+      }
+    ]
+  },
+  "project": {
+    "title": "winning-platform-monorepo"
+  },
+  "workflow": {
+    "ref": "default",
+    "statuses": [
+      {
+        "key": "analysis_review",
+        "name": "Analysis Review",
+        "category": "started",
+        "after": "in_progress"
+      },
+      {
+        "key": "unsupported",
+        "name": "Unsupported",
+        "category": "cancelled",
+        "after": "in_review"
+      },
+      {
+        "key": "on_hold",
+        "name": "On Hold",
+        "category": "unstarted",
+        "after": "unsupported"
+      },
+      {
+        "key": "pr_review",
+        "name": "PR Review",
+        "category": "started",
+        "after": "on_hold"
+      }
+    ]
+  },
+  "autopilots": [
+    {
+      "title": "Platform Sync",
+      "agent": "Platform Sync Agent",
+      "mode": "run_only",
+      "prompt_file": "agents/platform-sync-agent/autopilot-prompt.md",
+      "schedule_note": "*/15 * * * * Asia/Shanghai（登记用，trigger 不自动加——MG-5 安全纪律）"
+    },
+    {
+      "title": "TFS Tag Batch",
+      "agent": "Platform Sync Agent",
+      "mode": "run_only",
+      "prompt_file": "agents/platform-sync-agent/autopilot-tag-batch-prompt.md",
+      "schedule_note": "30 19 * * 1-5 Asia/Shanghai（19:30 工作日；登记用，trigger 不自动加——MG-5 安全纪律）"
+    }
+  ]
+}

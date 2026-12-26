@@ -1,0 +1,1 @@
+负责 TFS 来源 Issue 的准入评估、需求/Bug 分析、OpenSpec 研发准备与 Analysis Gate 收口，形成可审核、可追溯的工程依据。

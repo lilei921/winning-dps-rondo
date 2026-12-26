@@ -1,3 +1,0 @@
-{"at":"2026-11-13T06:28:33.363Z","mode":"during_writeback","boundary":"Task created/mapped/commit-linked; before first child state write","issue":"01a1d372-e8b3-7ebc-abe0-fe6d3aff8601","task":"01a1d397-65d8-7c3d-8d6f-1852c0df3078"}
-{"at":"2026-11-13T06:31:25.808Z","mode":"during_writeback","boundary":"Task created/mapped/commit-linked; before first child state write","issue":"01a1d372-e8b3-7ebc-abe0-fe6d3aff8601","task":"01a1d39a-3257-7223-9682-ee63b4d09f44"}
-{"at":"2026-11-13T06:31:52.059Z","mode":"during_complete","boundary":"TFS writeback and summary persisted; before Issue done","issue":"01a1d372-e8b3-7ebc-abe0-fe6d3aff8601","task":"01a1d39a-3257-7223-9682-ee63b4d09f44"}

@@ -1,0 +1,23 @@
+Mode: DRY RUN | workspace: 743b9b30-8a0d-4311-9f05-8ca306b2cdc9
+Selected agents: 9
+[SKIP] Wayfinder Agent: HTTP 503 (POST /api/runtimes/fc9383de-02a9-4f2e-b6d7-6ee1a9ff24d2/local-skills): {"error":"runtime is offline"}
+
+[SKIP] Workitem Analyst: HTTP 503 (POST /api/runtimes/fc9383de-02a9-4f2e-b6d7-6ee1a9ff24d2/local-skills): {"error":"runtime is offline"}
+
+[SKIP] Backend Engineer: HTTP 503 (POST /api/runtimes/fc9383de-02a9-4f2e-b6d7-6ee1a9ff24d2/local-skills): {"error":"runtime is offline"}
+
+[SKIP] Frontend Engineer: HTTP 503 (POST /api/runtimes/fc9383de-02a9-4f2e-b6d7-6ee1a9ff24d2/local-skills): {"error":"runtime is offline"}
+
+[SKIP] TFS Sync Agent: HTTP 503 (POST /api/runtimes/fc9383de-02a9-4f2e-b6d7-6ee1a9ff24d2/local-skills): {"error":"runtime is offline"}
+
+[SKIP] PR Status Sync Agent: HTTP 503 (POST /api/runtimes/fc9383de-02a9-4f2e-b6d7-6ee1a9ff24d2/local-skills): {"error":"runtime is offline"}
+
+[SKIP] Bug Fix Agent: HTTP 503 (POST /api/runtimes/fc9383de-02a9-4f2e-b6d7-6ee1a9ff24d2/local-skills): {"error":"runtime is offline"}
+
+
+Summary: planned=0, changed=0, skipped_agents=0, failures=9
+Dry-run only. Add --apply to save these changes.
+[FAIL] Agent Mika [6cf58143-7175-47a4-95ef-5f7bc71efeb7]: HTTP 503 (POST /api/runtimes/739f602a-1e0a-44b8-b729-f425a67ff402/local-skills): {"error":"runtime is offline"}
+
+[FAIL] Agent Delivery Lead [eddd1b7e-7b38-4279-9f5d-355a998ccb45]: HTTP 503 (POST /api/runtimes/fc9383de-02a9-4f2e-b6d7-6ee1a9ff24d2/local-skills): {"error":"runtime is offline"}
+
