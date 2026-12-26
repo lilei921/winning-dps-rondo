@@ -24,13 +24,6 @@
 | Knowledge Curator | 将 Issue 会话讨论提炼整理为草稿 SOP / 模块级 QA 并归档至 Multica Docs（按需经 Webhook 投递 DF-Ingest） | [README](knowledge-curator/README.md) · [Instructions](knowledge-curator/instructions.md) · [Description](knowledge-curator/description.md) |
 | Knowledge Assistant | 根据指定任务或材料提炼可复用知识，维护 Multica 知识文档并归档原始 Markdown | [README](knowledge-assistant/README.md) · [Instructions](knowledge-assistant/instructions.md) · [Description](knowledge-assistant/description.md) |
 
-## 独立角色模板（未纳入受管配置）
-
-| Agent | 定位 | 文件 |
-| --- | --- | --- |
-| Debugger | 故障定位、修复与回归验证 | [README](debugger/README.md) · [Instructions](debugger/instructions.md) · [Description](debugger/description.md) |
-| Code Reviewer | 代码审查、风险评估与合并建议 | [README](code-reviewer/README.md) · [Instructions](code-reviewer/instructions.md) · [Description](code-reviewer/description.md) |
-
 ## 保留但不受管
 
 [Backend Engineer](backend-engineer/README.md)、[Frontend Engineer](frontend-engineer/README.md) 的源码仍在仓库中，但不在当前 `agents` 或 Squad 成员清单中。现行 Requirement 研发由统一的 Engineer 承担。
