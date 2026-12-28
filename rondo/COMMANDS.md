@@ -128,7 +128,7 @@ rondo workitem apply-decision [--issue <key-or-id>] --decision <accepted|needs_h
 rondo workitem approve [--issue <key-or-id>] --comment-id <ID> --commit <SHA> --verify-required true|false [--waive-tasks 3.1,3.2]
 rondo workitem finalize --phase prepare|complete --issue <KEY> [--root-repo <path>]
 rondo workitem writeback --issue <KEY> [--root-repo <path>] [--inspect | --task-plan <plan.json>]
-rondo workitem record [--issue <key-or-id>] --inspect [--pr-url <url>] [--commit-url <url>]
+rondo workitem record [--issue <key-or-id>] --inspect [--mode requirement|delivery] [--pr-url <url>] [--commit-url <url>]
 rondo workitem record [--issue <key-or-id>] --plan <plan.json>
 rondo workitem record [--issue <key-or-id>]
 ```
@@ -140,13 +140,30 @@ rondo workitem record [--issue <key-or-id>]
 | `workitem approve` | 根据真实 Human 评论、获批 Commit 和明确的独立验收决定登记 Human Approval；按需记录完整任务豁免集合，并回读后将审核中的 Requirement 转入 `in_progress`，不启动 Run |
 | `workitem finalize` | `prepare` 核验交付并准备收口；`complete` 在外部回写完成后核验并结束交付 |
 | `workitem writeback` | 按交付事实回写 TFS 工作项、任务状态、工时及关联信息 |
-| `workitem record` | Human 触发的待审核或已完成独立 Issue 事后 TFS 需求及子任务补录，不参与 Finalize |
+| `workitem record` | Human 触发的独立 Issue 需求登记与成果补录，不参与 Finalize |
 
 `workitem sync-issue` 使用当前 Multica Runtime 与 `RONDO_PROJECT_TITLE`，每轮按 Title 唯一解析目标 Project；默认新建 Issue 停放 `backlog`，显式 `todo` 在初始化完成后激活。每轮最多处理 50 项。
 
 `workitem approve` 使用当前 Multica Runtime，要求 Gate 已通过，并核对真实成员批准评论、获批 Commit 及明确的独立验收决定；`--waive-tasks` 记录 Human 明确批准的完整任务豁免集合，并按固定批准版 Tasks 核验编号。同一评论可幂等重试，不允许改写已登记决定。成功回读后将审核中的 Issue 转入 `in_progress`，不发 Mention、不启动 Run，也不要求 Registry、Agent 或 Run 身份参数。
 
-`workitem record` 接受 `in_review` 或 `done` 的独立 Issue，不改变 Issue 状态。首次计划含 `title`、`description`、`tasks`，按需提供 `pr_urls`、`commit_urls`；CLI 固定创建需求，无需传入 `type`，显式非需求类型拒绝。任务含 `summary`、`description`、`estimate_hours`，代码研发必填 `commits`（`repo_key`、`sha`），可选 `completed_hours`。目标 `TFS_PROJECT` 显式配置，新建工作项指派当前 PAT 对应账号。可选 `fields`（需求）与 `task_fields`（所有任务）传递 TFS Reference Name 对应的 JSON 标量字段，支持业务 Tags、研发中心、产品、Area/Iteration、日期等；不覆盖 CLI 管理字段，不写技术性 Tag。父项已关联、尚无任何子项且无未确认创建时，仅允许修正 task_fields。代码研发每项任务至少关联一个真实独占 Commit，任务数不得超过可用 Commit 数，无可用 Commit 不创建工作项。现场支持使用 `fields["Microsoft.VSTS.CMMI.RequirementType"]="支持单"` 与 `task_fields["Microsoft.VSTS.Common.Discipline"]="环境搭建/现场支持"`，两者必须同时匹配，不允许 PR/Commit 交付成果，任务 `commits` 可缺省或为空；工时、创建、恢复及收口规则不变。CLI 在已有任务及每次创建回读时确认现场支持分类与无计划外 Commit，异常停止后续创建；固定计划不得改变 Commit 校验策略。无 `--inspect` 或 `--plan` 时恢复已登记计划；已有外部写入或未确认创建时仅使用固定计划内的 PR/Commit 范围；固定现场支持计划与后来登记的 PR 冲突时，Inspect 和执行均停止，不改变分类或计划。
+`workitem record` 不改变独立 Issue 状态。只读检查使用 `--inspect --mode requirement` 或 `--inspect --mode delivery`，写入范围由计划内的 `mode` 指定。无参数恢复已登记计划。
+
+**需求登记**使用 `mode=requirement`。新建需求回读确认“已建议”，不自动填排期，不接收任务、工时、PR 或 Commit 参数。示例中 `Winning.Demand.Analysis` 可省略。
+
+```json
+{
+  "mode": "requirement",
+  "title": "作业失败自动重试",
+  "description": "<p>支持配置重试间隔，减少人工重跑。</p>",
+  "fields": {
+    "Winning.Demand.Analysis": "<p>由调度服务统一控制重试。</p>"
+  }
+}
+```
+
+重复登记复用原需求。补充方案时仅需 `mode` 与分析字段，不覆盖已有不同方案。首次登记计划含恢复标记应控制在 8KB 内，长方案保留摘要和原文引用。
+
+**成果补录**使用 `mode=delivery`，接受 `in_review` 或 `done`。首次直接补录可省略模式，从已登记需求补录时必须显式指定，复用原父项。首次计划含 `title`、`description`、`tasks`，按需提供 `pr_urls`、`commit_urls`；CLI 固定创建需求，无需传入 `type`，显式非需求类型拒绝。任务含 `summary`、`description`、`estimate_hours`，代码研发必填 `commits`（`repo_key`、`sha`），可选 `completed_hours`。目标 `TFS_PROJECT` 显式配置，新建工作项指派当前 PAT 对应账号。可选 `fields`（需求）与 `task_fields`（所有任务）传递 TFS Reference Name 对应的 JSON 标量字段，支持业务 Tags、研发中心、产品、Area/Iteration、日期等；不覆盖 CLI 管理字段，不写技术性 Tag。父项已关联、尚无任何子项且无未确认创建时，仅允许修正 task_fields。代码研发每项任务至少关联一个真实独占 Commit，任务数不得超过可用 Commit 数，无可用 Commit 不创建工作项。现场支持使用 `fields["Microsoft.VSTS.CMMI.RequirementType"]="支持单"` 与 `task_fields["Microsoft.VSTS.Common.Discipline"]="环境搭建/现场支持"`，两者必须同时匹配，不允许 PR/Commit 交付成果，任务 `commits` 可缺省或为空；工时、创建、恢复及收口规则不变。CLI 在已有任务及每次创建回读时确认现场支持分类与无计划外 Commit，异常停止后续创建；固定计划不得改变 Commit 校验策略。无 `--inspect` 或 `--plan` 时恢复已登记计划；已有外部写入或未确认创建时仅使用固定计划内的 PR/Commit 范围；固定现场支持计划与后来登记的 PR 冲突时，Inspect 和执行均停止，不改变分类或计划。
 
 `workitem writeback` 的需求交付和 `workitem record` 的补录统一自动维护业务标签：需求添加 `AI-ANALYSIS; Ai处理`，任务添加 `AI-CODING; Ai处理`，保留已有标签并去重。新建时携带标签，恢复回写时补齐已有需求和任务；标签写入失败或回读缺失仅提醒，不阻断交付。`--inspect` 保持只读。
 

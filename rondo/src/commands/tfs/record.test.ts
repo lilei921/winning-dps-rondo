@@ -72,7 +72,7 @@ function mockRecord(t: TestContext) {
   const items:FakeItem[]=[];
   const hidden=new Set<number>();
   const staleReverse=new Set<string>();
-  let attempts=0, patches=0, queries=0, identityReads=0, failure:"before-parent"|"lost-parent"|"lost-task"|"reject-parent"|"reject-task"|"before-association"|"normalize-fields"|"wrong-field"|"wrong-discipline"|undefined;
+  let attempts=0, patches=0, queries=0, identityReads=0, failure:"before-parent"|"lost-parent"|"lost-task"|"reject-parent"|"reject-task"|"before-association"|"normalize-fields"|"wrong-field"|"wrong-discipline"|"state"|"date"|"revision"|undefined;
   t.mock.method(MulticaClient.prototype,"getIssue",()=>structuredClone(issue));
   t.mock.method(MulticaClient.prototype,"listComments",()=>[]);
   t.mock.method(MulticaClient.prototype,"setMetadata",(_id:string,k:string,v:string)=>{
@@ -118,6 +118,7 @@ function mockRecord(t: TestContext) {
     const doc=JSON.parse(body??"[]");
     if(method==="POST"){
       attempts++;
+      if (failure==="date") return {statusCode:400,body:JSON.stringify({fieldReferenceName:"Microsoft.VSTS.Scheduling.FinishDate",fieldStatusFlags:"required"})};
       const type=decodeURIComponent(path.split("$").at(-1)!);
       if((failure==="reject-parent"&&type==="需求")||(failure==="reject-task"&&type==="任务")){failure=undefined;return {statusCode:400,body:"invalid required field"};}
       const item:FakeItem={id:100+items.length,rev:1,fields:{"System.WorkItemType":type,"System.TeamProject":"P","System.State":"已建议"},relations:[]};
@@ -139,6 +140,7 @@ function mockRecord(t: TestContext) {
         failure=undefined;
         item.fields["Microsoft.VSTS.Common.Discipline"]="其他";
       }
+      if(failure==="state") item.fields["System.State"]="活动";
       items.push(item);
       const parentId=Number(item.relations[0]?.url.split("/").at(-1));
       const parent=items.find(x=>x.id===parentId);
@@ -151,6 +153,11 @@ function mockRecord(t: TestContext) {
     if(method==="PATCH"){
       patches++;
       const item=items.find(x=>x.id===Number(path.split("/").at(-1)))!;
+      if (doc.some((op:any)=>op.path==="/fields/Winning.Demand.Analysis")) {
+        assert.deepEqual(doc[0],{op:"test",path:"/rev",value:item.rev});
+        assert.equal(doc.length,2);
+        if (failure==="revision") return {statusCode:409,body:"revision conflict"};
+      }
       for(const op of doc){
         if(op.path.startsWith("/fields/"))item.fields[op.path.slice(8)]=op.value;
         else if(op.path==="/relations/-")item.relations.push(op.value);
@@ -347,6 +354,7 @@ test("固定计划恢复不自动纳入后来登记的 PR，也不允许追加�
   const newPr="http://tfs.test/tfs/C/P/_git/R/pullrequest/123";
   f.issue.metadata!.pr=JSON.stringify([{repo_key:"R",pr_id:123,pr_url:newPr}]);
   const inspected=await executeRecord("i",true);
+  assert.ok("pr_urls" in inspected && "commit_urls" in inspected);
   assert.deepEqual(inspected.pr_urls,[]);
   assert.deepEqual(inspected.commit_urls,saved.commit_urls);
   await assert.rejects(executeRecord("i",true,undefined,[newPr]),/固定补录计划/);
@@ -556,5 +564,126 @@ test("支持单已有计划外 Commit 时不创建或收口后续任务",async t
   const attempts=f.attempts;
   await assert.rejects(executeRecord("i",false),/计划外 Commit/);
   assert.equal(f.attempts,attempts);
+  assert.equal(f.patches,0);
+});
+
+const requirement = {mode:"requirement",title:"失败重试",description:"支持配置重试间隔"};
+const analysisKey = "Winning.Demand.Analysis";
+const proposal = {mode:"requirement",fields:{[analysisKey]:"<p>由调度服务控制重试。</p>"}};
+
+test("需求登记只建已建议父项，忽略交付信息，重复执行不写入",async t=>{
+  const f=mockRecord(t);
+  f.issue.status="backlog";
+  f.issue.metadata!.pr="未完成的交付信息";
+  await executeRecord("i",true);
+  assert.equal(f.attempts,0);
+  const result=await executeRecord("i",false,requirement);
+  assert.ok("tasks" in result);
+  assert.deepEqual(result.tasks,[]);
+  assert.equal(f.issue.status,"backlog");
+  assert.equal(f.issue.assignee_id,"engineer");
+  assert.equal(f.issue.metadata!.source,"issue");
+  assert.equal(f.issue.metadata!["tfs.id"],"100");
+  assert.deepEqual(f.saved(),{mode:"requirement",type:"需求",project:"P",parent_id:100});
+  const fields=f.items[0].fields;
+  assert.equal(fields["System.State"],"已建议");
+  assert.equal(fields["System.AssignedTo"],"WINNING\\li_lei");
+  assert.ok(isRecordedTfsItem(fields));
+  for(const key of [analysisKey,estimateKey,remainingKey,completedKey,"Microsoft.VSTS.Scheduling.FinishDate"]) assert.equal(fields[key],undefined);
+  for(const status of ["todo","in_progress","analysis_review","blocked","in_review","done"]){
+    f.issue.status=status;
+    await executeRecord("i",true,undefined,undefined,undefined,"requirement");
+    await executeRecord("i",false,requirement);
+  }
+  await executeRecord("i",false);
+  assert.equal(f.attempts,1);
+  assert.equal(f.patches,0);
+});
+
+test("已确认方案与需求一起创建，后续明确补录复用原父项并保持成果约束",async t=>{
+  const f=mockRecord(t);
+  f.issue.status="in_progress";
+  await executeRecord("i",false,{...requirement,...proposal});
+  const fields=f.items[0].fields;
+  assert.equal(fields[analysisKey],proposal.fields[analysisKey]);
+  assert.equal(fields["System.State"],"已建议");
+  assert.equal(f.patches,0);
+  const delivery={...recordInput,mode:"delivery"};
+  await assert.rejects(executeRecord("i",false,delivery),/in_review/);
+  f.issue.status="done";
+  await assert.rejects(executeRecord("i",false,recordInput),/mode=delivery/);
+  await assert.rejects(executeRecord("i",false,{...delivery,tasks:[]}));
+  assert.equal(f.saved().mode,"requirement");
+  assert.equal(f.items.length,1);
+  const inspection=await executeRecord("i",true,undefined,undefined,recordInput.commit_urls,"delivery");
+  assert.ok("commits" in inspection && inspection.commits.length===2);
+  await executeRecord("i",false,delivery);
+  await executeRecord("i",false);
+  assert.equal(f.items.length,3);
+  assert.equal(fields["System.Title"],requirement.title);
+  assert.equal(fields[analysisKey],proposal.fields[analysisKey]);
+  assert.equal(fields["System.State"],"已解决");
+  await assert.rejects(executeRecord("i",false,requirement),/已有成果补录计划/);
+});
+
+test("补充方案仅更新空白分析，保护人工内容、版本及状态",async t=>{
+  const f=mockRecord(t);
+  await executeRecord("i",false,requirement);
+  const fields=f.items[0].fields;
+  fields["System.State"]="活动";
+  f.fail("revision");
+  await assert.rejects(executeRecord("i",false,proposal),/409/);
+  assert.equal(fields[analysisKey],undefined);
+  f.fail(undefined);
+  const before={...fields};
+  await executeRecord("i",false,proposal);
+  await executeRecord("i",false,proposal);
+  assert.deepEqual(fields,{...before,...proposal.fields});
+  fields[analysisKey]="人工维护的内容";
+  await assert.rejects(executeRecord("i",false,proposal),/不自动覆盖/);
+  assert.equal(fields[analysisKey],"人工维护的内容");
+  assert.equal(f.patches,2);
+  assert.equal(f.attempts,1);
+});
+
+test("需求登记拒绝任务、工时、交付参数、非独立来源及非法状态",async t=>{
+  const f=mockRecord(t);
+  for(const extra of [{tasks:[]},{task_fields:{}},{estimate_hours:1},{pr_urls:[]},{commit_urls:[]},
+    {fields:{"System.State":"活动"}},{fields:{[completedKey]:3}},{description:"超".repeat(3000)},{mode:"unknown"}]){
+    await assert.rejects(executeRecord("i",false,{...requirement,...extra}));
+  }
+  f.issue.metadata!.source="tfs";
+  await assert.rejects(executeRecord("i",false,requirement),/正式 TFS/);
+  f.issue.metadata={};
+  f.issue.status="cancelled";
+  await assert.rejects(executeRecord("i",false,requirement),/状态/);
+  assert.equal(f.attempts,0);
+  assert.deepEqual(f.issue.metadata,{});
+});
+
+test("需求登记未知创建优先恢复，无重复 POST 或跨模式补录",async t=>{
+  const f=mockRecord(t);
+  f.fail("lost-parent");
+  await assert.rejects(executeRecord("i",false,requirement),/结果未知/);
+  assert.equal(f.saved().pending_create,0);
+  await assert.rejects(executeRecord("i",false),/禁止再次创建/);
+  f.hidden.clear();
+  await assert.rejects(executeRecord("i",false,{...recordInput,mode:"delivery"}),/恢复需求登记/);
+  await executeRecord("i",false);
+  assert.equal(f.issue.metadata!["tfs.id"],"100");
+  assert.equal(f.attempts,1);
+  assert.equal(f.patches,0);
+});
+
+test("需求登记不自动补日期，初始状态异常保留关联且不强制回退",async t=>{
+  const f=mockRecord(t);
+  f.fail("date");
+  await assert.rejects(executeRecord("i",false,requirement),/明确拒绝/);
+  assert.equal(f.attempts,1);
+  f.fail("state");
+  await assert.rejects(executeRecord("i",false,requirement),/初始状态/);
+  assert.equal(f.issue.metadata!["tfs.id"],"100");
+  await executeRecord("i",false,requirement);
+  assert.equal(f.items.length,1);
   assert.equal(f.patches,0);
 });

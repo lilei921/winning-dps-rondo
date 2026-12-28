@@ -407,6 +407,25 @@ export async function cmdWorkItemDownloadAttachment(opts: { url: string; out: st
   return { path: filePath, name, size: buf.length, decompressed };
 }
 
+export const ANALYSIS_FIELD = "Winning.Demand.Analysis";
+// Only the exact empty TFS template from validation/workitem/221943.json is safe to replace.
+const emptyAnalysis = "<b>一 需求描述</b><br>背景描述[概述背景及需要解决的问题或目的]：<br><br><b>二 需求分析</b><br>1修改版本：<br>2模块[DLL、函数]：<br>3功能分析<br>功能描述[按模块详细描述改造功能点]:<br>";
+
+export async function fillRequirementAnalysis(client: TfsClient, id: number, html: string): Promise<void> {
+  const item = await getWorkItemR(client, id, null, null);
+  const fields = item?.fields;
+  if (item?.id !== id || !Number.isSafeInteger(item.rev) || fields?.["System.WorkItemType"] !== "需求" ||
+      fields["System.TeamProject"] !== client.config.project) throw new UnknownError("需求身份或版本未确认");
+  const current = fields[ANALYSIS_FIELD];
+  if (current === html) return;
+  if (!["已建议","活动","已分析"].includes(fields["System.State"])) throw new FailError("当前需求状态不允许补充方案");
+  if (current != null && String(current).trim() && current !== emptyAnalysis) throw new FailError("已有不同需求分析，不自动覆盖");
+  await patchWorkItem(client, id, [
+    { op: "test", path: "/rev", value: item.rev },
+    { op: "add", path: "/fields/" + ANALYSIS_FIELD, value: html },
+  ]);
+}
+
 /**
  * workitem create：在 --parent 下创建子工作项（Hierarchy-Reverse 父子链接）。
  * 用于 delivery-flow materialize-tfs-tasks（docs/tfs-task-materialization-plan.md §4.1）。
@@ -450,6 +469,7 @@ export async function cmdWorkItemCreate(opts: {
   assignedTo?: string;
   tags?: string;
   fields?: CreateFields;
+  autoFillDates?: boolean;
 }): Promise<unknown> {
   const fields = normalizeCreateFields(opts.fields);
   if (opts.tags !== undefined && Object.keys(fields ?? {}).some(k => k.toLowerCase() === "system.tags")) throw new FailError("System.Tags 重复传入");
@@ -512,7 +532,7 @@ export async function cmdWorkItemCreate(opts: {
   // 本实例任务类型有必填排期日期字段（实测：完成日期 FinishDate Required, InvalidEmpty）——
   // 与 set-state 同模式：解析必填日期字段补默认值重试一次（TFS 强制字段，非可选管理字段）。
   let autoFilled: string[] = [];
-  if (res.statusCode === 400) {
+  if (res.statusCode === 400 && opts.autoFillDates !== false) {
     autoFilled = [...new Set(parseRequiredDateFields(res.body))].filter(f => !doc.some(op => op.path.toLowerCase() === ("/fields/" + f).toLowerCase()));
     if (autoFilled.length > 0) {
       for (const f of autoFilled) doc.push({ op: 'add', path: `/fields/${f}`, value: defaultDateForField(f) });
