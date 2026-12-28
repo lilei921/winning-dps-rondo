@@ -100,7 +100,7 @@ test("补录父项即使还未登记 Issue 关联也不反向创建 Issue", t=>{
 test("已建议的登记需求在关联前后都不反向启动研发",t=>{
   const f=fixture(t,"todo");
   const url="http://tfs/wi/265137";
-  const row={id:265137,type:"需求",title:"失败重试",state:"已建议",url,attachments:[],
+  const row={id:265137,type:"需求",title:"失败重试",state:"已建议",changedDate:"2026-12-28T08:00:00Z",url,attachments:[],
     fields:{"System.Description":"Multica Issue: I-1\nMultica Issue ID: i\nMultica-Record-"+"a".repeat(64)}};
   f.setRows([row]);
   const pending=f.run();
