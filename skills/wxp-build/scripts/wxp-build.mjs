@@ -71,6 +71,38 @@ async function modulesFor(api, scope) {
   }
 }
 
+// 清单始终从 WxP 实时读取：未指定版本时只列版本，指定后列该版本和迭代的应用及默认工具。
+async function catalog(api, input) {
+  check(Object.keys(input).every(k => ['productName', 'version', 'iteration'].includes(k)),
+    '清单请求仅支持 productName / version / iteration');
+  check(input.version !== undefined || input.iteration === undefined, '指定迭代前必须指定版本分支');
+  const list = async (path, body) => rows(await api(path, body));
+  const p = select(await list(product + 'queryProductWiNEXList', {}), ['name'], input.productName, '产品');
+  check(present(p.product_id), '缺少产品 ID');
+  const versions = await list(product + 'queryProductVersionListById', { product_id: p.product_id });
+  check(versions.every(v => present(v.pv_branch)), '版本清单缺少分支名称');
+  const result = { productName: p.name, versions: versions.map(v => v.pv_branch) };
+  if (input.version === undefined) return result;
+  const v = select(versions, ['pv_branch'], input.version, '版本分支');
+  check(present(v.version_id), '缺少版本 ID');
+  const ver = { product_version_id: v.version_id };
+  let iteration = '-1';
+  let iteraterId = '-1';
+  if (input.iteration !== undefined && input.iteration !== '-1') {
+    const selected = select(await list(build + 'queryIneratorListByVersionId', ver),
+      ['iteration_name'], input.iteration, '迭代');
+    check(present(selected.id), '缺少迭代 ID');
+    iteration = selected.iteration_name;
+    iteraterId = selected.id;
+  }
+  const apps = await list(build + 'queryProductAppListByVersionId', { ...ver, iteraterId });
+  check(apps.every(a => present(a.typeshow) && present(a.type)), '应用清单缺少显示名或编码');
+  const tool = (await api(build + 'queryDefBuildToolByPverionId', ver)).data;
+  check(present(tool), '缺少默认构建工具');
+  return { ...result, version: v.pv_branch, iteration, defaultBuildTool: tool,
+    apps: apps.map(a => ({ name: a.typeshow, code: a.type })) };
+}
+
 async function resolveTarget(api, input) {
   const { productName, version, iteration, app, mode = 'normal', modules } = input;
   check(['normal', 'force'].includes(mode), '模式仅支持 normal / force');
@@ -199,6 +231,7 @@ async function follow(api, receipt, wait, timeout, errorMessage) {
 export async function run(args, api = post, wait = sleep, timeout = 15 * 60 * 1000) {
   const [command, file, id] = args;
   if (command === 'detail' && args.length === 2) return { buildLogId: file, details: await detail(api, file) };
+  if (command === 'catalog' && args.length === 2) return catalog(api, read(file));
   if (command === 'inspect' && args.length === 3) {
     const input = read(file);
     check(Object.keys(input).every(k => ['productName', 'version', 'iteration', 'app', 'modules', 'mode'].includes(k)),
@@ -209,7 +242,7 @@ export async function run(args, api = post, wait = sleep, timeout = 15 * 60 * 10
   }
   const submit = command === 'build' && args.length === 3;
   check(submit || (command === 'status' && args.length === 2),
-    '用法 inspect <request.json> <plan.json> | build <plan.json> <comment-id> | status <comment-id> | detail <buildLogId>');
+    '用法 catalog <request.json> | inspect <request.json> <plan.json> | build <plan.json> <comment-id> | status <comment-id> | detail <buildLogId>');
   const key = submit ? id : file;
   check(/^[a-zA-Z0-9_-]{1,100}$/.test(key), '评论 ID 无效');
   const path = `.wxp-build-${key}.json`;

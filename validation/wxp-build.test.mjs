@@ -59,6 +59,7 @@ function fixture(t, options = {}) {
       default: throw new Error('意外接口 ' + path);
     }
   };
+  state.api = api;
   state.inspect = () => run(['inspect', 'input.json', 'plan.json'], api);
   state.build = (timeout = 0, wait) => run(['build', 'plan.json', 'comment'], api, wait, timeout);
   state.statusQuery = () => run(['status', 'comment'], api, undefined, 0);
@@ -73,6 +74,35 @@ test('受管 Agent 只绑定打包 Skill，不参与 Squad 和自动触发', () 
   assert.equal(manifest.managed_skills.filter(s => s === 'wxp-build').length, 1);
   assert.ok(!manifest.squad.members.some(m => m.name === agents[0].name));
   assert.ok(!manifest.autopilots.some(a => a.agent === agents[0].name));
+});
+
+test('catalog 未指定版本时只读返回实时版本清单', async t => {
+  const f = fixture(t);
+  writeFileSync('catalog.json', JSON.stringify({ productName: '平台' }));
+  const result = await run(['catalog', 'catalog.json'], f.api);
+  assert.deepEqual(result, { productName: '平台', versions: ['develop'] });
+  assert.deepEqual(f.calls, ['queryProductWiNEXList', 'queryProductVersionListById']);
+  assert.equal(f.writes.length, 0);
+});
+
+test('catalog 按版本和迭代返回应用及默认构建工具', async t => {
+  const f = fixture(t);
+  writeFileSync('catalog.json', JSON.stringify({ productName: '平台', version: 'develop', iteration: '版本一' }));
+  const result = await run(['catalog', 'catalog.json'], f.api);
+  assert.deepEqual(result, {
+    productName: '平台', versions: ['develop'], version: 'develop', iteration: '版本一',
+    defaultBuildTool: 'tekton', apps: [{ name: '框架', code: 'frame' }],
+  });
+  assert.ok(!f.calls.includes('querySubAppListByProductAppId'));
+  assert.ok(!f.calls.includes('queryDefBuildLightPackageByPversionId'));
+  assert.equal(f.writes.length, 0);
+});
+
+test('catalog 拒绝脱离版本指定迭代', async t => {
+  const f = fixture(t);
+  writeFileSync('catalog.json', JSON.stringify({ productName: '平台', iteration: '版本一' }));
+  await assert.rejects(run(['catalog', 'catalog.json'], f.api), /必须指定版本/);
+  assert.equal(f.calls.length, 0);
 });
 
 test('普通构建保留原始模块对象，轮询到新包，回执不含旧包地址', async t => {
