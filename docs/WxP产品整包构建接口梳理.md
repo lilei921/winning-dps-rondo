@@ -12,7 +12,7 @@
 
 ## 2. 认证与 wxp-mcp 参考
 
-本机参考源码：`C:/Users/lilei/.cache/WinCode/wxp-mcp/src/httpUtils.ts` 和同目录 `README.md`。具体做法：
+参考源码仓库：<http://tfs2018-web.winning.com.cn:8080/tfs/WinCode/MCP/_git/wxp-mcp>。认证实现见 `src/httpUtils.ts`，使用说明见 `README.md`。具体做法：
 
 1. 用户登录 WxP 运营中心，从右上角工号菜单的“API密钥”创建密钥。
 2. 调用参数 `tenantSession` 优先，其次环境变量 `WXP_TENANTSESSION`；基础地址优先显式配置，其次 `WXP_API_HOST`，最后为 `https://wxpcpp.winning.com.cn:2443`。
