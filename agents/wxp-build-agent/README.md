@@ -1,0 +1,15 @@
+# WxP Build Agent
+
+独立的 Multica Agent，使用 [wxp-build](../../skills/wxp-build/SKILL.md)。通过原 Issue 评论的成员选择器 @ 提及，不加入 Delivery Squad，不配置 Autopilot。见 [角色职责](instructions.md)、[简介](description.md) 和 [接口依据](../../docs/WxP产品整包构建接口梳理.md)。
+
+## 评论示例
+
+- `@WxP Build Agent 打包 WiNEX数据平台，版本 develop_datafactory，未选迭代，应用 DF-基础框架，取 dev 分支最新代码。`
+- `@WxP Build Agent 强制构建上面确认的工程，必须包含本次 PR 合并的变更。`
+- `@WxP Build Agent 查一下上次打包结果，只查不重打。`
+
+## 运行条件
+
+按 [受管资产发布流程](../../skills/README.md) 供给 Agent 并同步 Skill 及脚本。Runtime 需安装 Node.js 20+，通过安全环境变量注入有权限的 `WXP_TENANTSESSION`。可配置 `WXP_API_HOST`（可信 HTTPS 源）和 `WXP_BUILD_CREATOR`（密钥对应的历史记录 `create_by`，用于排除其他人的构建）。不要把密钥放进评论、配置清单或脚本。仅对本机 wxp-mcp 的配置不会自动传给 Agent。
+
+当前按整包页面已知参数提交，一次一个应用，可选择多个模块，未选租户，不生成轻量包。不支持切换源码分支、指定租户、组合应用包、下载或部署。真实写权限及多模块、指定迭代的服务端行为需在目标环境验证。离线测试在仓库根目录执行 `node --test validation/wxp-build.test.mjs`。

@@ -1,0 +1,53 @@
+---
+name: wxp-deploy
+description: 在明确指定 WxP 成功构建和 96 测试实例时，核对制品、预演或执行前后端部署，查询部署记录或恢复指定部署前的程序版本。
+---
+
+# WxP 制品部署
+
+使用 [本地入口](scripts/wxp-deploy.mjs)，下文 `<cli>` 替换为其绝对路径。脚本通过 SSH stdin 传递同目录的 [远端实现](scripts/remote.mjs)。不直接调用 `update_deploy.sh`，不手工替换目录，不透传用户提供的命令。
+
+## 范围与条件
+
+| target | 工程 | 替换范围 |
+|---|---|---|
+| `frame-51980` | winning-dps-df-frame | 1.0.1/51980/boot |
+| `dataintegration-6810` | winning-dps-df-dataintegration | 1.0.1/6810/boot |
+| `dataintegration-6820` | winning-dps-df-dataintegration | 1.0.1/6820/boot |
+| `dataintegration-web` | winning-dps-df-dataintegration-web | html/webui-integration |
+
+- Runtime 需要 Node.js 20+、OpenSSH、已配置的 SSH 身份和已核验的主机指纹。WxP 只读查询使用 `WXP_TENANTSESSION`，可配置受信的 HTTPS `WXP_API_HOST`。不要把密钥写入文件、命令或评论。
+- 远端仅支持登记的 96 Linux 测试机和普通用户。非交互 SSH 环境需能运行 Node.js 20+、Info-ZIP `unzip`、`flock`。后端另需 `ss`、`sh`、进程目录可读和实例启停权限。应用根目录、工作区及切换目录须可写，切换在同一文件系统内完成。
+- 模块、端口、制品源和备份保留数量由本地脚本登记。条件不满足时报告具体阻塞，不改用任意主机、路径或未核实的制品。没有明确成功历史时先取得打包回执，状态 7 要追溯原始成功构建。
+
+## 输入与命令
+
+每个实例单独保存 UTF-8 JSON。使用发起部署的原评论 ID，不能使用会变化的 Run ID。示例中的占位值须换成当前请求对应的事实。
+
+默认由服务器直接下载。已知服务器无法直连制品源时，可在预演前设置 `"transfer": "scp"`，由本地下载校验、SCP 上传、服务器再次校验。切勿在执行结果不确定时改通道重发。
+
+```json
+{
+  "environment": "96",
+  "target": "frame-51980",
+  "requestId": "<原评论ID>",
+  "buildLogId": "<构建历史ID>",
+  "branch": "dev",
+  "commit": "<完整40位Commit>"
+}
+```
+
+| 意图 | 命令与判定 |
+|---|---|
+| 仅核对制品 | `node "<cli>" artifact request.json`，只查 WxP 明细，不连服务器 |
+| 预演 | `node "<cli>" plan request.json plan.json`，只读检查远端，在本地新建计划。核对实例、PID、制品、版本和替换路径，预演不下载包 |
+| 部署 | 仅有明确部署授权时执行 `node "<cli>" apply plan.json`，自动复核明细、线上文件和运行状态 |
+| 查询 | `node "<cli>" status <部署ID>`，部署 ID 为 `<target>.<原评论ID>`。SSH 断开或重入时仅续查，不能因查不到记录而重新提交 |
+| 历史回滚 | 仅有明确回滚授权时执行 `node "<cli>" rollback <当前部署ID> <新评论ID>`。只恢复该实例当前成功部署前的备份，校验现状与备份，生成独立回滚记录 |
+
+## 结果解释
+
+- 服务器在 `/winning/app/.deploy/<target>/<部署ID>/` 保存状态与备份。实例锁和请求记录共同防重。默认保留最近 3 次成功操作的备份。断电、进程被强杀或恢复失败后可能留下阻塞标记，必须先核实实际状态，禁止擅自删锁或清理备份。
+- 前端只切换唯一匹配的站点目录，连续核对 HTTP 入口和首个可用 JS/CSS 文件的内容，不重载 Nginx。后端只替换 `boot/`，原本停机时保持停机。后端要求唯一的模块主 JAR，接受模块短名或全名，可带数字开头的版本后缀，例如 `frame.jar` 或 `winning-dps-df-frame-1.0.1.jar`。实际命名与此约定不一致时停止，需据实调整。
+- 运行中的实例核对 Java 启动路径、PID、监听端口和可见启动日志。当前未登记后端 HTTP 健康地址，不能声称已验证业务接口。若 `health.logFiles` 为 0，注明没有可检查的日志。
+- `SUCCEEDED` 表示本次操作通过已配置的检查。`BLOCKED` 或 `FAILED` 时核实错误和执行阶段。`FAILED_RESTORED` 表示本次操作失败、原状已恢复。`RECOVERY_FAILED` 表示恢复也失败，需要人工介入。`IN_PROGRESS` 仅表示还没有最终记录。不要依据命令退出、文件存在或单一端口判断服务已可用。

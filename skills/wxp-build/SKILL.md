@@ -1,0 +1,34 @@
+---
+name: wxp-build
+description: 在收到明确的 WxP 工程打包请求时，预览整包构建范围、核对分支和提交、发起普通或强制构建，或只读追查历史与模块制品名。
+---
+
+# WxP 工程打包
+
+使用本 Skill 附带的 [执行脚本](scripts/wxp-build.mjs)，下文 `<script>` 替换为其绝对路径。在同一 Task 工作目录运行 Node.js 20+，不要在业务仓库或 Skill 目录保存运行文件。仅使用 Runtime 配置的 WxP 环境和密钥。缺少脚本、认证或权限时报告阻塞，不从评论取凭据或主机地址。
+
+## 预览和核对
+
+将实际请求写入 UTF-8 JSON。下例仅说明格式，不能作为默认工程。
+
+```json
+{
+  "productName": "WiNEX数据平台",
+  "version": "develop_datafactory",
+  "iteration": "-1",
+  "app": "DF-基础框架",
+  "modules": ["winning-dps-df-frame"],
+  "mode": "normal"
+}
+```
+
+- `version` 是产品版本分支。`iteration` 填明确未选的字符串 `"-1"` 或实际迭代全名。`app` 填应用显示名或编码。单模块可省略 `modules`，多模块逐项指定完整名称。每次只处理一个应用。选择租户、轻量包或切换源码分支的请求不能按此模板降级执行。
+- `node "<script>" inspect request.json plan.json` 只读刷新提交并生成新计划文件。精确匹配失败时结合候选澄清。`targets` 是模块分支和 Commit 快照。核对已授权的工程、交付范围及 `mode`，普通用 `normal`，明确强制才用 `force`。发现不一致时先澄清，不要编辑生成的计划绕过检查。
+
+## 提交和续查
+
+只在当前 @mention 明确要求打包且范围已核实时执行 `node "<script>" build plan.json <comment-id>`。使用触发打包的原评论 ID，不能使用每次变化的 Run ID。脚本重新查验计划，提交前独占创建 `.wxp-build-<comment-id>.json`。保留回执，允许脚本轮询约 15 分钟，每 15 秒一次。
+
+- 同一评论重入、断连、超时或发现回执时，使用 `node "<script>" status <comment-id>` 从原目录只读续查。单查已知历史用 `node "<script>" detail <buildLogId>`。回执仅在同目录防重，跨 Runtime 或目录丢失时依据原线程历史 ID 续查。无法判定是否已提交时请人工核对，不再发起构建。
+- 依据提交前后的历史差集、版本、应用、时间和明细关联，配置 `WXP_BUILD_CREATOR` 时还核对创建人。服务端未返回关联 ID，最近 20 条记录窗口不足、候选冲突或实际 Commit 不一致时报告待核实。`submitted` 只表示受理情况，`timedOut` 表示等待超时。受理不确定时只列候选记录及其实际状态，不能认定归属。
+- 只认匹配的模块明细。`status=1` 且 `build_pkg_Name` 非空才报告新包。`7` 表示本次未执行，附带包名标为已有制品，不能据此断言旧构建成功。其余按 `result` 及各模块实际状态说明。包名不保证可下载。

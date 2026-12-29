@@ -1,0 +1,228 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { run } from '../skills/wxp-build/scripts/wxp-build.mjs';
+
+// 模拟 WxP 页面接口。每条测试独占临时工作目录，绝不向真实 WxP 发送请求。
+function fixture(t, options = {}) {
+  const old = process.cwd();
+  const dir = mkdtempSync(join(tmpdir(), 'wxp-build-'));
+  process.chdir(dir);
+  t.after(() => {
+    process.chdir(old);
+    rmSync(dir, { recursive: true });
+  });
+  const request = { productName: '平台', version: 'develop', iteration: '-1', app: '框架', ...options };
+  writeFileSync('input.json', JSON.stringify(request));
+  const state = { calls: [], writes: [], ids: ['new'], commit: 'abc', parent: '2', status: '1', pkg: 'new.zip' };
+  const api = async (path, body) => {
+    const method = path.split('/').at(-1);
+    state.calls.push(method);
+    switch (method) {
+      case 'queryProductWiNEXList': return { data: [{ name: '平台', product_id: 'p' }] };
+      case 'queryProductVersionListById': return { data: [{ pv_branch: 'develop', version_id: 'v' }] };
+      case 'queryIneratorListByVersionId': return { data: [{ iteration_name: '版本一', id: 'i' }] };
+      case 'queryTenantListByIterationId': return { data: [] };
+      case 'queryProductAppListByVersionId':
+        return { data: [{ typeshow: '框架', type: 'frame', id_app: 'a' }] };
+      case 'queryDefBuildToolByPverionId': return { data: 'tekton' };
+      case 'queryDefBuildLightPackageByPversionId': return { data: '0' };
+      case 'querySubAppListByProductAppId': {
+        assert.equal(body.cleanCommitCache, true);
+        const name = body.paginationInfo.pageIndex === 0 ? 'frame' : 'web';
+        return { paginationInfo: { pageCount: state.multi ? '2' : '1' }, data: [{
+          product_app_id: 'a', product_version_id: 'v', product_iteration_id: body.iteraterId,
+          product_sub_app_id: name, product_sub_app_name: name, product_sub_app_mapping_id: name + '-mapping',
+          product_sub_app_branch: 'dev', gitCommitRecord: { commitId: state.commit },
+          showAppPkg: { url: 'private-old.zip' }, otherField: null,
+        }] };
+      }
+      case 'queryBuildLog': {
+        const ids = state.writes.length ? [...state.ids, 'old'] : ['old'];
+        const now = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 19).replace('T', ' ');
+        return { data: ids.map(id => ({ id, product_version_id: 'v', create_time: now,
+          create_by: process.env.WXP_BUILD_CREATOR || 'builder', product_iteration_id: 'i', build_status: state.parent })) };
+      }
+      case 'batchSubBuild':
+        state.writes.push(body);
+        if (state.disconnect) throw new Error('断连');
+        return { data: null };
+      case 'queryBuildDetailLog':
+        assert.notEqual(body.buildLogId, 'old');
+        return { data: (state.multi ? ['frame', 'web'] : ['frame']).map(name => ({
+          product_version_buildlog_id: body.buildLogId, app_name: 'frame', sub_app_name: name,
+          commit_branch: 'dev', commit_id: state.actual || state.commit, build_pkg_Name: state.pkg,
+          build_status: name === 'web' ? '2' : state.status,
+        })) };
+      default: throw new Error('意外接口 ' + path);
+    }
+  };
+  state.inspect = () => run(['inspect', 'input.json', 'plan.json'], api);
+  state.build = (timeout = 0, wait) => run(['build', 'plan.json', 'comment'], api, wait, timeout);
+  state.statusQuery = () => run(['status', 'comment'], api, undefined, 0);
+  return state;
+}
+
+test('受管 Agent 只绑定打包 Skill，不参与 Squad 和自动触发', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../workspace-config/provisioning.json', import.meta.url)));
+  const agents = manifest.agents.filter(a => a.name === 'WxP Build Agent');
+  assert.equal(agents.length, 1);
+  assert.deepEqual(agents[0].skills, ['wxp-build']);
+  assert.equal(manifest.managed_skills.filter(s => s === 'wxp-build').length, 1);
+  assert.ok(!manifest.squad.members.some(m => m.name === agents[0].name));
+  assert.ok(!manifest.autopilots.some(a => a.agent === agents[0].name));
+});
+
+test('普通构建保留原始模块对象，轮询到新包，回执不含旧包地址', async t => {
+  const f = fixture(t);
+  const plan = await f.inspect();
+  assert.equal(f.writes.length, 0);
+  assert.equal(plan.targets[0].branch, 'dev');
+  f.status = '0';
+  f.parent = '1';
+  const result = await f.build(1000, async () => { f.parent = '2'; f.status = '1'; });
+  assert.equal(result.result, '全部目标生成新制品');
+  assert.equal(result.details[0].build_pkg_Name, 'new.zip');
+  assert.equal(result.buildLogId, 'new');
+  assert.equal(f.writes.length, 1);
+  const { productVersionSubAppVOList: [row], ...body } = f.writes[0];
+  assert.deepEqual(body, { product_version_id: 'v', iteraterId: '-1', soid: '-1',
+    forceBuild: false, buildFullPkg: false, buildToolsName: 'tekton' });
+  assert.equal(row.otherField, null);
+  assert.equal(row.showAppPkg.url, 'private-old.zip');
+  assert.equal(row.generateLightPkg, false);
+  assert.ok(!readFileSync('.wxp-build-comment.json', 'utf8').includes('private-old'));
+});
+
+test('指定迭代和强制模式，处理多页模块及部分失败', async t => {
+  const f = fixture(t, { iteration: '版本一', mode: 'force', modules: ['frame', 'web'] });
+  f.multi = true;
+  await f.inspect();
+  const result = await f.build();
+  assert.ok(f.calls.includes('queryTenantListByIterationId'));
+  assert.equal(f.writes[0].forceBuild, true);
+  assert.equal(f.writes[0].iteraterId, 'i');
+  assert.equal(f.writes[0].productVersionSubAppVOList.length, 2);
+  assert.equal(result.details[1].result, '构建失败');
+  assert.notEqual(result.result, '全部目标生成新制品');
+});
+
+test('多模块缺少选择时停止', async t => {
+  const f = fixture(t);
+  f.multi = true;
+  await assert.rejects(f.inspect(), /frame、web/);
+  assert.equal(f.writes.length, 0);
+});
+
+test('拒绝未支持的租户参数，避免静默按默认范围打包', async t => {
+  const f = fixture(t, { soid: 'tenant' });
+  await assert.rejects(f.inspect(), /不支持的字段/);
+  assert.equal(f.calls.length, 0);
+});
+
+test('HTTP 200 仍需校验认证和业务码，不将原始响应写入错误', async t => {
+  // 使用独立模块实例和模拟 fetch，避免读取或发送真实认证。
+  const old = { ...process.env };
+  t.after(() => { process.env = old; });
+  process.env = { ...old, WXP_TENANTSESSION: 'mock-key', WXP_API_HOST: 'https://wxp.invalid' };
+  const cli = await import('../skills/wxp-build/scripts/wxp-build.mjs?mock');
+  let body = { success: false, code: 'AUTH_EXPIRED', message: 'private' };
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, 'https://wxp.invalid/api/v1/ops/productbuildlog/queryBuildDetailLog');
+    assert.equal(options.headers.Cookie, 'TENANTSESSION=mock-key');
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.method, 'POST');
+    assert.deepEqual(JSON.parse(options.body), { buildLogId: 'sample' });
+    return Response.json(body);
+  });
+  await assert.rejects(cli.run(['detail', 'sample']), /认证失效/);
+  body = { success: true, code: 50000, message: 'private' };
+  await assert.rejects(cli.run(['detail', 'sample']), error =>
+    error.message.includes('50000') && !error.message.includes('private'));
+});
+
+test('预览后提交变化时不写入', async t => {
+  const f = fixture(t);
+  await f.inspect();
+  f.commit = 'changed';
+  await assert.rejects(f.build(), /已变化/);
+  assert.equal(f.writes.length, 0);
+});
+
+test('断连和超时后可只读恢复，同一评论不重复写入', async t => {
+  const f = fixture(t);
+  await f.inspect();
+  f.disconnect = true;
+  f.ids = [];
+  const result = await f.build();
+  assert.ok(result.timedOut);
+  assert.match(result.submitted, /未确认/);
+  f.ids = ['recovered'];
+  const recovered = await f.statusQuery();
+  assert.equal(recovered.candidate.buildLogId, 'recovered');
+  assert.match(recovered.submitted, /未确认/);
+  assert.equal(recovered.buildLogId, undefined);
+  await assert.rejects(f.build(), { code: 'EEXIST' });
+  assert.equal(f.writes.length, 1);
+});
+
+test('断连后即使存在完全一致的成功历史也只能列为候选', async t => {
+  const f = fixture(t);
+  await f.inspect();
+  f.disconnect = true;
+  for (const result of [await f.build(), await f.statusQuery()]) {
+    assert.match(result.result, /仅供核对候选/);
+    assert.equal(result.candidate.buildLogId, 'new');
+    assert.equal(result.details, undefined);
+  }
+  assert.equal(f.writes.length, 1);
+});
+
+test('已受理构建等待超时，续查保留受理状态和构建 ID', async t => {
+  const f = fixture(t);
+  await f.inspect();
+  f.parent = '1';
+  f.status = '0';
+  const initial = await f.build();
+  assert.equal(initial.timedOut, true);
+  assert.equal(initial.buildLogId, 'new');
+  f.parent = '2';
+  f.status = '1';
+  const result = await f.statusQuery();
+  assert.equal(result.submitted, '已受理');
+  assert.equal(result.buildLogId, initial.buildLogId);
+  assert.equal(result.result, '全部目标生成新制品');
+  assert.equal(f.writes.length, 1);
+});
+
+test('并发候选不取最新一条', async t => {
+  const f = fixture(t);
+  await f.inspect();
+  f.ids = ['first', 'second'];
+  assert.deepEqual((await f.build()).candidates, f.ids);
+});
+
+test('实际提交不同，保留实际值并提示核实', async t => {
+  const f = fixture(t);
+  await f.inspect();
+  f.actual = 'other';
+  const result = await f.build();
+  assert.match(result.result, /Commit 未核实/);
+  assert.equal(result.details[0].commit, 'other');
+});
+
+for (const [status, pkg, expected] of [
+  ['7', 'old.zip', /本次未执行/], ['1', '', /缺少包名/], ['3', null, /已取消/],
+  ['4', null, /构建超时/], ['5', null, /构建异常/], ['6', null, /未构建/], ['9', null, /未知状态/],
+]) {
+  test(`明细 ${status} / ${pkg} 不计为新包`, async t => {
+    const f = fixture(t);
+    await f.inspect();
+    Object.assign(f, { status, pkg });
+    const result = await f.build();
+    assert.notEqual(result.result, '全部目标生成新制品');
+    assert.match(result.details[0].result, expected);
+  });
+}

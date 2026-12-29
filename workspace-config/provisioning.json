@@ -23,7 +23,9 @@
     "requirement-analysis",
     "spec-preparation",
     "native-workspace",
-    "auto-dev"
+    "auto-dev",
+    "wxp-build",
+    "wxp-deploy"
   ],
   "agents": [
     {
@@ -137,6 +139,24 @@
       "name": "TFS Record Agent",
       "visibility": "workspace",
       "skills": []
+    },
+    {
+      "dir": "wxp-build-agent",
+      "name": "WxP Build Agent",
+      "visibility": "workspace",
+      "skills": [
+        "wxp-build"
+      ],
+      "tfs_env": false
+    },
+    {
+      "dir": "wxp-deploy-agent",
+      "name": "WxP Deploy Agent",
+      "visibility": "workspace",
+      "skills": [
+        "wxp-deploy"
+      ],
+      "tfs_env": false
     },
     {
       "dir": "system-architect",

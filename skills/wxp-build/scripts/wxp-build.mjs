@@ -1,0 +1,247 @@
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
+import { pathToFileURL } from 'node:url';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+const product = '/api/v1/pub/product/';
+const build = '/api/v1/ops/productbuild/';
+const logs = '/api/v1/ops/productbuildlog/';
+const host = process.env.WXP_API_HOST || 'https://wxpcpp.winning.com.cn:2443';
+const session = process.env.WXP_TENANTSESSION;
+
+function check(ok, message) {
+  if (!ok) throw new Error(message);
+}
+const present = value => typeof value === 'string' && value.trim().length > 0;
+const read = file => JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+const save = (file, data) => writeFileSync(file, JSON.stringify(data, null, 2), { flag: 'wx', mode: 0o600 });
+
+// 地址只取自运行环境。禁止跟随重定向，避免携带 Cookie 跳往其他站点或重放提交。
+async function post(path, body) {
+  check(present(session) && !/[^!-~]|;/.test(session), '请在 Runtime 配置有效的 WXP_TENANTSESSION');
+  const url = new URL(host);
+  check(url.protocol === 'https:' && url.href === url.origin + '/', 'WXP_API_HOST 必须是 HTTPS 源');
+  const response = await fetch(url.origin + path, {
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20000),
+    headers: { Cookie: 'TENANTSESSION=' + session, Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  check(response.ok, `${path} HTTP ${response.status}，请检查认证与权限`);
+  const result = await response.json().catch(() => { throw new Error('响应非 JSON，请检查认证'); });
+  if (result?.code === 'AUTH_EXPIRED' || /身份验证失败|AUTH_EXPIRED/.test(result?.message)) {
+    throw new Error('WxP 认证失效，请更新 Runtime 密钥');
+  }
+  check(result?.success === true && result.code === 20000,
+    `${path} 业务失败，code=${result?.code}，请核对参数与权限`);
+  return result;
+}
+
+function rows(result) {
+  check(Array.isArray(result.data), '查询结果缺少 data 数组');
+  return result.data;
+}
+
+function select(items, fields, name, label) {
+  check(present(name), `缺少${label}`);
+  const hits = items.filter(item => fields.some(field => item[field] === name));
+  const candidates = (hits.length ? hits : items).slice(0, 20).map(item => fields.map(f => item[f]).join('/'));
+  check(hits.length === 1, `${label}匹配 ${hits.length} 项，候选（最多 20 项）${candidates.join('、')}`);
+  return hits[0];
+}
+
+// 分页从 0 开始，部分响应将 pageCount 编码为字符串。
+async function modulesFor(api, scope) {
+  const all = [];
+  const seen = new Set();
+  for (let pageIndex = 0; ; pageIndex++) {
+    const page = await api(build + 'querySubAppListByProductAppId', {
+      ...scope, selectBranchSubApps: {}, cleanCommitCache: true, soid: '-1',
+      searchModuleKeywords: '', paginationInfo: { pageSize: 120, pageIndex },
+    });
+    const list = rows(page);
+    for (const row of list) {
+      const key = row.product_sub_app_mapping_id;
+      check(present(key) && !seen.has(key), '模块映射缺失或分页重复，请重新核实');
+      seen.add(key);
+      all.push(row);
+    }
+    const count = Number(page.paginationInfo?.pageCount);
+    if (Number.isInteger(count) && count > 0 ? pageIndex + 1 >= count : list.length < 120) return all;
+    check(list.length > 0, '模块分页不完整');
+  }
+}
+
+async function resolveTarget(api, input) {
+  const { productName, version, iteration, app, mode = 'normal', modules } = input;
+  check(['normal', 'force'].includes(mode), '模式仅支持 normal / force');
+  const list = async (path, body) => rows(await api(path, body));
+  const p = select(await list(product + 'queryProductWiNEXList', {}), ['name'], productName, '产品');
+  check(present(p.product_id), '缺少产品 ID');
+  const v = select(await list(product + 'queryProductVersionListById', { product_id: p.product_id }),
+    ['pv_branch'], version, '版本分支');
+  check(present(v.version_id), '缺少版本 ID');
+  const ver = { product_version_id: v.version_id };
+  const iterations = await list(build + 'queryIneratorListByVersionId', ver);
+  const iteraterId = iteration === '-1' ? '-1' : select(iterations, ['iteration_name'], iteration, '迭代').id;
+  check(present(iteraterId), '缺少迭代 ID');
+  if (iteraterId !== '-1') await list(build + 'queryTenantListByIterationId', { iteraterId });
+  const a = select(await list(build + 'queryProductAppListByVersionId', { ...ver, iteraterId }),
+    ['type', 'typeshow'], app, '应用');
+  check(present(a.id_app) && present(a.type), '缺少应用 ID 或名称');
+  const tool = (await api(build + 'queryDefBuildToolByPverionId', ver)).data;
+  const light = (await api(build + 'queryDefBuildLightPackageByPversionId', ver)).data;
+  check(present(tool) && String(light) === '0', '缺少默认工具或轻量包配置未验证，停止构建');
+  const scope = { ...ver, iteraterId, product_app_id_array: [a.id_app] };
+  const all = await modulesFor(api, scope);
+  // 仅在应用只有一个模块时允许省略模块名。
+  const names = modules === undefined && all.length === 1 ? [all[0].product_sub_app_name] : modules;
+  check(Array.isArray(names) && names.length && names.length === new Set(names).size,
+    '请明确指定不重复的模块，候选 ' + all.map(row => row.product_sub_app_name).join('、'));
+  const selected = names.map(name => select(all, ['product_sub_app_name'], name, '模块'));
+  const targets = selected.map(row => {
+    const git = row.gitCommitRecord;
+    check(row.product_app_id === a.id_app && row.product_version_id === v.version_id &&
+      row.product_iteration_id === iteraterId && present(row.product_sub_app_id) &&
+      !row.tfsRequestException && present(row.product_sub_app_branch) && present(git?.commitId) &&
+      (!git.branch || git.branch === row.product_sub_app_branch), '模块范围或提交记录异常，停止构建');
+    return { name: row.product_sub_app_name, id: row.product_sub_app_id, mapping: row.product_sub_app_mapping_id,
+      branch: row.product_sub_app_branch, commit: git.commitId };
+  });
+  const plan = { host, productName, version, iteration, app: a.type, mode, modules: names, scope, tool, targets };
+  // 必须保留页面返回的原始模块对象。旧构建和旧包快照仅随请求发送，不写入回执。
+  const payload = {
+    ...ver, iteraterId, soid: '-1', forceBuild: mode === 'force', buildFullPkg: false, buildToolsName: tool,
+    productVersionSubAppVOList: selected.map(row => ({ ...row, buildToolsName: tool, generateLightPkg: false })),
+  };
+  return { plan, payload };
+}
+
+const states = ['构建中', '构建成功', '构建失败', '已取消', '构建超时', '构建异常', '未构建', '本次未执行，可能复用进行中或已有构建'];
+async function detail(api, buildLogId) {
+  check(present(buildLogId), '缺少历史 ID');
+  const data = rows(await api(logs + 'queryBuildDetailLog', { buildLogId }));
+  return data.map(d => {
+    check(d.product_version_buildlog_id === buildLogId, '明细历史 ID 不一致');
+    const status = String(d.build_status);
+    const pkg = present(d.build_pkg_Name) && d.build_pkg_Name.trim() !== 'null' ? d.build_pkg_Name.trim() : null;
+    return {
+      app: d.app_name, name: d.sub_app_name, branch: d.commit_branch, commit: d.commit_id,
+      status, result: status === '1' && !pkg ? '构建成功但缺少包名' : states[status] ?? '未知状态',
+      buildId: d.build_id, build_pkg_Name: pkg, size: d.build_pkg_size_human ?? d.build_pkg_size,
+      start: d.start_time, finish: d.finish_time,
+    };
+  });
+}
+
+async function history(api, scope) {
+  const page = rows(await api(logs + 'queryBuildLog', {
+    ...scope, detail_build_status_array: [], paginationInfo: { pageSize: 20, pageIndex: 0 },
+  }));
+  check(page.every(row => present(row.id) && present(row.create_time)), '历史记录缺少 ID 或时间');
+  return page;
+}
+
+// 提交响应没有历史 ID。只在提交前后差集里找，历史过多或尚未生成明细时保守处理。
+async function locate(api, receipt) {
+  const { plan, before, started, creator } = receipt;
+  const page = await history(api, plan.scope);
+  const fresh = page.filter(row => !before.includes(row.id));
+  check(fresh.length < 20, '历史窗口已满，无法唯一关联，请人工核实');
+  const matches = [];
+  for (const row of fresh) {
+    if (row.product_version_id !== plan.scope.product_version_id || (creator && row.create_by !== creator)) continue;
+    // WxP 页面时间为北京时间。没有选择迭代时，服务端可能写入默认迭代 ID。
+    const time = Date.parse(row.create_time.replace(' ', 'T') + '+08:00');
+    check(Number.isFinite(time), '无法解析构建创建时间');
+    if (time < started - 5000 || time > started + 120000) continue;
+    if (plan.scope.iteraterId !== '-1' && row.product_iteration_id !== plan.scope.iteraterId) continue;
+    const details = await detail(api, row.id);
+    if (details.length && !details.some(d => d.app === plan.app && plan.modules.includes(d.name))) continue;
+    matches.push({ buildLogId: row.id, parent: String(row.build_status), details });
+  }
+  if (!matches.length) return { result: '尚未关联历史', pending: true };
+  if (matches.length > 1) return { result: '无法唯一关联历史', candidates: matches.map(m => m.buildLogId) };
+  const match = matches[0];
+  // 断连时即使只有一条相同 Commit 的记录，也可能是他人发起的。
+  if (!receipt.accepted) return { result: '未确认受理，仅供核对候选历史', candidate: match };
+  const { details, parent } = match;
+  const exact = details.length === plan.targets.length && plan.targets.every(t =>
+    details.some(d => d.app === plan.app && d.name === t.name && d.branch === t.branch && d.commit === t.commit));
+  if (!exact) {
+    return { ...match, result: '模块、分支或 Commit 未核实，请对照计划与实际明细',
+      pending: ['0', '1'].includes(parent) };
+  }
+  if (['3', '4'].includes(parent)) return { ...match, result: parent === '3' ? '父构建被终止' : '父构建失败' };
+  if (['0', '1'].includes(parent) || details.some(d => d.status === '0')) {
+    return { ...match, result: '等待构建完成', pending: true };
+  }
+  const complete = parent === '2' && details.every(d => d.status === '1' && d.build_pkg_Name);
+  return { ...match, result: complete ? '全部目标生成新制品' : '未确认全部生成新制品，请看各模块状态' };
+}
+
+async function follow(api, receipt, wait, timeout, errorMessage) {
+  const submitted = receipt.accepted ? '已受理' : '未确认受理，禁止重提。' + (errorMessage || '');
+  const deadline = Date.now() + timeout;
+  let last;
+  while (true) {
+    try {
+      last = await locate(api, receipt);
+    } catch (error) {
+      return { plan: receipt.plan, submitted, last, result: '历史查询异常，勿重提', error: error.message };
+    }
+    if (!last.pending) return { plan: receipt.plan, submitted, ...last };
+    if (Date.now() >= deadline) return { plan: receipt.plan, submitted, ...last, timedOut: true };
+    await wait(Math.min(15000, deadline - Date.now()));
+  }
+}
+
+// 只允许 build 写 WxP。以触发评论 ID 独占创建本地回执，网络中断后可只读恢复。
+export async function run(args, api = post, wait = sleep, timeout = 15 * 60 * 1000) {
+  const [command, file, id] = args;
+  if (command === 'detail' && args.length === 2) return { buildLogId: file, details: await detail(api, file) };
+  if (command === 'inspect' && args.length === 3) {
+    const input = read(file);
+    check(Object.keys(input).every(k => ['productName', 'version', 'iteration', 'app', 'modules', 'mode'].includes(k)),
+      '请求中有不支持的字段，请核实打包范围');
+    const { plan } = await resolveTarget(api, input);
+    save(id, plan);
+    return plan;
+  }
+  const submit = command === 'build' && args.length === 3;
+  check(submit || (command === 'status' && args.length === 2),
+    '用法 inspect <request.json> <plan.json> | build <plan.json> <comment-id> | status <comment-id> | detail <buildLogId>');
+  const key = submit ? id : file;
+  check(/^[a-zA-Z0-9_-]{1,100}$/.test(key), '评论 ID 无效');
+  const path = `.wxp-build-${key}.json`;
+  if (!submit) {
+    const receipt = read(path);
+    check(receipt.plan.host === host, '回执与当前环境不一致');
+    return follow(api, receipt, wait, timeout);
+  }
+  const approved = read(file);
+  const { plan, payload } = await resolveTarget(api, approved);
+  check(isDeepStrictEqual(plan, approved), '目标或最新提交已变化，请重新预览并核对');
+  const before = (await history(api, plan.scope)).map(row => row.id);
+  const receipt = { plan, before, started: Date.now(), creator: process.env.WXP_BUILD_CREATOR || null, accepted: false };
+  save(path, receipt);
+  try {
+    await api(build + 'batchSubBuild', payload);
+  } catch (error) {
+    return follow(api, receipt, wait, timeout, error.message);
+  }
+  // 收到明确成功响应后原子替换回执，进程中断时仍保留原始防重记录。
+  receipt.accepted = true;
+  save(path + '.tmp', receipt);
+  renameSync(path + '.tmp', path);
+  return follow(api, receipt, wait, timeout);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    const output = await run(process.argv.slice(2));
+    console.log(JSON.stringify(output, null, 2));
+  } catch (error) {
+    console.error(error.code === 'EEXIST' ? '文件或回执已存在，勿重复提交，请检查已有记录' : error.message);
+    process.exitCode = 1;
+  }
+}
