@@ -90,7 +90,7 @@ function resolveState(state: string): string {
 }
 
 /** 评论文本按 Markdown 转 HTML（TFS History 是富文本字段） */
-async function toHtml(text: string): Promise<string> {
+export async function toHtml(text: string): Promise<string> {
   return (await marked.parse(text)) as string;
 }
 
@@ -408,20 +408,9 @@ export async function cmdWorkItemDownloadAttachment(opts: { url: string; out: st
 }
 
 export const ANALYSIS_FIELD = "Winning.Demand.Analysis";
-// Only the exact empty TFS template from validation/workitem/221943.json is safe to replace.
-const emptyAnalysis = "<b>一 需求描述</b><br>背景描述[概述背景及需要解决的问题或目的]：<br><br><b>二 需求分析</b><br>1修改版本：<br>2模块[DLL、函数]：<br>3功能分析<br>功能描述[按模块详细描述改造功能点]:<br>";
-
-export async function fillRequirementAnalysis(client: TfsClient, id: number, html: string): Promise<void> {
-  const item = await getWorkItemR(client, id, null, null);
-  const fields = item?.fields;
-  if (item?.id !== id || !Number.isSafeInteger(item.rev) || fields?.["System.WorkItemType"] !== "需求" ||
-      fields["System.TeamProject"] !== client.config.project) throw new UnknownError("需求身份或版本未确认");
-  const current = fields[ANALYSIS_FIELD];
-  if (current === html) return;
-  if (!["已建议","活动","已分析"].includes(fields["System.State"])) throw new FailError("当前需求状态不允许补充方案");
-  if (current != null && String(current).trim() && current !== emptyAnalysis) throw new FailError("已有不同需求分析，不自动覆盖");
+export async function updateRequirementAnalysis(client: TfsClient, id: number, rev: number, html: string): Promise<void> {
   await patchWorkItem(client, id, [
-    { op: "test", path: "/rev", value: item.rev },
+    { op: "test", path: "/rev", value: rev },
     { op: "add", path: "/fields/" + ANALYSIS_FIELD, value: html },
   ]);
 }

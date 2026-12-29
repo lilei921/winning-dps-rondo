@@ -12,7 +12,7 @@ import { resolveMulticaRuntime } from "../../clients/runtime-context.js";
 import { TfsClient } from "../../tfs/client.js";
 import { cmdQuery } from "../../tfs/api/query.js";
 import { cmdPrGet, parseTfsPrWebUrl } from "../../tfs/api/pr.js";
-import { fillRequirementAnalysis, ANALYSIS_FIELD, cmdWorkItemCreate, cmdWorkItemSetState, cmdWorkItemLinkCommits, WorkItemCreateRejected, normalizeCreateFields, type CreateFields } from "../../tfs/api/workitem.js";
+import { updateRequirementAnalysis, ANALYSIS_FIELD, toHtml, cmdWorkItemCreate, cmdWorkItemSetState, cmdWorkItemLinkCommits, WorkItemCreateRejected, normalizeCreateFields, type CreateFields } from "../../tfs/api/workitem.js";
 import { verifiedRepo, prChangedCommits, verifiedChangedCommit, commitTaskOwners, hasExactArtifactLink, type VerifiedRepo } from "../../tfs/api/commit-facts.js";
 import { parseCommitArtifact, commitKey } from "../../tfs/api/commit-identity.js";
 import { registeredPrs } from "../pr/facts.js";
@@ -21,13 +21,13 @@ import { RECORD_PLAN, recordIdentity, recordIdentities } from "./record-identity
 import { REQUIREMENT_TAGS, TASK_TAGS, deliveryFields, ensureDeliveryTags } from "./delivery-tags.js";
 
 interface WorkItem {
-  id: number; type?: string | null; title?: string | null; project?: string | null;
+  id: number; rev?: number; type?: string | null; title?: string | null; project?: string | null;
   parentId?: number | null; state?: string | null; url?: string;
   originalEstimate?: number | null; remainingWork?: number | null; completedWork?: number | null;
   fields?: Record<string, unknown>; childIds?: number[]; artifactLinks?: string[];
 }
 interface RecordPlan extends RequirementTaskPlan {
-  type: "需求"; title: string; description: string;
+  type: "需求"; title: string; description?: string;
   project: string; pr_urls: string[]; commit_urls: string[];
   fields?: CreateFields; task_fields?: CreateFields;
 }
@@ -52,20 +52,40 @@ export function assertRecordIssue(issue: IssueRecord, requirement = false): void
   if (md["tfs.type"] !== undefined && md["tfs.type"] !== "需求") throw new FailError("仅支持 TFS 需求补录");
   if (md["tfs.id"] && !md[RECORD_PLAN]) throw new FailError("Issue 已关联其他 TFS 工作项，不自动认领或覆盖");
 }
-function recordFields(p: Record<string, unknown>, project: string) {
+function recordFields(p: Record<string, unknown>, project: string, existing?: WorkItem): Omit<RecordPlan, "tasks" | "pr_urls" | "commit_urls"> {
   if (p.type !== undefined && p.type !== "需求") throw new FailError("仅支持 TFS 需求补录，type 必须为需求");
   if (p.project !== undefined && p.project !== project) throw new FailError("补录项目必须与 TFS_PROJECT 一致");
-  const title = str(p.title, "title");
+  const title = str(existing ? existing.title : p.title, "title");
   if (/[\r\n]/.test(title)) throw new FailError("标题不得换行");
-  const description = str(p.description, "description", 20000);
-  const fields = normalizeCreateFields(p.fields), taskFields = normalizeCreateFields(p.task_fields);
-  return {type:"需求" as const, title, description, project, ...(fields === undefined ? {} : {fields}), ...(taskFields === undefined ? {} : {task_fields:taskFields})};
+  const task_fields = normalizeCreateFields(p.task_fields);
+  const common = {type:"需求" as const, title, project, ...(task_fields && {task_fields})};
+  const fields = normalizeCreateFields(p.fields);
+  if (existing) {
+    const support = fieldValue(existing.fields, requirementTypeField) === "支持单";
+    if (fieldValue(fields, requirementTypeField) === "支持单" && !support) throw new FailError("已有需求未登记为支持单");
+    return {...common, ...(support && {fields:{[requirementTypeField]:"支持单"}})};
+  }
+  return {...common, description:str(p.description, "description", 20000), ...(fields && {fields})};
 }
 const requirementTypeField = "Microsoft.VSTS.CMMI.RequirementType";
 const disciplineField = "Microsoft.VSTS.Common.Discipline";
 function fieldValue(fields: Record<string, unknown> | undefined, key: string): unknown {
   return Object.entries(fields ?? {}).find(([name]) => name.toLowerCase() === key.toLowerCase())?.[1];
 }
+// Only the exact empty TFS template from validation/workitem/221943.json is safe to replace.
+const emptyAnalysis = "<b>一 需求描述</b><br>背景描述[概述背景及需要解决的问题或目的]：<br><br><b>二 需求分析</b><br>1修改版本：<br>2模块[DLL、函数]：<br>3功能分析<br>功能描述[按模块详细描述改造功能点]:<br>";
+
+async function supplementAnalysis(api: TfsClient, parent: WorkItem, html: string, project: string): Promise<WorkItem> {
+  const current = fieldValue(parent.fields, ANALYSIS_FIELD);
+  if (!["已建议","活动","已分析"].includes(parent.state ?? "")) throw new FailError("当前需求状态不允许补充方案");
+  if (current != null && String(current).trim() && current !== emptyAnalysis) throw new FailError("已有不同需求分析，不自动覆盖");
+  if (!parent.rev || !Number.isSafeInteger(parent.rev)) throw new UnknownError("需求版本未确认");
+  await updateRequirementAnalysis(api, parent.id, parent.rev, html);
+  const after = await byId(parent.id, project);
+  if (after.state !== parent.state) throw new UnknownError("补充方案期间需求状态变化：" + parent.id);
+  return after;
+}
+
 function isSupportRecord(plan: Pick<RecordPlan, "fields" | "task_fields">): boolean {
   const support = fieldValue(plan.fields, requirementTypeField) === "支持单";
   const discipline = fieldValue(plan.task_fields, disciplineField) === "环境搭建/现场支持";
@@ -206,7 +226,7 @@ async function currentPatAccount(api: TfsClient): Promise<string> {
   throw new UnknownError("TFS 未返回当前 PAT 对应的账号，无法指派");
 }
 
-export async function executeRecord(issueRef: string, inspect: boolean, input?: unknown, extraUrls?: string[], extraCommits?: string[], inspectMode?: string) {
+export async function executeRecord(issueRef: string, inspect: boolean, input?: unknown, extraUrls?: string[], extraCommits?: string[], requestedMode?: string) {
   const runtime = resolveMulticaRuntime(), multica = new MulticaClient(runtime), api = new TfsClient();
   const project = api.config.project;
   if (!project) throw new FailError("缺少 TFS_PROJECT");
@@ -217,11 +237,17 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
   const saved = stored ? object(stored) : undefined;
   const savedPlan = saved ? Object.fromEntries(Object.entries(saved).filter(([k])=>k!=="pending_create" && k!=="assigned_to")) : undefined;
   const submitted = input === undefined ? savedPlan : input;
-  if (!inspect && submitted === undefined) throw new FailError("首次补录需要 --plan <path>");
+  if (!inspect && submitted === undefined) throw new FailError("首次登记或补录需要 --plan <path>");
   const request = inspect ? undefined : object(submitted);
-  const defaultInspectMode = saved?.mode ?? (["in_review","done"].includes(issue.status ?? "") ? "delivery" : "requirement");
-  const mode = inspect ? inspectMode ?? defaultInspectMode : request?.mode;
+  const savedMode = saved && (saved.mode ?? "delivery");
+  const recovering = !inspect && input === undefined;
+  if (recovering && !requestedMode) throw new FailError("恢复须指定 --mode requirement 或 --mode delivery");
+  if (input !== undefined && requestedMode !== undefined) throw new FailError("提交计划时请在计划内指定 mode");
+  const defaultInspectMode = savedMode ?? (["in_review","done"].includes(issue.status ?? "") ? "delivery" : "requirement");
+  const mode = requestedMode ?? (inspect ? defaultInspectMode : request?.mode);
   if (mode !== undefined && mode !== "requirement" && mode !== "delivery") throw new FailError("mode 仅支持 requirement 或 delivery");
+  if (recovering && mode !== savedMode) throw new FailError("恢复模式与已登记计划不一致");
+  if (mode === "requirement" && savedMode === "delivery") throw new FailError("已有成果补录计划，不切换为需求登记");
   const requirement = mode === "requirement";
   assertRecordIssue(issue, requirement);
   if (saved && saved.type !== "需求") throw new FailError("已登记计划不是需求补录，不自动修改");
@@ -272,13 +298,16 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
     pending=next;
     assertFresh();
   };
+  const parentBody = (description: string, urls: string[] = []) =>
+    [description, "Multica Issue: " + (issue.identifier ?? issueRef), "Multica Issue ID: " + issue.id, tag, ...urls].join("\n\n");
   // Both paths persist the same identity before POST and confirm the entire association before clearing pending.
   const ensureParent = async (plan: ReturnType<typeof recordFields>, assignedTo?: string, urls: string[] = [], support = false) => {
     if (!parent) {
+      if (!plan.description) throw new FailError("创建需求必须提供 description");
       const dir = mkdtempSync(join(tmpdir(),"rondo-record-"));
       try {
         const file = join(dir,"parent.md");
-        writeFileSync(file,plan.description+"\n\nMultica Issue: "+(issue.identifier ?? issueRef)+"\n\nMultica Issue ID: "+issue.id+"\n\n"+tag+"\n\n"+urls.join("\n\n"),"utf8");
+        writeFileSync(file,parentBody(plan.description,urls),"utf8");
         savePlan(plan,0);
         let created: {id?:number};
         try { created = await cmdWorkItemCreate({type:plan.type,title:plan.title,project,descriptionFile:file,assignedTo,autoFillDates:!requirement,fields:deliveryFields(plan.fields, REQUIREMENT_TAGS)}) as {id?:number}; }
@@ -304,31 +333,42 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
   };
 
   if (requirement && request) {
-    if (saved && saved.mode !== "requirement") throw new FailError("已有成果补录计划，不切换为需求登记");
     if (input !== undefined && Object.keys(request).some(k => !["mode","title","description","fields","type","project"].includes(k))) {
       throw new FailError("需求登记仅接受需求字段，不接受任务、工时、PR 或 Commit");
     }
     const plan = registeredParent ? undefined : {mode:"requirement", ...recordFields(request,project)};
-    const analysis = fieldValue(plan ? plan.fields : normalizeCreateFields(request.fields), ANALYSIS_FIELD);
+    const fields = plan ? plan.fields : normalizeCreateFields(request.fields);
+    const analysis = fieldValue(fields, ANALYSIS_FIELD);
     if (analysis !== undefined && (typeof analysis !== "string" || !analysis.trim())) throw new FailError("需求分析须为非空 HTML");
     if (plan) {
       if (fixed && !isDeepStrictEqual(savedPlan,plan)) throw new FailError("请先恢复已有需求登记计划");
       if (Buffer.byteLength(JSON.stringify({...plan,pending_create:0})) > 8192) throw new FailError("需求登记计划超过 8KB，请精简方案并引用原文");
       if (!fixed) savePlan(plan);
       parent = await ensureParent(plan,parent ? undefined : await currentPatAccount(api));
-      savePlan({mode:"requirement",type:"需求",project,parent_id:parent.id});
+      // 已关联但登记目标未确认时，只清除创建标记，恢复仍需完整计划。
+      if (pending === 0) savePlan(plan);
       if (parent.state !== "已建议") throw new UnknownError("需求已关联，但初始状态不是已建议：" + parent.id + " / " + parent.state);
     } else {
       if (!parent || (request.project !== undefined && request.project !== project)) throw new FailError("需求类型或项目不匹配");
-      if (typeof analysis === "string") {
-        assertFresh();
-        await fillRequirementAnalysis(api, parent.id, analysis);
-        parent = await byId(parent.id,project);
+      if (request.title !== undefined && str(request.title,"title") !== parent.title) throw new FailError("不支持修改已有需求标题");
+      if (request.description !== undefined) {
+        const body = await toHtml(parentBody(str(request.description,"description",20000)));
+        if (body.trim() !== String(parent.fields?.["System.Description"] ?? "").trim()) throw new FailError("不支持修改已有需求正文");
+      }
+      for (const [name,value] of Object.entries(fields ?? {})) {
+        if (name.toLowerCase() !== ANALYSIS_FIELD.toLowerCase() && fieldValue(parent.fields,name) !== value) {
+          throw new FailError("不支持修改已有需求字段：" + name);
+        }
       }
     }
-    if (analysis !== undefined && fieldValue(parent.fields, ANALYSIS_FIELD) !== analysis) {
-      throw new UnknownError("需求已关联，但方案未回读确认：" + parent.id);
+    if (typeof analysis === "string" && fieldValue(parent.fields, ANALYSIS_FIELD) !== analysis) {
+      if (registeredParent || fixed) {
+        assertFresh();
+        parent = await supplementAnalysis(api, parent, analysis, project);
+      }
+      if (fieldValue(parent.fields, ANALYSIS_FIELD) !== analysis) throw new UnknownError("需求已关联，但方案未回读确认：" + parent.id);
     }
+    if (plan) savePlan({mode:"requirement",type:"需求",project,parent_id:parent.id});
     return {result:"PASS",mode:"requirement",issue:issue.identifier ?? issue.id,
       parent:{id:parent.id,url:parent.url,state:parent.state}, tasks:[],issue_status:assertFresh().status};
   }
@@ -338,10 +378,12 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
   if (registeredParent && !inspect && (parent?.childIds?.length !== 0 || !["已建议","活动","已分析"].includes(parent.state ?? ""))) {
     throw new FailError("已登记需求已有子项或状态不允许补录，请人工核对");
   }
-  const submittedFields = request && recordFields(registeredParent ? {...request,title:parent?.title} : request,project);
+  // 后补任务时父项已存在。只固定任务所需的父项事实，恢复时沿用已固定的计划。
+  const existing = (registeredParent || (linked && savedPlan?.description === undefined)) ? parent : undefined;
+  const submittedFields = request && recordFields(request,project,existing);
   if (inspect && fixed && (extraUrls?.length || extraCommits?.length)) throw new FailError("已有固定补录计划，不再追加 PR 或 Commit");
   const sourcePlan = inspect ? (fixed ? savedPlan! : {...savedPlan, pr_urls:extraUrls ?? savedPlan?.pr_urls, commit_urls:extraCommits ?? savedPlan?.commit_urls}) : object(submitted);
-  const fields = inspect && fixed ? recordFields(sourcePlan,project) : submittedFields;
+  const fields = inspect && fixed ? recordFields(sourcePlan,project,existing) : submittedFields;
   const support = fields !== undefined && isSupportRecord(fields);
   checkPr = !fixed || support;
   const registered = checkPr ? registeredPrs(md.pr).map(p => p.pr_url) : [];
@@ -356,7 +398,7 @@ export async function executeRecord(issueRef: string, inspect: boolean, input?: 
     // Only shared task business fields may be corrected before the first child exists, with no unknown POST.
     const withoutTaskFields = (value: Record<string, unknown>) => Object.fromEntries(Object.entries(value).filter(([k]) => k !== "task_fields"));
     if (!linked || pending !== undefined || !Array.isArray(parent?.childIds) || parent.childIds.length !== 0 ||
-        isSupportRecord(recordFields(savedPlan,project)) !== support ||
+        isSupportRecord(recordFields(savedPlan,project,existing)) !== support ||
         !isDeepStrictEqual(withoutTaskFields(savedPlan), withoutTaskFields({...plan}))) {
       throw new FailError("已登记且存在写入的补录计划不同，不自动覆盖");
     }
@@ -435,14 +477,14 @@ export function registerTfsRecord(group:Command): void {
   group.command("record").description("为独立 Issue 登记 TFS 需求或补录工作成果")
     .option("--issue <key-or-id>","默认当前 Issue")
     .option("--inspect","只读检查")
-    .option("--mode <mode>","仅限 --inspect：requirement 跳过交付检查，delivery 核验成果")
+    .option("--mode <mode>","检查或恢复指定模式的计划：requirement 或 delivery")
     .option("--pr-url <url>","补充待核验 PR URL（可重复）",(v:string,prev:string[])=>[...prev,v],[])
     .option("--commit-url <url>","补充直接交付 Commit URL（可重复）",(v:string,prev:string[])=>[...prev,v],[])
     .option("--plan <path>","补录计划 JSON")
     .addHelpText("after", `
 需求登记先执行 --inspect --mode requirement 只读检查。提交以下计划仅创建或复用需求，初始状态已建议。
 {"mode":"requirement","title":"需求标题","description":"业务诉求","fields":{"Winning.Demand.Analysis":"<p>可选的已确认方案</p>"}}
-已有登记需求时仅补充空白需求分析。后续成果补录显式指定 mode=delivery，沿用父项标题及正文。
+已有需求仅可补充空白需求分析。后续补录指定 mode=delivery，仅提供任务及适用的交付信息，沿用父项。
 补录计划 JSON 示例（替换为实际研发成果）：
 {
   "title": "需求标题",
@@ -474,12 +516,13 @@ export function registerTfsRecord(group:Command): void {
 pr_urls、commit_urls 按需提供；已登记 PR 自动纳入首次计划。
 estimate_hours 为正数；completed_hours 可选，有明确实际工时时填写，否则按估算回填。
 fields 为需求附加字段，task_fields 为所有子任务附加字段（TFS Reference Name → JSON 标量）；按实际配置填值，日期使用明确日期，不覆盖 CLI 管理的标题、正文、状态、人员、工时及关系字段。
-无参数执行恢复已有计划；不需要提供 type、project 或人员账号。
+恢复已有计划使用 --mode requirement 或 --mode delivery，必须与原计划一致。
 `)
     .action(async (args:{issue?:string;mode?:string;inspect?:boolean;plan?:string;prUrl:string[];commitUrl:string[]})=>{
       markLeafExecuted();
       try {
-        if ((args.mode !== undefined && !args.inspect) || (args.inspect && args.plan) || (!args.inspect && (args.prUrl.length || args.commitUrl.length))) throw new FailError("使用 --inspect [--pr-url <url>] [--commit-url <url>]、--plan <path> 或无参数恢复");
+        if ((args.plan && (args.inspect || args.mode !== undefined)) || (!args.inspect && (args.prUrl.length || args.commitUrl.length))) throw new FailError("使用 --inspect [--mode <mode>]、--plan <path> 或 --mode <mode> 恢复");
+        if (!args.inspect && !args.plan && !args.mode) throw new FailError("恢复须指定 --mode requirement 或 --mode delivery");
         const input=args.plan ? JSON.parse(readFileSync(args.plan,"utf8")) : undefined;
         const result=await executeRecord(resolveIssueRef(args.issue),Boolean(args.inspect),input,args.prUrl.length?args.prUrl:undefined,args.commitUrl.length?args.commitUrl:undefined,args.mode);
         process.stdout.write(JSON.stringify(result,null,2)+"\n");
