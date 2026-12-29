@@ -88,6 +88,9 @@ else if(key==='skill files') {
       const old=fs.readFileSync(stale);
       files.push({id:'stale-registry',path:'config/repo-registry.json',content_hash:hash(old),size:old.length});
     }
+    if(process.env.MC_SCENARIO==='remote-products' && args[3]==='auto-dev-skill') {
+      files.push({id:'instance-products',path:'templates/products.yaml',content_hash:'instance-only',size:20});
+    }
     out=files;
   } else if(args[2]==='delete') {
     if(process.env.MC_SCENARIO!=='remote-stale' || args[args.length-1]!=='stale-registry') {
@@ -372,6 +375,23 @@ test("spec-preparation no longer renders Repository Registry", t => {
   assert.equal(result.code, 0, JSON.stringify(result.body));
   assert.equal(result.body.mode, "dry-run");
   assert.equal(existsSync(join(dirname(f.overlay), "..", "..", "skills", "spec-preparation", "config", "repo-registry.json")), false);
+});
+
+test("auto-dev sync preserves the workspace products.yaml instance configuration", t => {
+  const f = fixture(t, "remote-products");
+  f.write("skills/auto-dev/SKILL.md", "---\nname: auto-dev\ndescription: fixture\n---\n");
+  f.write(f.shared + "workspaces/pilot.json", {
+    workspace_id: "ws-1", skills: { "auto-dev": "auto-dev-skill" },
+  });
+
+  const result = f.run("workspace", "sync-skills", "--workspace", "pilot", "--skill", "auto-dev");
+  assert.equal(result.code, 0, JSON.stringify(result.body));
+  assert.deepEqual(result.body.deleted_remote, []);
+  assert.ok(!f.calls().some(args => args.includes("delete")));
+
+  const check = f.run("workspace", "sync-skills", "--workspace", "pilot", "--skill", "auto-dev", "--check");
+  assert.equal(check.code, 0, JSON.stringify(check.body));
+  assert.deepEqual(check.body.drifts, []);
 });
 
 test("spec-preparation sync deletes a stale remote Repository Registry attachment", t => {

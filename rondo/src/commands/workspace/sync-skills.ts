@@ -32,6 +32,13 @@ interface Overlay extends MulticaEnvironment {
 
 function log(msg: string): void { process.stderr.write(msg + "\n"); }
 
+// 各 workspace 自行维护的实例配置：包含真实产品数据，不入库，也不能被镜像同步删除。
+const PRESERVED_REMOTE_FILES = new Set(["auto-dev/templates/products.yaml"]);
+
+function isPreservedRemoteFile(skill: string, path: string): boolean {
+  return PRESERVED_REMOTE_FILES.has(`${skill}/${path}`);
+}
+
 function readJson(path: string, what: string): any {
   if (!existsSync(path)) throw new UnknownError(`${what} 不存在: ${path}`);
   try { return JSON.parse(readFileSync(path, "utf8")); }
@@ -201,7 +208,11 @@ function main(rawArgs: string[]): number {
             drifts.push(`${skill}/${rel}: 内容不符（平台 ${rf.content_hash.slice(0, 12)}… != 仓内 ${f.hash.slice(0, 12)}…）`);
           }
         }
-        for (const rf of preRemote) if (!localByPath.has(rf.path)) drifts.push(`${skill}/${rf.path}: 平台多余（待 delete）`);
+        for (const rf of preRemote) {
+          if (!localByPath.has(rf.path) && !isPreservedRemoteFile(skill, rf.path)) {
+            drifts.push(`${skill}/${rf.path}: 平台多余（待 delete）`);
+          }
+        }
         continue;
       }
 
@@ -231,6 +242,10 @@ function main(rawArgs: string[]): number {
       for (const rf of remoteFiles) {
         const local = localByPath.get(rf.path);
         if (!local) {
+          if (isPreservedRemoteFile(skill, rf.path)) {
+            log(`${skill}/${rf.path}: workspace 实例配置，保留`);
+            continue;
+          }
           // files delete 无 --output flag（0.6.1 实测），按退出码判定
           const del = runCommand([...MC, "skill", "files", "delete", skillId, ...WS, rf.id]);
           if (del.status !== 0) {

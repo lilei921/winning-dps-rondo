@@ -101,7 +101,7 @@ python .claude/skills/rondo-sync/scripts/sync_workspace.py winning-lfw --repo-ro
 每个 workspace 依次执行下列步骤，任一步失败即停止该 workspace 并计入失败数，其余 workspace 继续：
 
 1. **provision**（`rondo workspace provision`，默认带 `--skip-workflow`）— 供给 Skill / Agent / Squad / Project / Autopilot 对象，并把解析到的对象 ID 写入 `workspace-config/workspaces/<name>.json` overlay。Rondo 按 workspace slug 在内存中合并分组 Project / MCP 配置，不改写共享 manifest。TFS Sync Agent 缺少 `RONDO_PROJECT_TITLE` 时按分组 `project.title` 补齐，已有值（含空字符串）及其他环境变量保留。
-2. **sync**（`rondo workspace sync-skills`）— 按 Workspace overlay 渲染 TFS 同步配置，upsert Skill 文件并逐文件回读校验。
+2. **sync**（`rondo workspace sync-skills`）— 按 Workspace overlay 渲染 TFS 同步配置，upsert Skill 文件并逐文件回读校验。`auto-dev/templates/products.yaml` 是各 workspace 自行维护的真实产品配置，不参与仓内镜像删除，远端必须保留。
 3. **绑定 Agent runtime**（仅当显式传入 `--runtime-id`）— provision 只在**新建** Agent 时使用 `--runtime-id`，已存在的 Agent 保留原 runtime；显式指定 runtime 时额外改绑其他 Agent，Keeper 保留固定服务器 Runtime。
 4. **禁用 runtime skills** — 关闭 Agent 从 runtime 继承的本地 Skill，避免与仓内 Skill 重复暴露；覆盖所有绑定 workspace 内 runtime 的 Agent（含同事机器），先预览再落盘。是否执行见下节。
 5. **补齐 Agent TFS 环境变量**（`provision_agent_tfs_env.py`）— 为需要使用 TFS 的 Agent 补齐 `TFS_URL` / `TFS_COLLECTION` / `TFS_PAT`，只增不改；manifest 中 `tfs_env: false` 的 Agent（Keeper）整段跳过 TFS 写入，改为只处理其 `runtime_policy_key`：平台已有策略不覆盖；缺失时以 workspace overlay 的 `runtime_policy` 作为首次写入来源并校验主备 Runtime，overlay 也为空则输出 `[WARN]` 提示由用户逐个提供。规则见下节。`--dry-run` 会透传给该步骤；`--skip-tfs-env` 可整体跳过。
