@@ -1,6 +1,6 @@
 /**
  * query --wiql "<WIQL>" [--project <p>]
- * 输出契约：JSON 数组，元素 { id, type, title, url, state, changedDate, project, parentId,
+ * 输出契约：JSON 数组，元素 { id, rev, type, title, url, state, changedDate, project, parentId,
  *   originalEstimate, remainingWork, completedWork, fields, attachments, childIds, artifactLinks }
  * （基础字段对齐 workspace-skills/tfs-sync/scripts/reconcile-workitem.ts 的 REQUIRED_WI_FIELDS；
  *  工时字段为 2026-10-20 增量，resolve-tfs-tasks 回读核对 CW=OE / RW=0 用，不影响既有消费方；
@@ -91,6 +91,7 @@ export async function cmdQuery(opts: { wiql: string; project?: string }): Promis
       }));
     return {
       id: wi.id,
+      rev: wi.rev,
       type: f['System.WorkItemType'] ?? null,
       title: f['System.Title'] ?? null,
       url: wi._links?.html?.href || client.workItemWebUrl(wi.id, proj),

@@ -48,3 +48,11 @@ test("workitem record --help 提供完整补录计划格式，无需 Runtime 或
   assert.ok(plan.commit_urls[0].endsWith(plan.tasks[0].commits[0].sha));
   for (const key of ["--inspect", "--plan", "repo_key", "owners", "completed_hours"]) assert.ok(r.stdout.includes(key), key);
 });
+
+test("workitem record 恢复须明确模式，计划与模式不混用", () => {
+  for (const flags of [[], ["--mode","requirement","--plan","plan.json"]]) {
+    const r=run(["workitem","record",...flags]);
+    assert.equal(r.status,2,r.stderr);
+    assert.match(JSON.parse(r.stdout).reason,/--mode/);
+  }
+});

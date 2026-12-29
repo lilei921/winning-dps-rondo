@@ -90,7 +90,7 @@ function resolveState(state: string): string {
 }
 
 /** 评论文本按 Markdown 转 HTML（TFS History 是富文本字段） */
-async function toHtml(text: string): Promise<string> {
+export async function toHtml(text: string): Promise<string> {
   return (await marked.parse(text)) as string;
 }
 
@@ -407,6 +407,14 @@ export async function cmdWorkItemDownloadAttachment(opts: { url: string; out: st
   return { path: filePath, name, size: buf.length, decompressed };
 }
 
+export const ANALYSIS_FIELD = "Winning.Demand.Analysis";
+export async function updateRequirementAnalysis(client: TfsClient, id: number, rev: number, html: string): Promise<void> {
+  await patchWorkItem(client, id, [
+    { op: "test", path: "/rev", value: rev },
+    { op: "add", path: "/fields/" + ANALYSIS_FIELD, value: html },
+  ]);
+}
+
 /**
  * workitem create：在 --parent 下创建子工作项（Hierarchy-Reverse 父子链接）。
  * 用于 delivery-flow materialize-tfs-tasks（docs/tfs-task-materialization-plan.md §4.1）。
@@ -450,6 +458,7 @@ export async function cmdWorkItemCreate(opts: {
   assignedTo?: string;
   tags?: string;
   fields?: CreateFields;
+  autoFillDates?: boolean;
 }): Promise<unknown> {
   const fields = normalizeCreateFields(opts.fields);
   if (opts.tags !== undefined && Object.keys(fields ?? {}).some(k => k.toLowerCase() === "system.tags")) throw new FailError("System.Tags 重复传入");
@@ -512,7 +521,7 @@ export async function cmdWorkItemCreate(opts: {
   // 本实例任务类型有必填排期日期字段（实测：完成日期 FinishDate Required, InvalidEmpty）——
   // 与 set-state 同模式：解析必填日期字段补默认值重试一次（TFS 强制字段，非可选管理字段）。
   let autoFilled: string[] = [];
-  if (res.statusCode === 400) {
+  if (res.statusCode === 400 && opts.autoFillDates !== false) {
     autoFilled = [...new Set(parseRequiredDateFields(res.body))].filter(f => !doc.some(op => op.path.toLowerCase() === ("/fields/" + f).toLowerCase()));
     if (autoFilled.length > 0) {
       for (const f of autoFilled) doc.push({ op: 'add', path: `/fields/${f}`, value: defaultDateForField(f) });

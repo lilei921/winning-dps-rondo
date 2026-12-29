@@ -97,6 +97,26 @@ test("补录父项即使还未登记 Issue 关联也不反向创建 Issue", t=>{
   assert.equal(f.state().issues,undefined);
   assert.equal(statusCalls(r).length,0);
 });
+test("已建议的登记需求在关联前后都不反向启动研发",t=>{
+  const f=fixture(t,"todo");
+  const url="http://tfs/wi/265137";
+  const row={id:265137,type:"需求",title:"失败重试",state:"已建议",changedDate:"2026-12-28T08:00:00Z",url,attachments:[],
+    fields:{"System.Description":"Multica Issue: I-1\nMultica Issue ID: i\nMultica-Record-"+"a".repeat(64)}};
+  f.setRows([row]);
+  const pending=f.run();
+  assert.equal(pending.exit,0,pending.stderr);
+  assert.equal(pending.result.skipped.length,1);
+  assert.equal(f.state().issues,undefined);
+  const issue={id:"i",identifier:"I-1",status:"todo",description:"原始需求",metadata:{source:"issue","tfs.id":"265137","tfs.url":url,"tfs.type":"需求"}};
+  f.setState({...f.state(),issues:{"I-1":issue}});
+  f.setRows([{...row,fields:{"System.Description":"人工修改描述"}}]);
+  const linked=f.run();
+  assert.equal(linked.exit,0,linked.stderr);
+  assert.equal(linked.result.skipped.length,1);
+  assert.deepEqual(f.state().issues,{"I-1":issue});
+  assert.equal(statusCalls(linked).length,0);
+});
+
 test("已有非 TFS 来源关联不覆盖原始正文",t=>{
   const f=fixture(t,"backlog");
   assert.equal(f.run().exit,0);
