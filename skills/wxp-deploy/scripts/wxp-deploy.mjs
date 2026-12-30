@@ -5,12 +5,11 @@ import { pathToFileURL } from 'node:url';
 // 两个 Skill 由同一 Agent 绑定。独立安装目录由 Runtime 指定，不从工单读取可执行路径。
 const dir = process.env.DEPLOY_SSH_DIR;
 if (dir && !isAbsolute(dir)) throw new Error('DEPLOY_SSH_DIR 必须为已安装 ssh-deploy 的绝对路径');
-const common = dir ? pathToFileURL(join(dir, 'scripts', 'ssh-deploy.mjs')) : new URL('../../ssh-deploy/scripts/ssh-deploy.mjs', import.meta.url);
-const { main, Unavailable } = await import(common.href);
+const scripts = dir ? pathToFileURL(join(dir, 'scripts') + '/') : new URL('../../ssh-deploy/scripts/', import.meta.url);
+const { main, Unavailable } = await import(new URL('ssh-deploy.mjs', scripts));
+const { required, origin, server, layout, port } = await import(new URL('config.mjs', scripts));
 
-const base = 'http://172.16.7.77:8089';
 const ms = '/cop/msops/';
-const host = '172.17.1.96';
 const validId = value => typeof value === 'string' && /^[a-f0-9]{32}$/i.test(value);
 
 function check(condition, message) {
@@ -31,10 +30,10 @@ function cookie() {
 
 // Cookie 只发往登记的同源站点。只有只读请求的明确不可用错误允许自动降级。
 async function api(path, body) {
-  check((process.env.WXP_BASE_URL || base).replace(/\/$/, '') === base, '运维站点不在 96 白名单');
+  const base = origin('WXP_BASE_URL');
   const key = cookie();
   const write = path === 'deploySelectedPackage';
-  const url = base + (path === 'env' ? '/api/v1/cop/portal/getEnvList' : ms + path);
+  const url = base + ms + path;
   let response;
   try {
     response = await fetch(url, {
@@ -59,31 +58,47 @@ async function api(path, body) {
   return result.data;
 }
 
-async function locate(target) {
-  if (!['frame-51980', 'dataintegration-6810'].includes(target.name)) throw new Unavailable('该目标未开放 WxP 部署');
-  const envs = await api('env');
-  const matches = envs.filter(e => e.code === 'test224' && e.name === 'WiNEX数据平台_DF_应用开发96' && e.type === 'test');
-  check(matches.length === 1 && validId(matches[0].id), '无法唯一确定 96 测试环境');
-  const envId = matches[0].id;
-  // 该站点可能忽略 envId，必须按真实 id_group 反查归属。
-  const inventory = await api('getNodeList', { envId });
-  check(Array.isArray(inventory) && inventory.length > 0 &&
-    inventory.every(row => row && typeof row.nodeip === 'string' && row.nodeip && row.portnumber),
-    '节点清单为空或异常');
-  const nodes = [];
-  for (const row of inventory) {
-    if (row.nodeip !== host || String(row.portnumber) !== String(target.port)) continue;
-    check(validId(row.id_group), '节点分组缺失');
-    const bound = await api('findEnvByGroup?groupId=' + row.id_group);
-    check(validId(bound.id), '无法确认节点环境归属');
-    if (bound.id === envId) nodes.push(row);
+// 分组 ID 与环境 ID 可能不同。按真实分组请求，再核对每个候选节点的归属。
+async function inventory(module, versionId, sshTargets = []) {
+  const groupName = required('WXP_GROUP_NAME'), ip = server();
+  const tree = await api('getGroupTree', { alignOriginal: true });
+  check(Array.isArray(tree), '分组树异常');
+  const groups = [];
+  function visit(rows) {
+    for (const row of rows) {
+      if (row.name === groupName) groups.push(row);
+      if (Array.isArray(row.children)) visit(row.children);
+    }
   }
-  if (!nodes.length) throw new Unavailable('当前环境未登记该实例');
-  const n = nodes[0];
-  check(nodes.length === 1 && n.name === target.module && n.code === target.module &&
-    validId(n.id) && typeof n.appid === 'string' && n.appid.trim(), '目标节点不唯一或模块不匹配');
+  visit(tree);
+  const g = groups[0];
+  check(groups.length === 1 && validId(g.id) && g.env_type === 'test', '分组缺失、重名或非测试环境');
+  const env = await api('findEnvByGroup?groupId=' + g.id);
+  check(validId(env.id) && env.type === 'test', '无法确认分组所属测试环境');
+  const rows = await api('getNodeList', { id_group: g.id, appDeployType: 'main' });
+  check(Array.isArray(rows) && rows.every(r => r && r.id_group === g.id && r.nodeip && r.portnumber),
+    '节点清单异常或分组不匹配');
+  const nodes = rows.filter(n => n.nodeip === ip && (n.name === module || n.code === module));
+  // 同一端口被平台登记给另一应用时，不能以“节点缺失”为由切换 SSH。
+  for (const t of sshTargets.filter(t => t.port)) {
+    check(!rows.some(n => n.nodeip === ip && port(n.portnumber) === t.port && n.code !== module),
+      'SSH 登记端口与平台应用冲突');
+  }
+  for (const n of nodes) {
+    check(n.name === module && n.code === module && validId(n.id) && n.product_version_id === versionId &&
+      typeof n.appid === 'string' && n.appid.trim(), '节点应用或产品版本不匹配');
+    check(rows.filter(r => r.nodeip === ip && port(r.portnumber) === port(n.portnumber)).length === 1,
+      '实例端口不唯一');
+  }
+  return { nodes, groupId: g.id, envId: env.id };
+}
+
+async function locate(target, versionId, found) {
+  const { nodes } = found ?? await inventory(target.module, versionId);
+  const n = nodes.find(row => port(row.portnumber) === target.port);
+  if (!n) throw new Unavailable('当前分组未登记该实例');
   const path = await api('getDeployFullAddr', { nodeId: n.id });
-  check(path === '/winning/app/' + target.module + '/1.0.1/' + target.port, '实例目录不匹配');
+  check(path === layout(target).home, '实例目录不匹配');
   check(n.deploytype, '节点部署类型缺失');
   if (n.deploytype !== 'ansidepl') throw new Unavailable('此节点部署类型暂不支持');
   return n;
@@ -98,7 +113,7 @@ async function selectPackage(n, { info, url }) {
   for (let pageIndex = 0; ; pageIndex++) {
     const page = await api('getPackageListEnhanced', { nodeId: n.id, cloudSelect: false, pageIndex, pageSize: 100 });
     // 产品版本分支由工作区配置，模块源码分支始终独立核对成功构建回执。
-    check(page.appBranch === info.branch && page.pvBranch === (process.env.WXP_PRODUCT_BRANCH || 'develop_datafactory'),
+    check(page.appBranch === info.branch && page.pvBranch === required('WXP_PRODUCT_BRANCH'),
       '制品分支不一致');
     check(/^\d+$/.test(String(page.total)), '制品总数无效');
     total ??= Number(page.total);
@@ -136,7 +151,7 @@ async function logs(n) {
 }
 
 async function plan(artifact) {
-  const n = await locate(artifact.target);
+  const n = await locate(artifact.target, artifact.identity.versionId, artifact.inventory);
   check(Number(n.run_status) === 1 && n.version && validId(n.releaseid), '节点未运行或原版本未知，禁止自动启停');
   const p = await selectPackage(n, artifact);
   check(n.version !== p.code && n.releaseid !== p.releaseid, '节点已登记目标制品，禁止重复部署');
@@ -168,7 +183,8 @@ async function submit(payload) {
 
 // 只有新增的明确成功日志、节点新版本、部署时间和运行状态同时匹配才解除阻塞。
 async function status(entry, receipt) {
-  const n = await locate(entry.target);
+  const n = await locate(entry.target, entry.identity.versionId);
+  check(entry.scope.groupId === n.id_group, '分组已变化');
   const { before, baseline, info } = entry;
   check(n.id === before.nodeId && n.id_group === before.groupId, '节点归属变化，禁止继续执行');
   const version = info.name.slice(0, -4);
@@ -185,5 +201,5 @@ async function status(entry, receipt) {
     check_at: n.check_at, recordIds: records.map(r => r.id), switched };
 }
 
-export const wxp = { plan, submit, status };
+export const wxp = { inventory, plan, submit, status };
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main(wxp);

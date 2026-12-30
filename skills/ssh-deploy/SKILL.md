@@ -1,28 +1,26 @@
 ---
 name: ssh-deploy
-description: 通过 SSH 在明确指定 WxP 成功构建和 96 测试实例时，核对制品、预演或执行前后端部署，查询部署记录或恢复指定部署前的程序版本。
+description: 通过 SSH 在工作区已登记的测试实例上，核对制品、预演或执行前后端部署，查询部署记录或恢复指定部署前的程序版本。
 ---
 
 # SSH 制品部署
 
-使用 [SSH 入口](scripts/ssh-deploy.mjs)，下文 `<cli>` 替换为其绝对路径。入口与 [SSH 适配器](scripts/ssh.mjs)、[远端 Bash 脚本](scripts/remote.sh) 一起发布。脚本通过 SSH stdin 传递 Bash，不直接调用 `update_deploy.sh`，不手工替换目录，不透传用户提供的命令。
+使用 [SSH 入口](scripts/ssh-deploy.mjs)，下文 `<cli>` 替换为其绝对路径。入口与 [SSH 适配器](scripts/ssh.mjs)、[远端 Bash 脚本](scripts/remote.sh)、[环境配置](scripts/config.mjs) 及 [应用和制品查询](scripts/discover.mjs) 一起发布。脚本通过 SSH stdin 传递 Bash，不直接调用 `update_deploy.sh`，不手工替换目录，不透传用户提供的命令。
 
 WxP Deploy Agent 通过 wxp-deploy 的统一入口选择通道。此处直连 CLI 仅限明确指定 SSH，使用 `mode=ssh` 或省略 mode。两入口共享 `DEPLOY_STATE_DIR`（默认运行账户主目录下的 `.winning-deploy`），所有访问同一实例的 Runtime 必须使用同一持久目录。计划绑定通道和上次操作，旧计划重新预演。任何未决记录均只按 ID 查询，不能手工删除或改用另一目录。原 SSH 部署 ID 的状态和备份仍由服务器保存。
 
 ## 范围与条件
 
-| target | 工程 | 替换范围 |
-|---|---|---|
-| `frame-51980` | winning-dps-df-frame | 1.0.1/51980/boot |
-| `dataintegration-6810` | winning-dps-df-dataintegration | 1.0.1/6810/boot |
-| `dataintegration-6820` | winning-dps-df-dataintegration | 1.0.1/6820/boot |
-| `dataintegration-web` | winning-dps-df-dataintegration-web | html/webui-integration |
+仅信任 Runtime 登记的测试服务器，不能由请求指定服务器或新建目标。生产环境禁止使用。配置项如下。
 
-- Runtime 需要 Node.js 20+、OpenSSH、已配置的 SSH 身份和已核验的主机指纹。WxP 只读查询使用本地 Runtime 的会话，可配置受信的 HTTPS 源 `WXP_API_HOST`。
-- 构建和部署使用相同的构建会话配置规则。优先读取非空环境变量 `WXP_TENANTSESSION`，否则读取 `WXP_TENANTSESSION_FILE` 指向的仓库外密钥文件（绝对路径、UTF-8 单行原始值、限运行账户读取）。只配置一项即可。不要写入请求、计划、命令、日志或评论。会话只用于本地查询，不传递给服务器。
+- `WXP_PRODUCT_NAME`、`WXP_PRODUCT_BRANCH`、`WXP_GROUP_NAME`、`WXP_API_HOST`、`WXP_ARTIFACT_ORIGINS` 与 wxp-deploy 共用。构建平台只接受 HTTPS 源，受信制品源使用英文逗号分隔。可选 `WXP_ITERATION`，不选填 -1。
+- `DEPLOY_SERVER` 是服务器 IPv4，`DEPLOY_SSH_USER` 是普通用户。可选 `DEPLOY_SSH_PORT`，默认使用 OpenSSH 配置。SSH 与 SCP 复用已验证的主机指纹和身份。
+- `DEPLOY_APP_ROOT` 是 Linux 绝对部署根目录。后端使用 `<根目录>/<模块>/<DEPLOY_APP_VERSION>/<端口>/boot`，另配日志根目录 `DEPLOY_LOG_ROOT`。前端使用 `<根目录>/html/<web>`，健康检查使用 `DEPLOY_WEB_PORT`。
+- `DEPLOY_SSH_TARGETS` 是 JSON 数组，每项提供完整 module 和 port 或 web 二选一。示例值为 `[{"module":"winning-dps-df-frame","port":51980},{"module":"winning-dps-df-dataintegration-web","web":"webui-integration"}]`。同一端口或目录只能登记一次。未登记时不得尝试 SSH。切换服务器时核实所有登记项。
+- Runtime 需要 Node.js 20+、OpenSSH。构建和部署使用相同的构建会话配置规则。优先读取非空环境变量 `WXP_TENANTSESSION`，否则读取 `WXP_TENANTSESSION_FILE` 指向的仓库外密钥文件（绝对路径、UTF-8 单行原始值、限运行账户读取）。只配置一项即可。不要写入请求、计划、命令、日志或评论。会话只用于本地查询，不传递给服务器。
 - 远端使用普通账户、Bash 4+、GNU coreutils、`curl`、Info-ZIP `unzip`、`flock`、`find`、`awk`、`grep` 等 Linux 工具，无需 Node.js 或 jq。后端还要能读取进程信息、运行 `sh` 和 `ss`（优先 `/usr/sbin/ss`，其次从补充过 sbin 的 PATH 查找）。切换目录与工作区须可写、位于同一文件系统。
 - 远端仅在计算目录指纹时优先使用 Node.js 20+，不可用时使用 Shell 和系统工具。每次执行前选定实现，执行失败不换实现重试。部署和回滚共用一套 Bash 切换与恢复逻辑。
-- 模块、端口、制品源和备份保留数量由本地脚本登记。条件不满足时报告具体阻塞，不改用任意主机、路径或未核实的制品。没有明确成功历史时先取得打包回执，状态 7 要追溯原始成功构建。
+- 模块、端口及制品源均从 Runtime 环境变量读取。条件不满足时报告具体阻塞，不改用任意主机、路径或未核实的制品。没有明确成功历史时先取得打包回执，状态 7 要追溯原始成功构建。
 
 ## 输入与命令
 
@@ -41,7 +39,7 @@ WxP Deploy Agent 通过 wxp-deploy 的统一入口选择通道。此处直连 CL
 
 ```json
 {
-  "environment": "96",
+  "app": "winning-dps-df-frame",
   "target": "frame-51980",
   "requestId": "<原评论ID>",
   "buildLogId": "<构建历史ID>",
@@ -52,7 +50,8 @@ WxP Deploy Agent 通过 wxp-deploy 的统一入口选择通道。此处直连 CL
 
 | 意图 | 命令与判定 |
 |---|---|
-| 仅核对制品 | `node "<cli>" artifact request.json`，只查 WxP 明细，不连服务器 |
+| 解析目标 | `node "<cli>" resolve request.json`，按应用显示名、编码或 packageName 核实工作区产品和 SSH 候选，未指定制品时返回候选，不自动取最新 |
+| 仅核对制品 | `node "<cli>" artifact request.json`，只查 WxP 构建平台，不连服务器 |
 | 预演 | `node "<cli>" plan request.json plan.json`，只读检查远端，在本地新建计划。核对实例、PID、制品、版本、当前主文件 `before.mainFile` 和替换路径。Frame 还须确认 `before.patchDirectory` 为 `boot/patch`。预演不下载包，不证明下载速度、包内文件或启动健康 |
 | 部署 | 仅有明确部署授权时执行 `node "<cli>" apply plan.json`，自动复核明细、线上文件和运行状态 |
 | 查询 | `node "<cli>" status <部署ID>`，部署 ID 为 `<target>.<原评论ID>`。SSH 断开或重入时仅续查，不能因查不到记录而重新提交 |
@@ -61,8 +60,8 @@ WxP Deploy Agent 通过 wxp-deploy 的统一入口选择通道。此处直连 CL
 ## 结果解释
 
 - 健康检查和目录指纹通过后，原子替换 `current.json` 提交版本。提交前切换中断时核对备份、原程序、运行状态和版本记录，无法确认恢复时保留阻塞标记。提交后保留新版本。`recordWarning` 表示最终记录写入或解除阻塞失败，需人工核查。`cleanupWarning` 表示临时文件或备份清理异常，不改变已确认的部署结果。
-- 服务器在 `/winning/app/.deploy/<target>/<部署ID>/` 保存状态与备份。实例锁和请求记录共同防重。默认保留最近 3 次成功操作的备份。断电、进程被强杀或恢复失败后可能留下阻塞标记，必须先核实实际状态，禁止擅自删锁或清理备份。
-- 前端只切换唯一匹配的站点目录，连续核对 HTTP 入口和首个可用 JS/CSS 文件的内容，不重载 Nginx。后端只替换 `boot/`，原本停机时保持停机。后端按本地入口的 `jars` 模块表匹配唯一主 JAR，线上目录、暂存包和回滚备份使用相同规则。支持短名或全名、可选 `-server` 和数字开头的版本，例如 `frame.jar`、`winning-dps-df-frame-server-1.0.1.jar`。零个或多个匹配均阻断。
+- 服务器在 `<DEPLOY_APP_ROOT>/.deploy/<target>/<部署ID>/` 保存状态与备份。实例锁和请求记录共同防重。默认保留最近 3 次成功操作的备份。断电、进程被强杀或恢复失败后可能留下阻塞标记，必须先核实实际状态，禁止擅自删锁或清理备份。
+- 前端只切换唯一匹配的站点目录，连续核对 HTTP 入口和首个可用 JS/CSS 文件的内容，不重载 Nginx。后端只替换 `boot/`，原本停机时保持停机。后端按登记模块名匹配唯一主 JAR，线上目录、暂存包和回滚备份使用相同规则。支持短名或全名、可选 `-server` 和数字开头的版本，例如 `frame.jar`、`winning-dps-df-frame-server-1.0.1.jar`。零个或多个匹配均阻断。
 - 运行中的实例核对 Java 启动路径、PID、监听端口和可见启动日志。当前未登记后端 HTTP 健康地址，不能声称已验证业务接口。若 `health.logFiles` 为 0，注明没有可检查的日志。
 - Frame 的启动器需要可读、可进入的真实 `boot/patch` 目录。预演检查当前实例，缺失时阻断。新包未附该目录时，在停服前只在暂存区补建空目录，已有内容保留。历史回滚先校验备份。
 - 后端启动输出仅保存在对应部署目录的 `startup.log`，恢复启动使用 `recovery-startup.log`，每份最多 1 MiB，仅运行账户可访问。排障只提取脱敏摘要。健康检查区分真实异常与 Ehcache 风险提示，不凭 WARN 中的异常名称判断启动失败。

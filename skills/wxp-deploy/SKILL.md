@@ -1,51 +1,66 @@
 ---
 name: wxp-deploy
-description: WxP Deploy Agent 的 96 测试环境统一部署入口。优先通过 WxP 运维 API 选择已确认制品、预检和提交 Ansible 更新，提交前不可用时自动降级 SSH，按原部署 ID 续查。
+description: 根据工作区配置和 WxP 实时清单，按应用名、编码或包名确认测试部署目标，统一预演、更新、查询和 SSH 回滚。
 ---
 
 # WxP 更新部署
 
-仅处理明确授权的 96 实例。使用 Node.js 20+ 运行 [统一入口](scripts/wxp-deploy.mjs)，下文 `<cli>` 替换为其绝对路径。始终同时安装 ssh-deploy，复用其构建校验、请求登记和部署调度代码。两包不相邻时用 `DEPLOY_SSH_DIR` 指向已安装的 ssh-deploy 根目录。使用 WxP 时不需要登录 SSH 或注册 Web SSH。
+仅处理已授权的测试环境。使用 Node.js 20+ 运行 [统一入口](scripts/wxp-deploy.mjs)，下文 `<cli>` 为其绝对路径。同时安装完整 ssh-deploy，复用配置、应用发现、构建校验、请求登记和部署调度代码。两包不相邻时用 `DEPLOY_SSH_DIR` 指向已安装的 ssh-deploy 根目录。不自行拼接远程命令或调用写接口。
 
 ## Runtime 配置
 
-- 按 `WXP_PRODUCT_NAME` 与构建回执人工核对产品。运维制品清单的 pvBranch 必须匹配 `WXP_PRODUCT_BRANCH`，未设置时沿用 96 的 `develop_datafactory`。模块源码分支始终以指定的成功构建为准。用户指定其他产品或版本范围时不能自动改用工作区默认值部署。
+| 环境变量 | 用途 |
+|---|---|
+| `WXP_API_HOST` | 必填。构建平台 HTTPS 源，不含路径 |
+| `WXP_TENANTSESSION` / `WXP_TENANTSESSION_FILE` | 构建会话，非空变量优先，文件须为仓库外 UTF-8 单行绝对路径 |
+| `WXP_PRODUCT_NAME` / `WXP_PRODUCT_BRANCH` | 必填。产品名和产品版本分支，与模块源码分支相互独立 |
+| `WXP_ITERATION` | 迭代全名，未选时省略或填 -1 |
+| `WXP_ARTIFACT_ORIGINS` | 受信制品源，多个 HTTP(S) 源用英文逗号分隔，只允许 /release/ 下的对应包 |
+| `WXP_BASE_URL` | auto 和 wxp 必填。运维平台 HTTP(S) 源，不含路径，与构建平台分别配置 |
+| `WXP_COOKIE` / `WXP_COOKIE_FILE` | 运维会话完整 Cookie，保留重名项。文件要求同上，仅向运维源发送 |
+| `WXP_GROUP_NAME` / `DEPLOY_SERVER` | 必填。测试微服务分组全名与目标服务器 IPv4 |
+| `DEPLOY_APP_ROOT` / `DEPLOY_APP_VERSION` | Linux 绝对部署根目录，后端还要配置版本目录段 |
+| `DEPLOY_MODE` | 默认 auto。wxp 禁止降级，ssh 只用登记目标。请求明确指定时使用请求模式 |
+| `DEPLOY_SSH_TARGETS` | 允许通过 SSH 更新的模块和端口或站点 JSON 数组，未配置时禁用 SSH。用户、端口、日志、健康检查配置见 ssh-deploy |
+| `DEPLOY_STATE_DIR` | 可信持久目录绝对路径，默认运行账户主目录下 .winning-deploy。按服务器 IPv4 和实例分目录 |
 
-- 构建明细使用 `WXP_TENANTSESSION` 或 `WXP_TENANTSESSION_FILE`。可选 `WXP_API_HOST` 仅允许受信 HTTPS 源。两条路径均要求原始成功构建，校验模块、分支、完整 Commit、包名、地址及大小。跳过或复用记录须追溯原始成功构建。
-- 运维站点 `WXP_BASE_URL` 只允许已登记的 96 站点，默认 `http://172.16.7.77:8089`。站点使用明文 HTTP，限受信内网。运行时注入完整的 `WXP_COOKIE` 或仓库外绝对路径 `WXP_COOKIE_FILE`，前者优先。文件为 UTF-8 单行，限运行账户读取，保留重名 Cookie。MCP 子进程的环境变量不会自动传入 Skill。过期后人工登录更新，不保存密码或动态码。
-- `DEPLOY_STATE_DIR` 为可信持久目录的绝对路径，默认运行账户主目录下的 `.winning-deploy`。同一实例的所有调用必须共享该目录并支持互斥新建和原子改名。多 Runtime 不共享此目录时只能固定单个 Runtime 执行。不要用临时 Task 目录、仓库目录或每次运行变化的路径。
-- 不从工单读取地址、可执行文件、密钥或命令。请求、计划、日志和回复均不得出现会话或制品下载链接。
+MCP 子进程的环境变量不会自动传入 Skill。密钥文件仅允许运行账户读取。切换站点时配套切换对应会话。不得从评论取主机、路径、密钥或下载地址。登录失效时由管理员维护 Runtime。多个 Runtime 必须共享同一持久目录并支持互斥新建和原子改名，否则只能固定单个 Runtime。发现旧版索引时先核实原版本记录，不删锁。
 
 ## 输入与命令
 
-在 Task 工作目录为每个目标单独保存 UTF-8 JSON，使用原始 Human 评论 ID。省略 mode 等同于 auto。
+在 Task 目录保存 UTF-8 JSON。仅查询可省略 requestId。预演和部署使用原授权 Human 评论 ID。以下任取一种输入，不能传环境、IP、URL 或文件路径。
 
 ```json
 {
-  "environment": "96",
-  "target": "frame-51980",
-  "requestId": "<原评论ID>",
-  "buildLogId": "<构建历史ID>",
-  "branch": "dev",
-  "commit": "<完整40位Commit>",
-  "mode": "auto"
+  "app": "DF-集成调度-Web",
+  "buildLogId": "<同一 Issue 的成功回执 ID>",
+  "requestId": "<原评论ID>"
+}
+```
+
+```json
+{
+  "packageName": "winning-dps-df-dataintegration-web-20261230165427.zip",
+  "requestId": "<原评论ID>"
 }
 ```
 
 | 命令 | 行为 |
 |---|---|
-| `node "<cli>" artifact request.json` | 只核对构建回执 |
-| `node "<cli>" plan request.json plan.json` | 只读预演，在新文件保存目标、通道 channel、降级原因 fallback、原状态及制品。不会下载完整包或提交任务 |
-| `node "<cli>" apply plan.json` | 仅在 Human 明确授权后使用。重新校验计划，独占登记后最多提交一次。计划变化时停止并重新预演 |
-| `node "<cli>" status <部署ID>` | 按原渠道续查，历史 SSH 记录按原 ID 回查服务器 |
-| `node "<cli>" rollback <部署ID> <新评论ID>` | 仅限明确授权的当前 SSH 成功部署，核对备份及版本。WxP 回滚未验证，禁止跨通道替代 |
+| `node "<cli>" resolve request.json` | 只读解析应用、模块、成功构建和部署候选。返回 identity、scope、targets、fact 或 candidates。ready 不表示已预演或已部署 |
+| `node "<cli>" artifact request.json` | 仅在构建平台核对制品 |
+| `node "<cli>" plan request.json plan.json` | 重新解析并只读预演。新文件保存实际目标、通道 channel、降级原因 fallback、原状态及制品。不下载完整包或提交任务 |
+| `node "<cli>" apply plan.json` | 仅在当前 Human 授权后使用。复核配置、应用、制品和实例，独占登记后最多提交一次 |
+| `node "<cli>" status <部署ID>` | 使用原 Runtime 配置按原渠道续查 |
+| `node "<cli>" rollback <部署ID> <新评论ID>` | 仅限明确授权的当前 SSH 成功部署。禁止跨通道回滚 |
 
-## 选择通道
+## 解析与选择
 
-1. `auto` 首选 WxP，`wxp` 只用平台，`ssh` 只用 SSH。仅对 SSH 支持可选的 `transfer=direct|scp`。SSH 的传输条件和健康判定见 ssh-deploy。
-2. WxP 仅支持 `frame-51980` 和 `dataintegration-6810` 的已运行实例。按 test224 测试环境和实际分组绑定、工程、IP、端口、部署路径定位。查询本地制品不限定默认迭代，按成功构建精确选包。预检必须允许更新和 Ansible，禁止初始部署、数据库升级及 JDK 升级。本次选择更新并重启。
-3. auto 仅在提交前、明确不可用时改用 SSH 并完成其预演。包括运维会话缺失或失效、平台只读请求不可达、目标未登记、不支持的部署类型、本地制品缺失，以及仅支持 SSH 的 `dataintegration-6820` 和 `dataintegration-web`。权限不足、歧义、构建不符、安全检查失败、状态异常均停止。预演后条件变化不能用旧计划换通道执行。
-4. 唯一提交 ID 为 `<target>.<原评论ID>`。先写入持久记录再发出请求。相同 ID、当前已成功部署的同一制品、未决操作或并发旧计划都禁止再次执行。严禁收到错误后自行改走 SSH。历史手工操作、外部平台操作和未使用此入口的部署不受该目录互斥保护。
+1. 直接 @Agent 加完整包名、正式应用编码或显示名是约定的部署快捷指令。只查询、预演、引用或有否定和疑问时不 apply。先运行 resolve。按产品和版本实时查询应用及模块，app 精确匹配显示名或编码。多模块用 module 指定。完整 packageName 只提供候选线索，按应用构建历史和成功明细精确核对原包。复用或跳过记录不能代替原始成功构建。
+2. 应用输入优先传用户指定历史或当前线程、同一 Issue 中唯一匹配的 WxP Build Agent 成功回执，附上已知 branch、commit、packageName 交叉校验。仅有应用时最多检查 20 条，返回至多 5 条候选，不能擅自选最新。包名反查最多检查 100 次构建，历史列表上限 50 页，超限时请用户指定历史 ID。
+3. 通过 getGroupTree 按分组全名定位，findEnvByGroup 确认测试环境，按 id_group 查询节点，核对服务器、模块、端口和产品版本。合并同模块的 SSH 登记。多目标只接受用户明确选择的 target，不能自动部署全部。前端站点不要求用户提供端口。仅使用 SSH 时跳过运维平台，仍须通过构建平台复核。
+4. auto 优先 WxP，适用于已运行、支持 Ansible 更新且预检通过的实例。不得初始部署、升级数据库或 JDK。仅在提交前运维会话缺失或过期、只读服务不可达、节点未登记、本地无对应制品或部署类型不支持时允许转入已登记的 SSH 目标。权限不足、歧义、范围冲突或安全检查失败均停止。SSH 可选 transfer=direct 或 scp。
+5. 唯一部署 ID 为 `<target>.<原评论ID>`。当前实例已有同一制品、未决任务、相同 ID 或计划已变更时禁止提交。中断和结果不明时只能续查。不得改配置、通道、状态目录或请求 ID 强行重试。
 
 ## 结果解释
 

@@ -1,9 +1,11 @@
 // 两个 CLI 共用的 Agent 入口。按物理实例串行提交，跨 Task 复用持久记录。
-import { mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, isAbsolute } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { deploymentId, targetFor, resolveArtifact, sshAction } from './ssh.mjs';
+import { binding, registered, required, server, sshSettings, targetOf, layout } from './config.mjs';
+import { discover } from './discover.mjs';
 import { pathToFileURL } from 'node:url';
 
 function check(ok, message) {
@@ -21,7 +23,8 @@ function create(path, value) {
 }
 function parseId(id) {
   const [name, key] = id.split('.');
-  const target = targetFor(name);
+  check(/^[a-zA-Z0-9_-]{1,128}$/.test(name), '部署 ID 无效');
+  const target = { name };
   check(deploymentId(target, key) === id, '部署 ID 无效');
   return target;
 }
@@ -29,7 +32,15 @@ function parseId(id) {
 // head 只在提交前移动。即使进程崩溃，未决记录仍会阻断其他评论和另一通道。
 function journal(target, root) {
   check(isAbsolute(root), 'DEPLOY_STATE_DIR 必须是持久化绝对路径');
-  const dir = join(root, '96', target.name);
+  const dir = join(root, server(), target.name);
+  // 旧版用环境数字作目录。检测到旧索引时禁止绕过它在新目录重复部署。
+  let folders;
+  try { folders = readdirSync(root); }
+  catch (e) { if (e.code !== 'ENOENT') throw e; }
+  for (const legacy of folders ?? []) {
+    if (/^\d+$/.test(legacy)) check(read(join(root, legacy, target.name, 'head'), true) === undefined,
+      '检测到旧版部署索引，请先用原版本核清未决记录并迁移至服务器目录');
+  }
   const path = name => join(dir, name);
   const record = id => read(path(id + '.json'), true);
   const final = id => read(path(id + '.final'), true);
@@ -81,22 +92,75 @@ function journal(target, root) {
 async function status(id, state, ssh, wxp) {
   const entry = state.record(id);
   // 历史 SSH 记录早于本地索引，只允许按原 ID 只读查询。
-  if (entry === undefined) return { ...await ssh(['status', id]), channel: 'ssh' };
+  if (entry === undefined) {
+    targetFor(parseId(id).name);
+    return { ...await ssh(['status', id]), channel: 'ssh' };
+  }
+  check(entry.binding === binding(parseId(id)), '部署环境已变化，请使用原配置续查');
   check(entry?.id === id && ['wxp', 'ssh'].includes(entry.channel), '部署记录异常');
   if (entry.channel === 'ssh') return state.finish(entry, await ssh(['status', id]));
   check(wxp, '此请求属于 WxP，请使用统一入口续查');
   const completed = state.final(id);
   if (completed) return completed;
-  return state.finish(entry, await wxp.status({ ...entry, target: parseId(id) }, state.receipt(id)));
+  return state.finish(entry, await wxp.status(entry, state.receipt(id)));
+}
+
+// 实时节点与显式 SSH 登记合并去重。只允许从已核对的同一模块选择目标。
+async function resolve(input, wxp, mode, artifactOnly) {
+  const { identity, fact, candidates, rows } = await discover(input);
+  const { module, versionId } = identity;
+  const scope = { server: server(), group: required('WXP_GROUP_NAME') };
+  const sshTargets = registered().filter(t => t.module === module);
+  // 单独核对包不需要运维会话，也不要求 WxP 节点已在 SSH 清单登记。
+  if (artifactOnly) {
+    check(fact, '请指定完整包名或成功构建历史 ID');
+    const target = { name: 'artifact', module };
+    const artifact = await resolveArtifact({ target: target.name, requestId: 'artifact',
+      buildLogId: fact.buildLogId, branch: fact.branch, commit: fact.commit }, async () => rows, target);
+    return { summary: { identity, scope }, target, artifact };
+  }
+  let inventory, fallback;
+  if (mode !== 'ssh') {
+    try {
+      inventory = await wxp.inventory(module, versionId, sshTargets);
+      Object.assign(scope, { groupId: inventory.groupId, envId: inventory.envId });
+    } catch (e) {
+      if (mode !== 'auto' || !(e instanceof Unavailable) || !sshTargets.length) throw e;
+      fallback = e.message;
+    }
+  }
+  const options = new Map();
+  if (mode !== 'wxp') for (const t of sshTargets) options.set(t.name, t);
+  for (const node of inventory?.nodes ?? []) {
+    const t = targetOf(module, { port: node.portnumber });
+    options.set(t.name, t);
+  }
+  const targets = [...options.values()].map(t => {
+    const channels = [];
+    if (inventory?.nodes.some(n => Number(n.portnumber) === t.port && n.deploytype === 'ansidepl')) channels.push('wxp');
+    if (mode !== 'wxp' && sshTargets.some(s => s.name === t.name)) channels.push('ssh');
+    const path = layout(t).home + '/' + (t.web || 'boot');
+    return { ...t, path, channels };
+  });
+  const target = input.target ? options.get(input.target) : options.size === 1 ? options.values().next().value : undefined;
+  if ((input.target && !target) || !targets.length) throw new Error('目标未登记或不属于该应用、服务器及通道');
+  const summary = { identity, scope, targets, fact, candidates, fallback };
+  if (!target || !fact) return { summary, target };
+  const { buildLogId, branch, commit } = fact;
+  const request = { target: target.name, requestId: input.requestId ?? 'resolve', buildLogId, branch, commit, mode,
+    ...(input.transfer && { transfer: input.transfer }) };
+  const artifact = await resolveArtifact(request, async () => rows, target);
+  check(artifact.info.name === fact.packageName, '制品与成功明细不一致');
+  return { summary, target, request, artifact: { ...artifact, identity, inventory } };
 }
 
 export async function deploy(args, {
-  wxp, ssh = sshAction, query, root = process.env.DEPLOY_STATE_DIR ?? join(homedir(), '.winning-deploy'),
+  wxp, ssh = sshAction, root = process.env.DEPLOY_STATE_DIR ?? join(homedir(), '.winning-deploy'),
 } = {}) {
   const [action, file, extra] = args;
-  const counts = { artifact: 2, plan: 3, apply: 2, status: 2, rollback: 3 };
+  const counts = { resolve: 2, artifact: 2, plan: 3, apply: 2, status: 2, rollback: 3 };
   check(Object.hasOwn(counts, action) && args.length === counts[action],
-    '用法 artifact request.json | plan request.json plan.json | apply plan.json | status <部署ID> | rollback <部署ID> <新评论ID>');
+    '用法 resolve request.json | artifact request.json | plan request.json plan.json | apply plan.json | status <部署ID> | rollback <部署ID> <新评论ID>');
   if (action === 'status' || action === 'rollback') {
     const target = parseId(file);
     const state = journal(target, root);
@@ -106,30 +170,38 @@ export async function deploy(args, {
     check(state.record(file)?.channel !== 'wxp', 'WxP 回滚未验证，禁止改走 SSH');
     const current = state.current(previous);
     check(current === null || current === file, '已有后续操作，拒绝跨版本回滚');
+    targetFor(target.name);
+    const record = state.record(file);
+    check(!record || record.binding === binding(target), '回滚环境已变化');
     const prior = await ssh(['status', file]);
     check(prior.id === file && prior.status === 'SUCCEEDED' && prior.action === 'apply', '原 SSH 部署不可回滚');
-    const entry = { id, previous, channel: 'ssh', original: file };
+    const entry = { id, previous, channel: 'ssh', original: file, binding: binding(target) };
     state.reserve(entry);
     try { return state.finish(entry, await ssh(args)); }
     catch { return { id, channel: 'ssh', status: 'UNKNOWN', error: '回滚结果未确认，仅按回滚 ID 续查' }; }
   }
 
   const saved = read(file);
-  const request = action === 'apply' ? saved?.request : saved;
-  const target = targetFor(request?.target);
-  const id = deploymentId(target, request.requestId);
+  const input = action === 'apply' ? saved?.request : saved;
+  const mode = input?.mode ?? (wxp ? process.env.DEPLOY_MODE || 'auto' : 'ssh');
+  check(['auto', 'wxp', 'ssh'].includes(mode) && (wxp || mode === 'ssh'), '不支持的部署方式');
+  if (action === 'apply') {
+    check(saved.binding === binding({ name: input?.target }) && saved.mode === mode, '配置已变化，请重新预演');
+  }
+  const { summary, target, request, artifact } = await resolve(input, wxp, mode, action === 'artifact');
+  const { scope, identity } = summary;
+  if (action === 'resolve') return { ...summary, target: target?.name,
+    ready: !!artifact && summary.targets.some(t => t.name === target.name && t.channels.length > 0) };
+  check(target && artifact, '制品或目标不唯一，请先执行 resolve 核对候选');
+  if (action === 'artifact') return artifact.info;
+  const id = deploymentId(target, input.requestId);
   const state = journal(target, root);
-  const mode = request.mode ?? (wxp ? 'auto' : 'ssh');
-  check(wxp || mode === 'ssh', 'SSH 入口不能执行其他模式');
-  if (action === 'artifact') return (await resolveArtifact(request, query)).info;
   const previous = state.ready(id);
   if (action === 'apply') {
-    check(saved.id === id && saved.previous === previous && saved.mode === mode &&
-      ['wxp', 'ssh'].includes(saved.channel), '计划无效或实例已变化，请重新预演');
+    check(saved.id === id && saved.previous === previous && ['wxp', 'ssh'].includes(saved.channel),
+      '计划无效或实例已变化，请重新预演');
   }
 
-  // 只在提交前的只读探测阶段捕获明确的不可用原因，写请求永不进入降级分支。
-  const artifact = await resolveArtifact(request, query);
   const current = state.current(previous);
   if (current) {
     const prior = state.record(current);
@@ -137,8 +209,8 @@ export async function deploy(args, {
     check(!prior.info || (prior.info.buildLogId !== artifact.info.buildLogId && prior.info.name !== artifact.info.name),
       '该制品已在当前实例部署成功，禁止更换评论或通道重复部署');
   }
-  let fallback, before;
-  if (mode !== 'ssh') {
+  let fallback = summary.fallback, before;
+  if (mode !== 'ssh' && !fallback) {
     try { before = await wxp.plan(artifact); }
     catch (error) {
       if (mode !== 'auto' || !(error instanceof Unavailable)) throw error;
@@ -150,11 +222,20 @@ export async function deploy(args, {
     check(saved.channel === channel && saved.fallback === fallback &&
       isDeepStrictEqual(saved.info, artifact.info), '通道或制品已变化，请重新预演');
   }
+  if (channel === 'ssh') {
+    const registeredTarget = targetFor(target.name);
+    check(registeredTarget.module === target.module && registeredTarget.port === target.port &&
+      registeredTarget.web === target.web, '该实例未登记 SSH 通道');
+    sshSettings(target);
+  }
   const plan = channel === 'wxp'
     ? { id, request, info: artifact.info, before: before.snapshot }
     : await ssh(['plan', request, null], artifact);
   check(isDeepStrictEqual(artifact.info, plan.info), '构建明细发生变化');
-  Object.assign(plan, { previous, mode, channel, ...(fallback && { fallback }) });
+  // 预演绑定解析结果。apply 从原应用和锁定的包名重新查询，不能改选其他包或实例。
+  Object.assign(plan, { previous, mode, channel, scope, target, identity, binding: binding(target),
+    request: { ...request, app: identity.app, module: identity.module, packageName: artifact.info.name },
+    ...(fallback && { fallback }) });
   if (action === 'plan') {
     create(extra, plan);
     return plan;

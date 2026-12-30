@@ -1,11 +1,13 @@
+import { deployEnv } from './deploy-env.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtempSync, readFileSync, writeFileSync, rmSync, readdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { deploy } from '../skills/ssh-deploy/scripts/ssh-deploy.mjs';
+import { remoteScript, targetFor } from '../skills/ssh-deploy/scripts/ssh.mjs';
 import { wxp } from '../skills/wxp-deploy/scripts/wxp-deploy.mjs';
 
 // 全部请求都在进程内拦截，测试不得连接真实平台或 SSH。
@@ -13,19 +15,19 @@ function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'deploy-agent-'));
   const env = process.env;
   process.env = { ...env, WXP_COOKIE: 'JSESSIONID=a; JSESSIONID=b', WXP_TENANTSESSION: 'tenant',
-    WXP_API_HOST: 'https://build.example', WXP_BASE_URL: 'http://172.16.7.77:8089',
-    WXP_PRODUCT_BRANCH: 'develop_datafactory' };
+    ...deployEnv };
   t.after(() => { process.env = env; rmSync(root, { recursive: true, force: true }); });
-  const request = { environment: '96', target: 'frame-51980', requestId: 'comment-1',
+  const request = { target: 'frame-51980', requestId: 'comment-1',
     buildLogId: 'a'.repeat(32), branch: 'dev', commit: 'b'.repeat(40) };
   const module = 'winning-dps-df-frame', code = module + '-20261229160636';
   const gid = 'c'.repeat(32), id = 'd'.repeat(32);
-  const node = { id, id_group: gid, name: module, code: module, nodeip: '172.17.1.96', portnumber: '51980',
+  const versionId = '8'.repeat(32);
+  const node = { product_version_id: versionId, id, id_group: gid, name: module, code: module, nodeip: '172.17.1.96', portnumber: '51980',
     deploytype: 'ansidepl', appid: '5198', run_status: 1, version: 'old', releaseid: 'e'.repeat(32),
     deploytime: '2026-12-17 13:49:51', check_at: '2026-12-17T13:50:50' };
   const pkg = { code, rname: code + '.zip', releaseid: 'f'.repeat(32), iteration_id: '', iteration_name: '',
     links: 'http://172.16.7.77:18081/release/' + code + '.zip?token=secret' };
-  const detail = { product_version_buildlog_id: request.buildLogId, sub_app_name: module, commit_id: request.commit,
+  const detail = { app_name: module, product_version_buildlog_id: request.buildLogId, sub_app_name: module, commit_id: request.commit,
     commit_branch: 'dev', build_status: '1', build_pkg_Name: pkg.rname, build_pkg_size: 1024, build_pkg_url: pkg.links };
   const pre = { jdkCheckPassed: true, needCheckUpdate: true, isWxpCloudServer: false,
     useAnsibleDeployMS: true, deployState: 'UPDATEDEPL', dbPatch: { total: 0 } };
@@ -37,22 +39,41 @@ function fixture(t) {
     const url = new URL(uri), key = url.pathname.split('/').at(-1);
     const body = options.body && JSON.parse(options.body);
     f.calls.push(key);
-    if (key === 'queryBuildDetailLog') {
+    if (url.origin === 'https://build.example') {
       assert.equal(options.headers.Cookie, 'TENANTSESSION=tenant');
-      return ok([detail]);
+      assert.equal(options.redirect, 'error');
+      const app = f.app ?? module;
+      switch (key) {
+        case 'queryProductWiNEXList': return ok([{ name: '测试产品', product_id: 'product' }]);
+        case 'queryProductVersionListById': return ok([{ pv_branch: 'develop_datafactory', version_id: versionId }]);
+        case 'queryProductAppListByVersionId': return ok(f.apps ?? [{ type: app, typeshow: '测试应用', id_app: 'app' }]);
+        case 'querySubAppListByProductAppId':
+          assert.equal(body.cleanCommitCache, false);
+          return ok((f.modules ?? [app]).map((name, i) => ({ product_sub_app_name: name,
+            product_app_id: 'app', product_version_id: versionId, product_iteration_id: '-1', product_sub_app_mapping_id: i + 1 })));
+        case 'queryBuildLog': return ok(f.history ?? [{ id: detail.product_version_buildlog_id, product_version_id: versionId }]);
+        case 'queryBuildDetailLog': return ok(f.details?.[body.buildLogId] ?? [detail]);
+        default: throw new Error('意外构建请求');
+      }
     }
     if (options.method === 'HEAD') {
       assert.equal(options.headers, undefined);
       return new Response(null, { headers: { 'Content-Length': '1024' } });
     }
-    assert.equal(url.origin, 'http://172.16.7.77:8089');
+    assert.equal(url.origin, deployEnv.WXP_BASE_URL);
     assert.equal(options.redirect, 'manual');
     assert.equal(options.headers.Cookie, 'JSESSIONID=a; JSESSIONID=b');
     switch (key) {
-      case 'getEnvList': return f.env ? f.env() : ok([{ id: gid, type: 'test', name: 'WiNEX数据平台_DF_应用开发96', code: 'test224' }]);
-      case 'getNodeList': return ok(f.nodes ?? [node]);
-      case 'findEnvByGroup': return ok({ id: gid });
-      case 'getDeployFullAddr': return ok('/winning/app/' + module + '/1.0.1/51980');
+      case 'getGroupTree':
+        assert.deepEqual(body, { alignOriginal: true });
+        return f.env ? f.env() : ok([{ id: gid, name: '测试分组', env_type: 'test' }]);
+      case 'getNodeList':
+        assert.deepEqual(body, { id_group: gid, appDeployType: 'main' });
+        return ok(f.nodes ?? [node]);
+      case 'findEnvByGroup':
+        assert.equal(url.searchParams.get('groupId'), gid);
+        return ok({ id: '9'.repeat(32), type: 'test' });
+      case 'getDeployFullAddr': return ok('/winning/app/' + node.code + '/1.0.1/' + node.portnumber);
       case 'getMiddeplSelectInit': return ok({});
       case 'getPackageListEnhanced':
         assert.equal(body.iterationId, undefined);
@@ -138,7 +159,7 @@ test('指定 SSH 跳过运维平台，指定 WxP 不自动降级', async t => {
   f.calls.length = 0;
   await f.plan();
   await f.apply();
-  assert.ok(f.calls.every(key => key === 'queryBuildDetailLog'));
+  assert.ok(f.calls.every(key => key.startsWith('query')));
 });
 
 for (const [reason, change] of [
@@ -292,4 +313,156 @@ test('运维端写入前失败可重新预演，保持相同请求 ID 选择 SSH
   await f.run('apply', path);
   assert.equal(f.sshCalls.filter(a => a === 'apply').length, 1);
   assert.equal(f.writes.length, 0);
+});
+
+function resolveRequest(f, input) {
+  writeFileSync(f.input, JSON.stringify(input));
+  return f.run('resolve', f.input);
+}
+
+test('中文显示名和应用编码解析到同一目标，只有应用时列候选而不选最新包', async t => {
+  const f = fixture(t);
+  for (const app of ['测试应用', f.node.code]) {
+    const r = await resolveRequest(f, { app });
+    assert.equal(r.ready, false);
+    assert.equal(r.target, 'frame-51980');
+    assert.equal(r.candidates[0].packageName, f.pkg.rname);
+    assert.deepEqual(r.targets[0].channels, ['wxp', 'ssh']);
+    assert.notEqual(r.scope.groupId, r.scope.envId);
+    await assert.rejects(f.run('plan', f.input, f.file), /不唯一/);
+  }
+  assert.deepEqual(f.sshCalls, []);
+  assert.deepEqual(f.writes, []);
+});
+
+test('完整前端包名反查成功历史，只选择配置站点，不要求前端实例端口', async t => {
+  const f = fixture(t);
+  f.app = 'winning-dps-df-dataintegration-web';
+  const packageName = f.app + '-20261230165427.zip';
+  Object.assign(f.detail, { app_name: f.app, sub_app_name: f.app, build_pkg_Name: packageName,
+    build_pkg_url: 'http://172.16.7.77:18081/release/' + packageName });
+  const result = await resolveRequest(f, { packageName, requestId: 'comment-web' });
+  assert.equal(result.ready, true);
+  assert.equal(result.fact.buildLogId, f.request.buildLogId);
+  assert.equal(result.target, 'dataintegration-web');
+  assert.equal(result.targets[0].path, '/winning/app/html/webui-integration');
+  assert.deepEqual(result.targets[0].channels, ['ssh']);
+  assert.equal(f.sshCalls.length, 0);
+  const plan = await f.run('plan', f.input, f.file);
+  assert.equal(plan.channel, 'ssh');
+  assert.equal(plan.request.packageName, packageName);
+  assert.equal((await f.apply()).status, 'SUCCEEDED');
+  await assert.rejects(resolveRequest(f, { packageName, mode: 'wxp' }), /未登记/);
+});
+
+test('从 WxP 动态选择另一服务器上没有 SSH 登记的应用和端口，按原 ID 续查', async t => {
+  const f = fixture(t);
+  process.env.DEPLOY_SERVER = '192.0.2.17';
+  delete process.env.DEPLOY_SSH_TARGETS;
+  f.app = 'new-service';
+  Object.assign(f.node, { code: f.app, name: f.app, nodeip: process.env.DEPLOY_SERVER, portnumber: '7766' });
+  const code = f.app + '-20261229160636';
+  Object.assign(f.pkg, { code, rname: code + '.zip', links: 'http://172.16.7.77:18081/release/' + code + '.zip' });
+  Object.assign(f.detail, { app_name: f.app, sub_app_name: f.app, build_pkg_Name: f.pkg.rname, build_pkg_url: f.pkg.links });
+  f.submit = () => Response.json({ code: 20000, success: true, data: { nodeId: f.node.id, version: code, message: '更新部署任务已提交' } });
+  const r = await resolveRequest(f, { app: f.app, buildLogId: f.request.buildLogId, requestId: 'c' });
+  assert.equal(r.target, 'new-service-7766');
+  assert.deepEqual(r.targets[0].channels, ['wxp']);
+  const plan = await f.run('plan', f.input, f.file);
+  assert.equal(plan.channel, 'wxp');
+  assert.equal((await f.apply()).status, 'SUBMITTED');
+  assert.equal((await f.run('status', plan.id)).status, 'UNKNOWN');
+  assert.deepEqual(f.sshCalls, []);
+});
+
+test('多端口需要明确选择，不能混入不同服务器的实例', async t => {
+  const f = fixture(t);
+  f.nodes = [f.node, { ...f.node, id: '5'.repeat(32), portnumber: '51800' },
+    { ...f.node, nodeip: '192.0.2.2', portnumber: '51981' }];
+  const input = { app: '测试应用', buildLogId: f.request.buildLogId, requestId: 'c' };
+  const r = await resolveRequest(f, input);
+  assert.equal(r.ready, false);
+  assert.deepEqual(r.targets.map(x => x.port), [51980, 51800]);
+  await assert.rejects(f.run('plan', f.input, f.file), /不唯一/);
+  assert.equal((await resolveRequest(f, { ...input, target: 'frame-51800' })).ready, true);
+  await assert.rejects(resolveRequest(f, { ...input, target: 'frame-51981' }), /未登记/);
+});
+
+test('组合应用反查模块，跳过复用记录后只接受原始成功包', async t => {
+  const f = fixture(t);
+  f.app = f.detail.app_name = 'combo';
+  f.modules = [f.node.code, 'other'];
+  const id = '0'.repeat(32);
+  f.history = [id, f.request.buildLogId].map(id => ({ id, product_version_id: f.node.product_version_id }));
+  f.details = { [id]: [{ ...f.detail, product_version_buildlog_id: id, build_status: '7' }] };
+  const r = await resolveRequest(f, { packageName: f.pkg.rname });
+  assert.equal(r.fact.buildLogId, f.request.buildLogId);
+  assert.equal(r.identity.app, 'combo');
+  await assert.rejects(resolveRequest(f, { app: 'combo' }), /请明确应用模块/);
+  await assert.rejects(resolveRequest(f, { app: 'combo', module: f.node.code, buildLogId: id }), /原始成功/);
+});
+
+for (const [name, change] of [
+  ['分组重名', f => { f.env = () => Response.json({ code: 20000, success: true,
+    data: [1, 2].map(() => ({ id: f.node.id_group, name: '测试分组', env_type: 'test' })) }); }],
+  ['非测试环境', f => { f.env = () => Response.json({ code: 20000, success: true,
+    data: [{ id: f.node.id_group, name: '测试分组', env_type: 'prod' }] }); }],
+  ['错分组', f => { f.node.id_group = '3'.repeat(32); }],
+  ['版本不符', f => { f.node.product_version_id = '7'.repeat(32); }],
+  ['端口被其他应用占用', f => { f.node.name = f.node.code = 'another'; }],
+  ['同名应用', f => { f.apps = [1, 2].map(() => ({ type: f.node.code, id_app: 'app' })); }],
+  ['伪造主机', f => { f.request.server = '192.0.2.5'; }],
+  ['包名错误', f => { f.request.packageName = f.node.code + '-20260101010101.zip'; }],
+  ['缺少运维基址', () => { delete process.env.WXP_BASE_URL; }],
+  ['非法运维基址', () => { process.env.WXP_BASE_URL = 'https://user@ops.example/'; }],
+  ['非法 SSH 目录', () => { process.env.DEPLOY_APP_ROOT = '/tmp/../other'; }],
+  ['缺少制品源', () => { delete process.env.WXP_ARTIFACT_ORIGINS; }],
+]) {
+  test(name + ' 不得写入或降级 SSH', async t => {
+    const f = fixture(t);
+    change(f);
+    await assert.rejects(f.plan());
+    assert.deepEqual(f.writes, []);
+    assert.deepEqual(f.sshCalls, []);
+  });
+}
+
+test('跨服务器切换不能复用旧计划，独立实例互不阻塞', async t => {
+  const f = fixture(t);
+  await f.plan();
+  process.env.DEPLOY_SERVER = '192.0.2.22';
+  await assert.rejects(f.apply(), /配置已变化/);
+  assert.deepEqual(f.writes, []);
+  process.env.DEPLOY_SERVER = deployEnv.DEPLOY_SERVER;
+  await f.apply();
+  process.env.DEPLOY_SERVER = f.node.nodeip = '192.0.2.22';
+  const other = await f.plan(join(f.root, 'new.json'));
+  assert.equal(other.previous, null);
+  assert.equal(other.scope.server, '192.0.2.22');
+});
+
+test('检测到旧版索引必须先核清未决记录', async t => {
+  const f = fixture(t);
+  const legacy = join(f.root, '96', 'frame-51980');
+  mkdirSync(legacy, { recursive: true });
+  writeFileSync(join(legacy, 'head'), JSON.stringify(f.id));
+  await assert.rejects(f.plan(), /旧版部署索引/);
+  assert.deepEqual(f.writes, []);
+});
+
+test('默认 SSH 使用新目录和健康检查地址，不回退原环境，也不带会话', async t => {
+  const f = fixture(t);
+  Object.assign(process.env, { DEPLOY_SERVER: '192.0.2.21', DEPLOY_APP_ROOT: '/srv/apps', DEPLOY_LOG_ROOT: '/srv/logs',
+    DEPLOY_APP_VERSION: '2.0', DEPLOY_WEB_PORT: '9988', DEPLOY_MODE: 'ssh' });
+  const plan = await f.plan();
+  assert.equal(plan.channel, 'ssh');
+  assert.ok(!f.calls.includes('getGroupTree'));
+  const script = name => remoteScript({ action: 'plan', target: targetFor(name), id: name + '.1' });
+  const web = script('dataintegration-web');
+  assert.ok(web.includes("server='192.0.2.21'") && web.includes("web_port='9988'"));
+  assert.ok(web.includes("home='/srv/apps/html'"));
+  assert.doesNotMatch(web, /172\.17\.1\.96|\/winning\/app|JSESSIONID|tenant/);
+  const backend = script('frame-51980');
+  assert.ok(backend.includes("home='/srv/apps/winning-dps-df-frame/2.0/51980'"));
+  assert.ok(backend.includes("log_root='/srv/logs'"));
 });

@@ -6,22 +6,15 @@ import { pipeline } from 'node:stream/promises';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
-// 仅接受登记的测试实例。工单、构建响应和预演文件都不能指定 SSH 主机或部署路径。
-const host = 'winning@172.17.1.96';
-const options = ['-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
-  '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=20', '-o', 'ServerAliveCountMax=3'];
-const origins = ['http://172.16.7.77:18081', 'http://172.16.0.198:2200'];
-// Bash ERE，模块独立登记。仅允许完整主包名，可带数字开头的版本。
-const jars = {
-  frame: '^(winning-dps-df-)?frame(-server)?(-[0-9][a-zA-Z0-9._-]*)?[.]jar$',
-  dataintegration: '^(winning-dps-df-)?dataintegration(-server)?(-[0-9][a-zA-Z0-9._-]*)?[.]jar$',
-};
-const targets = {
-  'frame-51980': { module: 'winning-dps-df-frame', jar: jars.frame, port: 51980 },
-  'dataintegration-6810': { module: 'winning-dps-df-dataintegration', jar: jars.dataintegration, port: 6810 },
-  'dataintegration-6820': { module: 'winning-dps-df-dataintegration', jar: jars.dataintegration, port: 6820 },
-  'dataintegration-web': { module: 'winning-dps-df-dataintegration-web', web: 'webui-integration' },
-};
+import { required, origin, registered, artifactOrigins, binding, sshSettings, layout } from './config.mjs';
+
+function connection(target, scp = false) {
+  const { user, ip, sshPort } = sshSettings(target);
+  const options = ['-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
+    '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=20', '-o', 'ServerAliveCountMax=3'];
+  if (sshPort) options.push(scp ? '-P' : '-p', String(sshPort));
+  return { host: user + '@' + ip, options };
+}
 
 // 两个 Skill 独立分发。只读 Runtime 配置，不接受请求中的密钥或文件路径。
 function tenantSession() {
@@ -44,8 +37,11 @@ function check(ok, message) {
 }
 
 export function targetFor(name) {
-  check(typeof name === 'string' && Object.hasOwn(targets, name), '目标未登记，请核对 96 实例');
-  return { ...targets[name], name, environment: '96', keep: 3 };
+  const target = registered().find(t => t.name === name);
+  check(target, 'SSH 目标未登记，请核对 DEPLOY_SSH_TARGETS');
+  const short = target.module.replace(/^winning-dps-df-/, '');
+  const jar = '^(winning-dps-df-)?' + short + '(-server)?(-[0-9][a-zA-Z0-9._-]*)?[.]jar$';
+  return { ...target, jar: target.web ? undefined : jar, environment: required('WXP_GROUP_NAME'), keep: 3 };
 }
 
 export function deploymentId(target, requestId) {
@@ -53,20 +49,22 @@ export function deploymentId(target, requestId) {
   return target.name + '.' + requestId;
 }
 
-async function queryDetail(buildLogId) {
+export async function buildQuery(path, body) {
   const key = tenantSession();
-  const url = new URL(process.env.WXP_API_HOST || 'https://wxpcpp.winning.com.cn:2443');
-  check(url.protocol === 'https:' && url.href === url.origin + '/', 'WXP_API_HOST 应为受信的 HTTPS 源');
-  const response = await fetch(url.origin + '/api/v1/ops/productbuildlog/queryBuildDetailLog', {
+  const response = await fetch(origin('WXP_API_HOST') + '/api/v1/' + path, {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20000),
     headers: { Cookie: 'TENANTSESSION=' + key, Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ buildLogId }),
+    body: JSON.stringify(body),
   });
   check(response.ok, 'WxP 查询失败 HTTP ' + response.status);
   const data = await response.json().catch(() => null);
   check(data?.success === true && data.code === 20000 && Array.isArray(data.data),
-    'WxP 构建明细不可用，请检查认证与权限');
-  return data.data;
+    'WxP 构建查询不可用，请检查认证与权限');
+  return data;
+}
+
+export async function queryDetail(buildLogId) {
+  return (await buildQuery('ops/productbuildlog/queryBuildDetailLog', { buildLogId })).data;
 }
 
 // 两个 Skill 独立分发。部署只读指定历史，不依赖构建脚本或评论中的下载地址。
@@ -88,7 +86,7 @@ async function artifact(input, target, query) {
     /^\d{14}\.zip$/.test(name.slice(target.module.length + 1)) &&
     Number.isSafeInteger(size) && size > 0, '制品名称或字节数异常');
   const url = URL.canParse(d.build_pkg_url) && new URL(d.build_pkg_url);
-  check(url && !/[\\"]/.test(url.href) && origins.includes(url.origin) && !url.username && !url.password &&
+  check(url && !/[\\"]/.test(url.href) && artifactOrigins().includes(url.origin) && !url.username && !url.password &&
     url.pathname.startsWith('/release/') && url.pathname.endsWith('/' + name), '制品地址缺失或不在登记范围');
   const checksums = {};
   for (const [algo, keys, length] of [
@@ -109,7 +107,9 @@ async function artifact(input, target, query) {
 // 参数仅经 SSH stdin 传递。使用单引号字面量，禁止 eval 或把 URL 放进命令行。
 export function remoteScript(message) {
   const { action, target, id, info, before, original, upload, url, current, prior } = message;
+  const config = sshSettings(target);
   const fields = {
+    root: config.root, home: config.home, log_root: config.logRoot, server: config.ip, web_port: config.webPort,
     action, id, original, upload, url, target: target.name, module: target.module, port: target.port,
     web: target.web, jar_pattern: target.jar, keep: target.keep, size: info?.size,
     sha: info?.checksums.sha256, md5: info?.checksums.md5, parts: message.parts, limit: message.limit,
@@ -163,7 +163,8 @@ function transportEnv() {
 async function ssh(message) {
   const { action, target } = message;
   const write = ['apply', 'rollback'].includes(action);
-  const lock = write ? `flock -n -o -E 73 /winning/app/.wxp-${target.name}.lock ` : '';
+  const { host, options } = connection(target);
+  const lock = write ? `flock -n -o -E 73 ${layout(target).root}/.wxp-${target.name}.lock ` : '';
   const script = remoteScript(message);
   const child = spawn('ssh', ['-T', ...options,
     host, lock + 'bash -s'], { env: transportEnv(), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -186,7 +187,8 @@ async function ssh(message) {
 
 const read = path => JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
 
-function scp(dir, upload, limit) {
+function scp(dir, upload, limit, target) {
+  const { host, options } = connection(target, true);
   execFileSync('scp', [...options, 'artifact.zip', host + ':' + upload + '/artifact.zip'],
     { cwd: dir, env: transportEnv(), windowsHide: true, stdio: 'ignore', timeout: limit * 1000 });
 }
@@ -217,9 +219,10 @@ async function relay(message, remote, copy) {
   try {
     await download(url, info, dir, message.limit);
     const prepared = await remote({ action: 'prepare-upload', target, id, info });
-    check(/^\/winning\/app\/\.wxp-upload-[a-zA-Z0-9]{6}$/.test(prepared.upload), '远端临时目录创建失败');
+    check(typeof prepared.upload === 'string' && prepared.upload.startsWith(layout(target).root + '/') &&
+      /^\.wxp-upload-[a-zA-Z0-9]{6}$/.test(prepared.upload.slice(layout(target).root.length + 1)), '远端临时目录创建失败');
     upload = prepared.upload;
-    try { await copy(dir, upload, message.limit); } catch { throw new Error('SCP 传输失败，未切换实例'); }
+    try { await copy(dir, upload, message.limit, target); } catch { throw new Error('SCP 传输失败，未切换实例'); }
     result = await remote({ action: 'apply', target, id, info, before, upload, parts: 1, limit: message.limit });
     return result;
   } finally {
@@ -235,12 +238,13 @@ async function relay(message, remote, copy) {
 }
 
 // 两个通道都必须从原始成功构建解析目标，制品 URL 仅保留在内存。
-export async function resolveArtifact(input, query = queryDetail) {
-  check(input?.environment === '96' && Object.keys(input).every(k =>
-    ['environment', 'target', 'requestId', 'buildLogId', 'branch', 'commit', 'transfer', 'mode'].includes(k)), '仅支持 96 环境及登记字段');
+export async function resolveArtifact(input, query = queryDetail, selected) {
+  check(input && (input.environment === undefined || input.environment === required('WXP_GROUP_NAME')) && Object.keys(input).every(k =>
+    ['environment', 'target', 'requestId', 'buildLogId', 'branch', 'commit', 'transfer', 'mode'].includes(k)), '仅支持配置的分组及登记字段');
   check(input.transfer === undefined || ['direct', 'scp'].includes(input.transfer), '不支持的传输方式');
   check(input.mode === undefined || ['auto', 'wxp', 'ssh'].includes(input.mode), '不支持的部署方式');
-  const target = targetFor(input.target);
+  const target = selected ?? targetFor(input.target);
+  check(target.name === input.target, '目标与查询结果不一致');
   const id = deploymentId(target, input.requestId);
   return { target, id, ...await artifact(input, target, query) };
 }
@@ -265,18 +269,20 @@ export async function run(args, remote = orchestrate, query = queryDetail, copy 
   }
   const saved = typeof file === 'string' ? read(file) : file;
   const input = action === 'apply' ? saved.request : saved;
-  const { target, id, url, info } = resolved ?? await resolveArtifact(input, query);
+  const { id, url, info } = resolved ?? await resolveArtifact(input, query);
+  const target = targetFor(input.target);
+  check(!resolved || target.module === resolved.target.module, 'SSH 登记与模块不匹配');
   if (action === 'artifact') return info;
   const limit = setting('WXP_DOWNLOAD_TIMEOUT_SECONDS', 7200, 86400);
   const parts = input.transfer === 'scp' ? 1 : setting('WXP_DOWNLOAD_PARTS', 4, 16);
   if (action === 'plan') {
     const before = await remote({ action, target, id, info, limit, parts });
     check(before.status === 'READY', before.error || '服务器预检失败');
-    const plan = { id, request: input, info, before, parts, limit };
+    const plan = { id, request: input, info, before, parts, limit, binding: binding(target) };
     if (extra !== null) writeFileSync(extra, JSON.stringify(plan, null, 2), { flag: 'wx', mode: 0o600 });
     return plan;
   }
-  check(saved.parts === parts && saved.limit === limit, '下载配置与预演不一致，请重新预演');
+  check(saved.binding === binding(target) && saved.parts === parts && saved.limit === limit, '下载配置与预演不一致，请重新预演');
   check(saved.id === id && isDeepStrictEqual(saved.info, info) && saved.before?.status === 'READY',
     '预演与当前制品不一致，停止部署');
   const message = { action, target, id, info, url, parts, limit, before: saved.before };

@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 export LC_ALL=C PATH="$PATH:/usr/sbin:/sbin" UNZIP='' UNZIPOPT='' ZIPINFO='' ZIPINFOOPT=''
-root=/winning/app
+# root、home、日志目录和健康检查地址由本地已校验的环境配置注入。
 error='系统操作失败，请检查执行阶段、工具和权限'
 fail() { error=$1; exit 1; }
 blocked() {
@@ -301,7 +301,7 @@ fatal_lines() {
 logs() {
   local file key offset bytes
   log_count=0
-  for file in "$home"/{logs,ms_logs}/*.{log,out} "/winning/log/$port-$port/logs"/*.{log,out} "${startup_log:-}"; do
+  for file in "$home"/{logs,ms_logs}/*.{log,out} "$log_root/$port-$port/logs"/*.{log,out} "${startup_log:-}"; do
     [[ -f $file ]] || continue
     ((log_count+=1))
     key=$(stat -Lc '%d-%i' "$file")
@@ -337,7 +337,7 @@ check_site() {
     path=${file#"$live"/}
     [[ $path =~ ^[a-zA-Z0-9_./@~-]+$ ]] || return 1
     code=$(curl -q -fsS -g --max-time 5 -H 'Cache-Control: no-store' -o "$dir/http" -w '%{http_code}' \
-      "http://172.17.1.96:8888/$web/$path") || return 1
+      "http://$server:$web_port/$web/$path") || return 1
     [[ $code == 200 ]] && cmp -s "$dir/http" "$file" || return 1
     ((checked+=1))
     if ((checked == 2)); then break; fi
@@ -375,7 +375,7 @@ save() {
 }
 record() {
   local fields
-  fields="\"id\":\"$id\",\"action\":\"$action\",\"target\":\"$target\",\"environment\":\"96\""
+  fields="\"id\":\"$id\",\"action\":\"$action\",\"target\":\"$target\",\"environment\":\"$server\""
   fields+=",\"before\":$before,\"artifact\":$artifact,\"previousArtifact\":$old_artifact"
   fields+=",\"started\":\"$started\",\"phase\":\"$phase\",\"status\":\"$status\""
   if [[ $original ]]; then fields+=",\"original\":\"$original\""; fi
@@ -473,7 +473,7 @@ main() {
   [[ $EUID != 0 && $OSTYPE == linux* && $BASH_VERSINFO -ge 4 ]] || fail '需要普通用户的 Linux 环境'
   shopt -s nullglob dotglob globstar
   directory "$root"
-  if [[ $web ]]; then home=$root/html; else home=$root/$module/1.0.1/$port; fi
+  [[ $home == "$root/"* ]] || fail '实例目录与部署根目录不一致'
   live=$home/${web:-boot}
   base=$root/.deploy/$target
   dir=$base/$id

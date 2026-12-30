@@ -1,3 +1,4 @@
+import { deployEnv } from './deploy-env.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
@@ -44,7 +45,7 @@ function archive(entries) {
 
 function fixture(t, { web = false, stopped = false, entries } = {}) {
   const originalEnv = process.env;
-  process.env = { ...originalEnv, WXP_DOWNLOAD_PARTS: '4', WXP_DOWNLOAD_TIMEOUT_SECONDS: '7200' };
+  process.env = { ...originalEnv, ...deployEnv, WXP_DOWNLOAD_PARTS: '4', WXP_DOWNLOAD_TIMEOUT_SECONDS: '7200' };
   t.after(() => { process.env = originalEnv; });
   const root = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), 'wxp-test-')));
   t.after(() => fs.rmSync(root, { recursive: true }));
@@ -60,7 +61,7 @@ function fixture(t, { web = false, stopped = false, entries } = {}) {
   const newData = web ? 'new' : archive([['app.class', 'new']]);
   fs.writeFileSync(join(live, file), oldData);
   fs.writeFileSync(join(home, 'application.properties'), 'original');
-  const request = { target, environment: '96', requestId: 'comment-1', buildLogId: 'a'.repeat(32),
+  const request = { target, environment: deployEnv.WXP_GROUP_NAME, requestId: 'comment-1', buildLogId: 'a'.repeat(32),
     branch: 'dev', commit: 'b'.repeat(40) };
   const name = module + '-20261229160636.zip';
   const zip = archive(entries ?? [[`outer/${dir}/${file}`, newData], ['application.properties', 'untrusted']]);
@@ -107,6 +108,7 @@ function fixture(t, { web = false, stopped = false, entries } = {}) {
     // 运行实际 SSH 载荷，仅隔离应用根目录和启停、健康检查。关闭代理，制品只来自回环地址。
     const mocks = `
 root=$TEST_ROOT
+home=$TEST_HOME
 ss_bin=ss
 fake_pid=${f.pid || ''}
 running() { pid=$fake_pid; }
@@ -118,7 +120,7 @@ health() {
   health_json='{"ok":true}'
 }
 main </dev/null`;
-    const script = remoteScript(msg).replace('main </dev/null', f.native ? 'root=$TEST_ROOT\nmain </dev/null' : mocks);
+    const script = remoteScript(msg).replace('main </dev/null', f.native ? 'root=$TEST_ROOT\nhome=$TEST_HOME\nmain </dev/null' : mocks);
     const result = await bash(script.replace('main </dev/null', () => (f.inject || '') + '\nmain </dev/null'), root, f);
     const log = join(root, 'calls');
     if (fs.existsSync(log)) {
@@ -146,7 +148,9 @@ main </dev/null`;
 function bash(script, root, fixture = {}) {
   return new Promise((resolve, reject) => {
     const child = execFile('bash', ['-s'], {
-      env: { PATH: '/usr/bin:/bin', TEST_ROOT: root, NO_PROXY: '*', TEST_NODE: process.execPath }, timeout: 20000,
+      // 普通账户安装的 JDK 可能不在 /usr/bin，保留隔离环境并显式加入 JAVA_HOME。
+      env: { PATH: '/usr/bin:/bin' + (process.env.JAVA_HOME ? ':' + process.env.JAVA_HOME + '/bin' : ''),
+        TEST_ROOT: root, TEST_HOME: fixture.home, NO_PROXY: '*', TEST_NODE: process.execPath }, timeout: 20000,
     }, (error, stdout, stderr) => {
       if (error) return reject(error);
       try { resolve(JSON.parse(stdout)); }
@@ -164,7 +168,7 @@ test('前端静态资源即使 HTTP 200 也需与本地文件一致', async t =>
   const source = fs.readFileSync(new URL('../skills/ssh-deploy/scripts/remote.sh', import.meta.url), 'utf8');
   const checked = await bash(source + `
 shopt -s globstar nullglob
-dir=$TEST_ROOT web=webui-integration live=$TEST_ROOT/html/webui-integration
+server=localhost web_port=8888 dir=$TEST_ROOT web=webui-integration live=$TEST_ROOT/html/webui-integration
 curl() { cp "$live/$asset" "$dir/http"; printf 200; }
 asset=index.html
 if check_site; then exit 1; fi
@@ -310,7 +314,7 @@ test('启动脚本内部丢弃输出时仍保留独立的启动和恢复日志',
   fs.writeFileSync(join(f.root, 'java'), '#!/bin/sh\necho simulated-launch-error >&2\n', { mode: 0o700 });
   fs.writeFileSync(join(f.root, 'startup.sh'), 'java >/dev/null 2>&1 &\n');
   assert.equal(await bash(source + `
-home=$TEST_ROOT dir=$TEST_ROOT port=51980 PATH=$TEST_ROOT:$PATH
+home=$TEST_ROOT dir=$TEST_ROOT log_root=$TEST_ROOT port=51980 PATH=$TEST_ROOT:$PATH
 start_service
 start_service recovery-startup
 for file in "$dir/startup.log" "$dir/recovery-startup.log"; do
@@ -333,8 +337,8 @@ test('恢复失败保留阻塞标记，不允许继续覆盖', async t => {
 test('拒绝未知环境、实例和输入路径', async t => {
   const f = fixture(t);
   f.request.environment = 'prod';
-  await assert.rejects(f.preview(), /96/);
-  f.request.environment = '96';
+  await assert.rejects(f.preview(), /配置的分组/);
+  f.request.environment = deployEnv.WXP_GROUP_NAME;
   f.request.target = 'other';
   await assert.rejects(f.preview(), /未登记/);
   f.request.target = 'frame-51980';
