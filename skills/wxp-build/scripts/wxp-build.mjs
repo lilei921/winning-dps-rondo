@@ -139,7 +139,7 @@ async function catalog(api, input) {
   const tool = (await api(build + 'queryDefBuildToolByPverionId', ver)).data;
   check(present(tool), '缺少默认构建工具');
   return { ...result, version: v.pv_branch, iteration, defaultBuildTool: tool,
-    apps: apps.map(a => ({ name: a.typeshow, code: a.type })) };
+    apps: apps.map(a => ({ name: a.typeshow, code: a.type, ...(a.appType && { appType: a.appType }) })) };
 }
 
 async function resolveTarget(api, input) {
@@ -177,7 +177,8 @@ async function resolveTarget(api, input) {
     return { name: row.product_sub_app_name, id: row.product_sub_app_id, mapping: row.product_sub_app_mapping_id,
       branch: row.product_sub_app_branch, commit: git.commitId };
   });
-  const plan = { host, productName, version, iteration, app: a.type, mode, modules: names, scope, tool, targets };
+  const plan = { host, productName, version, iteration, app: a.type, appType: a.appType ?? null,
+    mode, modules: names, scope, tool, targets };
   // 必须保留页面返回的原始模块对象。旧构建和旧包快照仅随请求发送，不写入回执。
   const payload = {
     ...ver, iteraterId, soid: '-1', forceBuild: mode === 'force', buildFullPkg: false, buildToolsName: tool,
@@ -187,17 +188,51 @@ async function resolveTarget(api, input) {
 }
 
 const states = ['构建中', '构建成功', '构建失败', '已取消', '构建超时', '构建异常', '未构建', '本次未执行，可能复用进行中或已有构建'];
-async function detail(api, buildLogId) {
+// 两个 Skill 独立安装。与部署端保持同一时间校验，避免把历史组合包交给本次 Commit。
+function combinedName(row, version) {
+  const code = version?.replace(/\.zip$/, '');
+  if (!code?.startsWith(row.app_name + '-') || !present(row.app_pkg_url)) return null;
+  const stamp = code.slice(row.app_name.length + 1);
+  const time = s => /^\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d$/.test(s) ? s.replace(/\D/g, '') : '';
+  const start = time(row.create_time), end = time(row.finish_time);
+  if (!/^\d{14}$/.test(stamp) || !start || !end || stamp < start || stamp > end) return null;
+  const url = URL.canParse(row.app_pkg_url) && new URL(row.app_pkg_url);
+  return url && url.pathname.endsWith('/' + code + '.zip') ? code + '.zip' : null;
+}
+
+async function detail(api, buildLogId, plan) {
   check(present(buildLogId), '缺少历史 ID');
   const data = rows(await api(logs + 'queryBuildDetailLog', { buildLogId }));
+  // 单查历史没有预演计划，通过工作区目录核对应用类型，不按 -web 后缀推断。
+  let apps = [];
+  if (data.length && !plan?.appType) {
+    const scope = withDefaults({}, true);
+    if (present(scope.productName) && present(scope.version)) {
+      apps = (await catalog(api, scope)).apps;
+    }
+  }
   return data.map(d => {
     check(d.product_version_buildlog_id === buildLogId, '明细历史 ID 不一致');
     const status = String(d.build_status);
     const pkg = present(d.build_pkg_Name) && d.build_pkg_Name.trim() !== 'null' ? d.build_pkg_Name.trim() : null;
+    const version = present(d.app_pkg_version) && /^[\w.-]+$/.test(d.app_pkg_version.trim()) &&
+      d.app_pkg_version.trim() !== 'null' ? d.app_pkg_version.trim() : null;
+    const matches = apps.filter(a => a.code === d.app_name);
+    const appType = (plan?.app === d.app_name && plan.appType) ||
+      (matches.length === 1 && matches[0].appType) || null;
+    const web = appType === 'WINNING_WEB';
+    const packageSource = web ? 'app_pkg_version' : appType === 'WINNING_MS' ? 'build_pkg_Name' : null;
+    const packageName = status !== '1' || !packageSource ? null : web ? combinedName(d, version) : pkg;
+    const moduleSize = d.build_pkg_size_human ?? d.build_pkg_size ?? null;
+    let result = states[status] ?? '未知状态';
+    if (status === '1' && !packageName) {
+      if (!packageSource) result = '构建成功，应用类型待核实';
+      else result = web ? '模块构建成功，缺少可核实的同期组合应用包' : '构建成功但缺少包名';
+    }
     return {
-      app: d.app_name, name: d.sub_app_name, branch: d.commit_branch, commit: d.commit_id,
-      status, result: status === '1' && !pkg ? '构建成功但缺少包名' : states[status] ?? '未知状态',
-      buildId: d.build_id, build_pkg_Name: pkg, size: d.build_pkg_size_human ?? d.build_pkg_size,
+      app: d.app_name, appType, name: d.sub_app_name, branch: d.commit_branch, commit: d.commit_id,
+      status, result, packageSource, packageName, app_pkg_version: version, build_pkg_Name: pkg,
+      buildId: d.build_id, moduleSize, size: packageSource === 'build_pkg_Name' ? moduleSize : null,
       start: d.start_time, finish: d.finish_time,
     };
   });
@@ -225,7 +260,7 @@ async function locate(api, receipt) {
     check(Number.isFinite(time), '无法解析构建创建时间');
     if (time < started - 5000 || time > started + 120000) continue;
     if (plan.scope.iteraterId !== '-1' && row.product_iteration_id !== plan.scope.iteraterId) continue;
-    const details = await detail(api, row.id);
+    const details = await detail(api, row.id, plan);
     if (details.length && !details.some(d => d.app === plan.app && plan.modules.includes(d.name))) continue;
     matches.push({ buildLogId: row.id, parent: String(row.build_status), details });
   }
@@ -245,7 +280,7 @@ async function locate(api, receipt) {
   if (['0', '1'].includes(parent) || details.some(d => d.status === '0')) {
     return { ...match, result: '等待构建完成', pending: true };
   }
-  const complete = parent === '2' && details.every(d => d.status === '1' && d.build_pkg_Name);
+  const complete = parent === '2' && details.every(d => d.status === '1' && d.packageName);
   return { ...match, result: complete ? '全部目标生成新制品' : '未确认全部生成新制品，请看各模块状态' };
 }
 

@@ -37,8 +37,9 @@ function fixture(t) {
   const ok = data => Response.json({ code: 20000, success: true, data });
   t.mock.method(globalThis, 'fetch', async (uri, options) => {
     const url = new URL(uri), key = url.pathname.split('/').at(-1);
-    const body = options.body && JSON.parse(options.body);
     f.calls.push(key);
+    if (f.web && (url.pathname.startsWith('/cluster/') || url.pathname.startsWith('/webui-'))) return f.web(url, options);
+    const body = options.body && JSON.parse(options.body);
     if (url.origin === 'https://build.example') {
       assert.equal(options.headers.Cookie, 'TENANTSESSION=tenant');
       assert.equal(options.redirect, 'error');
@@ -46,7 +47,8 @@ function fixture(t) {
       switch (key) {
         case 'queryProductWiNEXList': return ok([{ name: '测试产品', product_id: 'product' }]);
         case 'queryProductVersionListById': return ok([{ pv_branch: 'develop_datafactory', version_id: versionId }]);
-        case 'queryProductAppListByVersionId': return ok(f.apps ?? [{ type: app, typeshow: '测试应用', id_app: 'app' }]);
+        case 'queryProductAppListByVersionId': return ok(f.apps ?? [{ type: app, typeshow: '测试应用', id_app: 'app',
+          appType: f.appType ?? 'WINNING_MS' }]);
         case 'querySubAppListByProductAppId':
           assert.equal(body.cleanCommitCache, false);
           return ok((f.modules ?? [app]).map((name, i) => ({ product_sub_app_name: name,
@@ -335,13 +337,14 @@ test('中文显示名和应用编码解析到同一目标，只有应用时列�
   assert.deepEqual(f.writes, []);
 });
 
-test('完整前端包名反查成功历史，只选择配置站点，不要求前端实例端口', async t => {
+test('明确指定 SSH 时按前端模块包选择站点，不要求前端实例端口', async t => {
   const f = fixture(t);
+  f.appType = 'WINNING_WEB';
   f.app = 'winning-dps-df-dataintegration-web';
   const packageName = f.app + '-20261230165427.zip';
   Object.assign(f.detail, { app_name: f.app, sub_app_name: f.app, build_pkg_Name: packageName,
     build_pkg_url: 'http://172.16.7.77:18081/release/' + packageName });
-  const result = await resolveRequest(f, { packageName, requestId: 'comment-web' });
+  const result = await resolveRequest(f, { packageName, requestId: 'comment-web', mode: 'ssh' });
   assert.equal(result.ready, true);
   assert.equal(result.fact.buildLogId, f.request.buildLogId);
   assert.equal(result.target, 'dataintegration-web');
@@ -352,7 +355,7 @@ test('完整前端包名反查成功历史，只选择配置站点，不要求�
   assert.equal(plan.channel, 'ssh');
   assert.equal(plan.request.packageName, packageName);
   assert.equal((await f.apply()).status, 'SUCCEEDED');
-  await assert.rejects(resolveRequest(f, { packageName, mode: 'wxp' }), /未登记/);
+  assert.ok(!f.calls.includes('getNodeList'));
 });
 
 test('从 WxP 动态选择另一服务器上没有 SSH 登记的应用和端口，按原 ID 续查', async t => {
@@ -466,3 +469,193 @@ test('默认 SSH 使用新目录和健康检查地址，不回退原环境，也
   assert.ok(backend.includes("home='/srv/apps/winning-dps-df-frame/2.0/51980'"));
   assert.ok(backend.includes("log_root='/srv/logs'"));
 });
+
+// 模拟 Pango 的页面会话和两步确认。所有网络请求都被 fixture 拦截。
+function webFixture(t) {
+  const f = fixture(t);
+  f.appType = 'WINNING_WEB';
+  f.app = 'winning-dps-df-dataintegration-web';
+  const old = f.app + '-20261225173616', code = f.app + '-20261230181025';
+  const moduleZip = f.app + '-20261230180548.zip', base = 'http://172.16.7.77:18081/release/';
+  Object.assign(f.detail, { app_name: f.app, sub_app_name: f.app, build_pkg_Name: moduleZip,
+    build_pkg_url: base + moduleZip, app_pkg_version: code, app_pkg_url: base + code + '.zip',
+    create_time: '2026-12-30 18:05:26', finish_time: '2026-12-30 18:10:25' });
+  f.request = { app: '测试应用', requestId: 'web-test', packageName: code + '.zip' };
+  f.id = 'dataintegration-web.web-test';
+  f.plan = () => {
+    writeFileSync(f.input, JSON.stringify(f.request));
+    return f.run('plan', f.input, f.file);
+  };
+  const gid = f.node.id_group, nid = f.node.id;
+  const node = Array(37).fill('。');
+  Object.assign(node, { 0: nid, 1: gid, 2: 'product', 3: f.node.product_version_id, 4: 'develop_datafactory',
+    6: f.app, 10: '/winning/app/' + f.app + '-html/', 11: f.node.nodeip, 12: '1'.repeat(32), 13: 'app',
+    14: old, 15: '2026-12-30%2018%3A07%3A32', 27: 'true', 28: 'V6.0', 36: 'true' });
+  const history = (id, version, time) => [id.repeat(32), gid, '分组', f.node.nodeip, 'app', 'rc_datafactory',
+    nid, '原名称', '测试应用', version, old, '0', '-', '2026-12-30 ' + time, 'tester'];
+  const logs = [history('4', old, '18:07:33')];
+  const release = ['5'.repeat(32), 'app', code, '。', f.detail.app_pkg_url, '12M', '。', '。', 'develop_datafactory', 'false', '。'];
+  Object.assign(f, { webNode: node, release, logs, events: [], old, code });
+  f.finish = () => {
+    node[12] = release[0]; node[14] = code; node[15] = '2026-12-30 18:12:00';
+    logs.unshift(history('6', code, '18:12:01'));
+  };
+  const appUniqueId = '12345678-1234-1234-1234-123456789abc';
+  const session = { appUniqueId, pageUniqueId: appUniqueId + '_webclient_0', pageId: 'webclient' };
+  function ok(id, entries, pageIndex = 0) {
+    const datasets = id ? [{ id, randomRowIndex: 2, allPage: { pageCount: id === 'ds_appinfo' ? 2 : 1,
+      pageIndex, pageDatas: [{ pageIndex, onePage: { entryRows: entries.map((content, i) => ({ id: 'row' + i, content })) } }] } }] : [];
+    return Response.json({ success: 'true', contents: [{ pagemeta: { views: [{ datasets }] } }] });
+  }
+  f.web = (url, options) => {
+    if (url.pathname.startsWith('/webui-')) {
+      assert.equal(options.headers, undefined);
+      if (url.pathname.endsWith('index.html')) return new Response('<script src="./app.js"></script><link href="./app.css">');
+      return new Response('content', { status: f.assetFail ? 500 : 200 });
+    }
+    assert.equal(options.headers.Cookie, process.env.WXP_COOKIE);
+    assert.equal(options.redirect, 'error');
+    if (url.pathname === '/cluster/app/win/webclient') return new Response('$cs_clientSession = ' + JSON.stringify(session) + ';');
+    assert.equal(url.pathname, '/cluster/core');
+    const form = Object.fromEntries(options.body);
+    assert.equal(form.requestType, 'processEvent');
+    assert.equal(form.pageUniqueId, session.pageUniqueId);
+    const x = JSON.parse(form.xml), action = x.reqparas[0];
+    f.events.push(action.m_n);
+    switch (action.m_n) {
+      case 'refDatabaseListValueChanged':
+        assert.equal(action.newValue, gid);
+        return ok('ds_midnode', f.double ? [node, node] : [node]);
+      case 'ds_midnode_onAfterRowSelect':
+      case 'upgradehistory_web_module_onclick':
+      case 'toolbar_toolbaritem_first_depl_onclick':
+      case 'branch_beforeShow': return ok();
+      case 'history_beforeShow': return ok('ds_deploy_history', logs);
+      case 'ds_appinfo_onDataLoad':
+        return action.query_param_pageindex === 0
+          ? ok('ds_appinfo', [[node[12], 'app', old]]) : ok('ds_appinfo', [release], 1);
+      case 'deploy_onclick': {
+        const [main, modal] = x.pagemeta.views;
+        const selected = modal.datasets[0].allPage.pageDatas[0];
+        assert.equal(main.datasets[0].allPage.pageDatas[0].onePage.rows[0].content[0], nid);
+        assert.deepEqual(selected.selected, [0]);
+        assert.equal(selected.pageIndex, 1);
+        assert.equal(selected.onePage.rows[0].content[2], code);
+        if (!form.CONF_interactflag) return Response.json({ success: 'interaction', contents: [{
+          id: 'CONF_', type: 'OKCANCEL_DIALOG', msg: f.prompt ?? '确认批量部署吗?', okText: '确定', cancelText: '取消' }] });
+        assert.equal(form.CONF_interactflag, 'true');
+        f.writes.push('confirm');
+        if (f.timeout) throw Error('timeout');
+        return ok();
+      }
+      default: throw Error('未预期的前端运维请求');
+    }
+  };
+  return f;
+}
+
+test('前端走独立页面协议，预演只读，第二页选中应用包，升级记录和静态资源均通过才完成', async t => {
+  const f = webFixture(t);
+  const plan = await f.plan();
+  assert.equal(plan.before.kind, 'webclient');
+  assert.equal(plan.before.nextVersion, f.code);
+  assert.equal(plan.info.name, f.code + '.zip');
+  assert.equal(plan.info.modulePackage, f.detail.build_pkg_Name);
+  assert.equal(plan.request.packageName, plan.info.name);
+  assert.doesNotMatch(JSON.stringify(plan), /http:|JSESSIONID|pageUniqueId/);
+  assert.ok(!f.events.includes('deploy_onclick') && !f.calls.includes('getNodeList'));
+  assert.equal((await f.apply()).status, 'SUBMITTED');
+  assert.deepEqual(f.writes, ['confirm']);
+  assert.equal((await f.run('status', f.id)).status, 'UNKNOWN');
+  f.finish();
+  f.assetFail = true;
+  assert.equal((await f.run('status', f.id)).status, 'UNKNOWN');
+  f.assetFail = false;
+  assert.equal((await f.run('status', f.id)).status, 'SUCCEEDED');
+  await assert.rejects(f.apply());
+  assert.deepEqual(f.writes, ['confirm']);
+  assert.deepEqual(f.sshCalls, []);
+});
+
+test('构建明细关联旧应用包时拒绝替代部署', async t => {
+  const f = webFixture(t);
+  f.detail.app_pkg_version = f.old;
+  f.request.packageName = f.detail.build_pkg_Name;
+  const r = await resolveRequest(f, f.request);
+  assert.equal(r.ready, false);
+  assert.equal(r.fact.packageName, null);
+  assert.match(r.blocked, /旧包/);
+  await assert.rejects(f.plan(), /同期/);
+  assert.deepEqual(f.sshCalls, []);
+});
+
+test('前端可以粘贴无扩展名的组合应用包，模块包缺失不影响核验组合应用包', async t => {
+  const f = webFixture(t);
+  f.request.packageName = f.code;
+  f.detail.build_pkg_Name = null;
+  f.detail.build_pkg_url = null;
+  f.detail.build_pkg_size = null;
+  const r = await resolveRequest(f, f.request);
+  assert.equal(r.fact.packageName, f.code + '.zip');
+  assert.equal(r.fact.packageSource, 'app_pkg_version');
+  const plan = await f.plan();
+  assert.equal(plan.info.size, 1024);
+  assert.equal(plan.info.modulePackage, null);
+  assert.equal(plan.info.name, f.code + '.zip');
+  assert.equal((await f.apply()).status, 'SUBMITTED');
+});
+
+test('按模块 ZIP 定位前端历史，实际选包、大小及计划都来自组合包', async t => {
+  const f = webFixture(t);
+  f.detail.build_pkg_size = 700;
+  f.request.packageName = f.detail.build_pkg_Name;
+  const r = await resolveRequest(f, f.request);
+  assert.equal(r.fact.packageName, f.code + '.zip');
+  assert.equal(r.fact.modulePackage, f.request.packageName);
+  const p = await f.plan();
+  assert.equal(p.info.size, 1024);
+  assert.equal(p.request.packageName, f.code + '.zip');
+  const info = await f.run('artifact', f.input);
+  assert.equal(info.name, p.info.name);
+});
+
+test('后端两列都有值时只选本模块制品包', async t => {
+  const f = fixture(t);
+  f.detail.app_pkg_version = f.node.code + '-20261229160701';
+  f.detail.app_pkg_url = 'https://example.invalid/' + f.detail.app_pkg_version + '.zip';
+  const r = await resolveRequest(f, f.request);
+  assert.equal(r.fact.packageSource, 'build_pkg_Name');
+  assert.equal(r.fact.packageName, f.detail.build_pkg_Name);
+  assert.equal((await f.plan()).info.name, f.detail.build_pkg_Name);
+});
+
+for (const [reason, change] of [
+  ['节点不唯一', f => { f.double = true; }],
+  ['工作目录错误', f => { f.webNode[10] = '/tmp/'; }],
+  ['没有对应应用包', f => { f.release[2] = 'other'; }],
+  ['制品来源错误', f => { f.release[4] = 'https://example.invalid/'; }],
+  ['租户不符', f => { f.release[7] = 'tenant'; }],
+  ['同版本', f => { f.webNode[14] = f.code; }],
+  ['会话缺失', () => { delete process.env.WXP_COOKIE; delete process.env.WXP_COOKIE_FILE; }],
+]) {
+  test('前端' + reason + '拒绝静默降级', async t => {
+    const f = webFixture(t);
+    change(f);
+    await assert.rejects(f.plan());
+    assert.deepEqual(f.writes, []);
+    assert.deepEqual(f.sshCalls, []);
+  });
+}
+
+for (const timeout of [true, false]) {
+  test(timeout ? '前端确认提交后超时不能重发' : '前端未知弹窗不得确认', async t => {
+    const f = webFixture(t);
+    await f.plan();
+    if (timeout) f.timeout = true;
+    else f.prompt = '确认删除原文件吗?';
+    assert.equal((await f.apply()).status, 'UNKNOWN');
+    await assert.rejects(f.apply(), /未决/);
+    assert.equal(f.writes.length, timeout ? 1 : 0);
+    assert.deepEqual(f.sshCalls, []);
+  });
+}

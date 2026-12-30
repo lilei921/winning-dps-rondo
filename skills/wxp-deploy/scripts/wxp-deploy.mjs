@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { openWeb, planWeb, statusWeb, submitWeb } from './webclient.mjs';
 
 // 两个 Skill 由同一 Agent 绑定。独立安装目录由 Runtime 指定，不从工单读取可执行路径。
 const dir = process.env.DEPLOY_SSH_DIR;
@@ -59,7 +60,7 @@ async function api(path, body) {
 }
 
 // 分组 ID 与环境 ID 可能不同。按真实分组请求，再核对每个候选节点的归属。
-async function inventory(module, versionId, sshTargets = []) {
+async function inventory(module, versionId, sshTargets = [], identity) {
   const groupName = required('WXP_GROUP_NAME'), ip = server();
   const tree = await api('getGroupTree', { alignOriginal: true });
   check(Array.isArray(tree), '分组树异常');
@@ -75,6 +76,12 @@ async function inventory(module, versionId, sshTargets = []) {
   check(groups.length === 1 && validId(g.id) && g.env_type === 'test', '分组缺失、重名或非测试环境');
   const env = await api('findEnvByGroup?groupId=' + g.id);
   check(validId(env.id) && env.type === 'test', '无法确认分组所属测试环境');
+  // 分组可共用，前端与微服务使用独立的实例清单和提交协议。
+  if (identity?.appType === 'WINNING_WEB') {
+    const web = await openWeb({ base: origin('WXP_BASE_URL'), cookie: cookie(), groupId: g.id, groupName,
+      ip, identity, root: required('DEPLOY_APP_ROOT') });
+    return { web, nodes: [], groupId: g.id, envId: env.id };
+  }
   const rows = await api('getNodeList', { id_group: g.id, appDeployType: 'main' });
   check(Array.isArray(rows) && rows.every(r => r && r.id_group === g.id && r.nodeip && r.portnumber),
     '节点清单异常或分组不匹配');
@@ -151,6 +158,7 @@ async function logs(n) {
 }
 
 async function plan(artifact) {
+  if (artifact.identity.appType === 'WINNING_WEB') return planWeb(artifact);
   const n = await locate(artifact.target, artifact.identity.versionId, artifact.inventory);
   check(Number(n.run_status) === 1 && n.version && validId(n.releaseid), '节点未运行或原版本未知，禁止自动启停');
   const p = await selectPackage(n, artifact);
@@ -176,6 +184,7 @@ async function plan(artifact) {
 }
 
 async function submit(payload) {
+  if (payload.web) return submitWeb(payload);
   const data = await api('deploySelectedPackage', payload);
   check(data.nodeId === payload.nodeId && data.version === payload.version, '提交响应与请求不一致');
   return { status: 'SUBMITTED' };
@@ -183,6 +192,11 @@ async function submit(payload) {
 
 // 只有新增的明确成功日志、节点新版本、部署时间和运行状态同时匹配才解除阻塞。
 async function status(entry, receipt) {
+  if (entry.before.kind === 'webclient') {
+    const { web } = await inventory(entry.target.module, entry.identity.versionId, [], entry.identity);
+    const site = 'http://' + server() + ':' + layout(entry.target).webPort + '/' + entry.target.web + '/';
+    return statusWeb(web, entry, receipt, site);
+  }
   const n = await locate(entry.target, entry.identity.versionId);
   check(entry.scope.groupId === n.id_group, '分组已变化');
   const { before, baseline, info } = entry;

@@ -8,12 +8,16 @@
 
 - `@WxP Deploy Agent winning-dps-df-dataintegration-web`
 - `@WxP Deploy Agent DF-集成调度-Web`
-- `@WxP Deploy Agent winning-dps-df-dataintegration-web-20261230165427.zip`
+- `@WxP Deploy Agent winning-dps-df-dataintegration-web-<应用包时间戳>.zip`
 - `@WxP Deploy Agent 预演 DF-集成调度-Web，只检查。`
 - `@WxP Deploy Agent 将上面确认的 winning-dps-df-dataintegration 部署到 6810。`
 - `@WxP Deploy Agent 只使用 WxP 部署上面确认的 DF-基础框架，禁止降级。`
 - `@WxP Deploy Agent 查询部署 frame-51980.<原评论ID> 的结果。`
 - `@WxP Deploy Agent 回滚 SSH 部署 frame-51980.<原评论ID>。`
+
+## 前后端分流
+
+按实时应用类型选择通道。WINNING_WEB 使用[前端运维](../../docs/WxP前端运维部署接口与实测.md)，WINNING_MS 使用微服务运维。前端须匹配本次构建的应用整包和唯一主机，配置中的 web 目录用于定位静态站点。前端整包缺失或与模块包不一致时不自动改用 SSH。SSH 模块更新仅在用户明确指定后执行。
 
 ## Runtime 配置示例
 
@@ -37,7 +41,7 @@ DEPLOY_SSH_USER=winning
 DEPLOY_SSH_TARGETS=[{"module":"winning-dps-df-frame","port":51980},{"module":"winning-dps-df-dataintegration","port":6810},{"module":"winning-dps-df-dataintegration","port":6820},{"module":"winning-dps-df-dataintegration-web","web":"webui-integration"}]
 ```
 
-另通过 Runtime 密钥配置注入 `WXP_TENANTSESSION` 和 `WXP_COOKIE`，或使用对应后缀为 `_FILE` 的绝对路径变量。SSH 登记只列实际允许的备用目标。若不允许更新 6820，应从登记中移除该项。仅使用平台的工作区可不配置 SSH 登记。参数边界见两个 Skill。
+另通过 Runtime 密钥配置注入 `WXP_TENANTSESSION` 和 `WXP_COOKIE`，或使用对应后缀为 `_FILE` 的绝对路径变量。SSH 登记只列实际允许的备用目标。若不允许更新 6820，应从登记中移除该项。前端即使使用平台也要保留 web 站点映射和 DEPLOY_WEB_PORT，供部署后验证。仅使用平台微服务的工作区可不配置 SSH 登记。参数边界见两个 Skill。
 
 ## 供给和迁移
 

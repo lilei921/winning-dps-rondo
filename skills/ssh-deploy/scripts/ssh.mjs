@@ -83,7 +83,7 @@ async function artifact(input, target, query) {
   const name = d.build_pkg_Name;
   const size = Number(d.build_pkg_size);
   check(typeof name === 'string' && name.startsWith(target.module + '-') &&
-    /^\d{14}\.zip$/.test(name.slice(target.module.length + 1)) &&
+    /^\d{12}(?:\d{2})?\.zip$/.test(name.slice(target.module.length + 1)) &&
     Number.isSafeInteger(size) && size > 0, '制品名称或字节数异常');
   const url = URL.canParse(d.build_pkg_url) && new URL(d.build_pkg_url);
   check(url && !/[\\"]/.test(url.href) && artifactOrigins().includes(url.origin) && !url.username && !url.password &&

@@ -32,7 +32,7 @@ function fixture(t, options = {}) {
       case 'queryIneratorListByVersionId': return { data: [{ iteration_name: '版本一', id: 'i' }] };
       case 'queryTenantListByIterationId': return { data: [] };
       case 'queryProductAppListByVersionId':
-        return { data: state.apps ?? [{ typeshow: '框架', type: 'frame', id_app: 'a' }] };
+        return { data: state.apps ?? [{ typeshow: '框架', type: 'frame', id_app: 'a', appType: 'WINNING_MS' }] };
       case 'queryDefBuildToolByPverionId': return { data: 'tekton' };
       case 'queryDefBuildLightPackageByPversionId': return { data: '0' };
       case 'querySubAppListByProductAppId': {
@@ -61,6 +61,7 @@ function fixture(t, options = {}) {
           product_version_buildlog_id: body.buildLogId, app_name: 'frame', sub_app_name: name,
           commit_branch: 'dev', commit_id: state.actual || state.commit, build_pkg_Name: state.pkg,
           build_status: name === 'web' ? '2' : state.status,
+          ...state.detailFields,
         })) };
       default: throw new Error('意外接口 ' + path);
     }
@@ -133,7 +134,7 @@ test('catalog 按版本和迭代返回应用及默认构建工具', async t => {
   const result = await run(['catalog', 'catalog.json'], f.api);
   assert.deepEqual(result, {
     productName: '平台', versions: ['develop'], version: 'develop', iteration: '版本一',
-    defaultBuildTool: 'tekton', apps: [{ name: '框架', code: 'frame' }],
+    defaultBuildTool: 'tekton', apps: [{ name: '框架', code: 'frame', appType: 'WINNING_MS' }],
   });
   assert.ok(!f.calls.includes('querySubAppListByProductAppId'));
   assert.ok(!f.calls.includes('queryDefBuildLightPackageByPversionId'));
@@ -157,6 +158,7 @@ test('普通构建保留原始模块对象，轮询到新包，回执不含旧�
   const result = await f.build(1000, async () => { f.parent = '2'; f.status = '1'; });
   assert.equal(result.result, '全部目标生成新制品');
   assert.equal(result.details[0].build_pkg_Name, 'new.zip');
+  assert.equal(result.details[0].packageName, 'new.zip');
   assert.equal(result.buildLogId, 'new');
   assert.equal(f.writes.length, 1);
   const { productVersionSubAppVOList: [row], ...body } = f.writes[0];
@@ -166,6 +168,41 @@ test('普通构建保留原始模块对象，轮询到新包，回执不含旧�
   assert.equal(row.showAppPkg.url, 'private-old.zip');
   assert.equal(row.generateLightPkg, false);
   assert.ok(!readFileSync('.wxp-build-comment.json', 'utf8').includes('private-old'));
+});
+
+// 同时存在两个名字时，构建回执和独立历史查询必须选中同一列。
+for (const type of ['WINNING_WEB', 'WINNING_MS']) {
+  test(type + ' 构建、续查、单查按应用类型选择包名和大小', async t => {
+    const f = fixture(t);
+    f.apps = [{ typeshow: '框架', type: 'frame', id_app: 'a', appType: type }];
+    const version = 'frame-20261230181025';
+    f.detailFields = { app_pkg_version: version, app_pkg_url: 'https://example.invalid/' + version + '.zip',
+      create_time: '2026-12-30 18:05:26', finish_time: '2026-12-30 18:10:25', build_pkg_size: 111 };
+    Object.assign(process.env, { WXP_PRODUCT_NAME: '平台', WXP_PRODUCT_BRANCH: 'develop' });
+    await f.inspect();
+    for (const r of [await f.build(), await f.statusQuery(), await run(['detail', 'new'], f.api)]) {
+      const [row] = r.details;
+      assert.equal(row.app_pkg_version, version);
+      assert.equal(row.build_pkg_Name, 'new.zip');
+      assert.equal(row.packageName, type === 'WINNING_WEB' ? version + '.zip' : 'new.zip');
+      assert.equal(row.size, type === 'WINNING_WEB' ? null : 111);
+      assert.equal(row.moduleSize, 111);
+      assert.doesNotMatch(JSON.stringify(row), /https:|app_pkg_url/);
+    }
+    assert.equal(f.writes.length, 1);
+  });
+}
+
+test('前端旧组合包不得标为本次交付，仍展示两列供核对', async t => {
+  const f = fixture(t);
+  f.apps = [{ typeshow: '框架', type: 'frame', id_app: 'a', appType: 'WINNING_WEB' }];
+  f.detailFields = { app_pkg_version: 'frame-20261225173616', app_pkg_url: 'https://example.invalid/frame-20261225173616.zip',
+    create_time: '2026-12-30 16:54:07', finish_time: '2026-12-30 16:58:55' };
+  await f.inspect();
+  const r = await f.build();
+  assert.equal(r.details[0].packageName, null);
+  assert.match(r.details[0].result, /同期组合应用包/);
+  assert.notEqual(r.result, '全部目标生成新制品');
 });
 
 test('指定迭代和强制模式，处理多页模块及部分失败', async t => {

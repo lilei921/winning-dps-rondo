@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { join, isAbsolute } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { deploymentId, targetFor, resolveArtifact, sshAction } from './ssh.mjs';
-import { binding, registered, required, server, sshSettings, targetOf, layout } from './config.mjs';
+import { binding, registered, required, server, sshSettings, targetOf, layout, artifactOrigins } from './config.mjs';
 import { discover } from './discover.mjs';
 import { pathToFileURL } from 'node:url';
 
@@ -105,38 +105,77 @@ async function status(id, state, ssh, wxp) {
   return state.finish(entry, await wxp.status(entry, state.receipt(id)));
 }
 
+// 应用整包使用独立的来源、大小和版本。不能复用模块 ZIP 的字节数或下载地址。
+async function selectedArtifact(request, target, fact, rows, identity) {
+  if (fact.packageSource === 'build_pkg_Name') {
+    const artifact = await resolveArtifact(request, async () => rows, target);
+    check(artifact.info.name === fact.packageName, '制品与成功明细不一致');
+    return artifact;
+  }
+  check(fact.applicationPackage, '本次构建没有可核实的同期组合应用包，禁止代选旧包');
+  check(!request.transfer && fact.branch?.trim() && /^[a-f0-9]{40}$/i.test(fact.commit),
+    '前端运维需要分支和完整 Commit，不支持 SSH 传输选项');
+  const matches = rows.filter(r => r.sub_app_name === identity.module && r.app_name === identity.app);
+  const row = matches[0];
+  check(matches.length === 1 && row.product_version_buildlog_id === fact.buildLogId &&
+    row.commit_branch === fact.branch && row.commit_id === fact.commit && String(row.build_status) === '1',
+    '组合应用包对应的构建明细不唯一或不匹配');
+  const source = row.app_pkg_url;
+  const url = URL.canParse(source) && new URL(source);
+  check(url && artifactOrigins().includes(url.origin) && !url.username && !url.password && !url.hash &&
+    url.pathname.startsWith('/release/') && url.pathname.endsWith('/' + fact.applicationPackage), '应用包来源不符');
+  const res = await fetch(url, { method: 'HEAD', redirect: 'error', signal: AbortSignal.timeout(20000) });
+  const size = Number(res.headers.get('content-length'));
+  check(res.status === 200 && Number.isSafeInteger(size) && size > 0, '前端应用包不可访问或缺少字节数');
+  // 只记录所选组合包的大小。模块的哈希、大小和下载地址都不适用于组合包。
+  return { id: deploymentId(target, request.requestId), target, url: url.href, info: {
+    name: fact.applicationPackage, size, packageSource: fact.packageSource, modulePackage: fact.modulePackage,
+    module: identity.module, buildLogId: fact.buildLogId, buildId: row.build_id ?? null,
+    branch: fact.branch, commit: fact.commit,
+  } };
+}
+
 // 实时节点与显式 SSH 登记合并去重。只允许从已核对的同一模块选择目标。
 async function resolve(input, wxp, mode, artifactOnly) {
-  const { identity, fact, candidates, rows } = await discover(input);
+  const { identity, fact, candidates, rows } = await discover(input, mode);
   const { module, versionId } = identity;
   const scope = { server: server(), group: required('WXP_GROUP_NAME') };
   const sshTargets = registered().filter(t => t.module === module);
+  const web = identity.appType === 'WINNING_WEB';
+  check(!sshTargets.some(t => t.web) || web, '已登记站点的应用类型不是 WINNING_WEB，请核对构建清单');
+  if (web && mode === 'ssh') check(!input.packageName || input.packageName === fact?.packageName,
+    'SSH 只接收明确的模块 ZIP，不能将应用包替换为模块包');
   // 单独核对包不需要运维会话，也不要求 WxP 节点已在 SSH 清单登记。
   if (artifactOnly) {
     check(fact, '请指定完整包名或成功构建历史 ID');
     const target = { name: 'artifact', module };
-    const artifact = await resolveArtifact({ target: target.name, requestId: 'artifact',
-      buildLogId: fact.buildLogId, branch: fact.branch, commit: fact.commit }, async () => rows, target);
+    const artifact = await selectedArtifact({ target: target.name, requestId: 'artifact',
+      buildLogId: fact.buildLogId, branch: fact.branch, commit: fact.commit }, target, fact, rows, identity);
     return { summary: { identity, scope }, target, artifact };
   }
   let inventory, fallback;
   if (mode !== 'ssh') {
     try {
-      inventory = await wxp.inventory(module, versionId, sshTargets);
+      inventory = await wxp.inventory(module, versionId, sshTargets, identity);
       Object.assign(scope, { groupId: inventory.groupId, envId: inventory.envId });
     } catch (e) {
-      if (mode !== 'auto' || !(e instanceof Unavailable) || !sshTargets.length) throw e;
+      if (web || mode !== 'auto' || !(e instanceof Unavailable) || !sshTargets.length) throw e;
       fallback = e.message;
     }
   }
   const options = new Map();
-  if (mode !== 'wxp') for (const t of sshTargets) options.set(t.name, t);
+  if (web) {
+    const sites = sshTargets.filter(t => t.web);
+    check(sites.length === 1, '请在 DEPLOY_SSH_TARGETS 登记唯一前端站点，供健康检查使用');
+    options.set(sites[0].name, sites[0]);
+  } else if (mode !== 'wxp') for (const t of sshTargets) options.set(t.name, t);
   for (const node of inventory?.nodes ?? []) {
     const t = targetOf(module, { port: node.portnumber });
     options.set(t.name, t);
   }
   const targets = [...options.values()].map(t => {
     const channels = [];
+    if (inventory?.web && t.web) channels.push('wxp');
     if (inventory?.nodes.some(n => Number(n.portnumber) === t.port && n.deploytype === 'ansidepl')) channels.push('wxp');
     if (mode !== 'wxp' && sshTargets.some(s => s.name === t.name)) channels.push('ssh');
     const path = layout(t).home + '/' + (t.web || 'boot');
@@ -145,12 +184,17 @@ async function resolve(input, wxp, mode, artifactOnly) {
   const target = input.target ? options.get(input.target) : options.size === 1 ? options.values().next().value : undefined;
   if ((input.target && !target) || !targets.length) throw new Error('目标未登记或不属于该应用、服务器及通道');
   const summary = { identity, scope, targets, fact, candidates, fallback };
-  if (!target || !fact) return { summary, target };
+  if (inventory?.web) {
+    summary.webclient = inventory.web.node;
+    if (fact && !fact.applicationPackage) summary.blocked = '本次构建没有可核实的同期应用包，禁止代选旧包';
+    else if (fact && fact.applicationPackage.slice(0, -4) <= inventory.web.node.version)
+      summary.blocked = '前端已是该版本或目标较旧，禁止重复或降版';
+  }
+  if (!target || !fact || summary.blocked) return { summary, target };
   const { buildLogId, branch, commit } = fact;
   const request = { target: target.name, requestId: input.requestId ?? 'resolve', buildLogId, branch, commit, mode,
     ...(input.transfer && { transfer: input.transfer }) };
-  const artifact = await resolveArtifact(request, async () => rows, target);
-  check(artifact.info.name === fact.packageName, '制品与成功明细不一致');
+  const artifact = await selectedArtifact(request, target, fact, rows, identity);
   return { summary, target, request, artifact: { ...artifact, identity, inventory } };
 }
 
@@ -191,8 +235,8 @@ export async function deploy(args, {
   const { summary, target, request, artifact } = await resolve(input, wxp, mode, action === 'artifact');
   const { scope, identity } = summary;
   if (action === 'resolve') return { ...summary, target: target?.name,
-    ready: !!artifact && summary.targets.some(t => t.name === target.name && t.channels.length > 0) };
-  check(target && artifact, '制品或目标不唯一，请先执行 resolve 核对候选');
+    ready: !!artifact && !summary.blocked && summary.targets.some(t => t.name === target.name && t.channels.length > 0) };
+  check(target && artifact, summary.blocked || '制品或目标不唯一，请先执行 resolve 核对候选');
   if (action === 'artifact') return artifact.info;
   const id = deploymentId(target, input.requestId);
   const state = journal(target, root);
@@ -213,7 +257,7 @@ export async function deploy(args, {
   if (mode !== 'ssh' && !fallback) {
     try { before = await wxp.plan(artifact); }
     catch (error) {
-      if (mode !== 'auto' || !(error instanceof Unavailable)) throw error;
+      if (identity.appType === 'WINNING_WEB' || mode !== 'auto' || !(error instanceof Unavailable)) throw error;
       fallback = error.message;
     }
   }
