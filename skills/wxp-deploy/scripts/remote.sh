@@ -67,9 +67,21 @@ NODE
 }
 shell_hash() { hash_tree "$1" | sha256sum; }
 
+# Frame 启动器在扫描 JAR 前要求 patch 目录存在。仅在暂存区补建，
+# 预演、备份和运行目录只校验，避免把不能恢复的版本作为回滚基线。
+check_launcher() {
+  [[ $module == winning-dps-df-frame ]] || return 0
+  local patch=$1/patch
+  if [[ $2 == prepare && ! -e $patch && ! -L $patch ]]; then
+    mkdir -m 755 -- "$patch" || fail '暂存区无法创建 boot/patch'
+  fi
+  [[ -d $patch && ! -L $patch && -r $patch && -x $patch ]] || fail '启动器要求可读、可进入的真实 boot/patch 目录'
+}
+
 fingerprint() {
   local tree=$1 file key='' count=0
   directory "$tree"
+  check_launcher "$tree" inspect
   if [[ $web ]]; then key=$tree/index.html; count=1
   else
     for file in "$tree"/**/*.jar; do
@@ -134,6 +146,9 @@ inspect() {
   if [[ $pid ]]; then process="\"$pid\""; fi
   snapshot=$(printf '{"status":"READY","path":"%s","previous":%s,"pid":%s,"fingerprint":"%s","mainFile":"%s"}' \
     "$live" "$last" "$process" "$digest" "$main_file")
+  if [[ $module == winning-dps-df-frame ]]; then
+    snapshot="${snapshot%\}},\"patchDirectory\":\"boot/patch\"}"
+  fi
 }
 
 # curl 是 Bash 的直接子进程。仅通过 stdin 传 URL，所有请求共用截止时间。
@@ -278,10 +293,15 @@ stop_service() {
 }
 
 declare -A log_sizes=()
+# 匹配异常类型及真实启动失败标志，避免把 Ehcache 的风险提示和 JVM 参数当作 OOM。
+fatal_lines() {
+  grep -E 'APPLICATION FAILED TO START|Exception in thread "main"|(^|[[:space:]])FATAL([[:space:]]|$)|(^|Caused by: |Exception in thread "[^"]+" |[[:space:]]ERROR[[:space:]].*)[[:space:]]*((java[.]lang[.])?OutOfMemoryError|(java[.]net[.])?BindException)(:|$)' >/dev/null
+}
+
 logs() {
   local file key offset bytes
   log_count=0
-  for file in "$home"/{logs,ms_logs}/*.{log,out} "/winning/log/$port-$port/logs"/*.{log,out}; do
+  for file in "$home"/{logs,ms_logs}/*.{log,out} "/winning/log/$port-$port/logs"/*.{log,out} "${startup_log:-}"; do
     [[ -f $file ]] || continue
     ((log_count+=1))
     key=$(stat -Lc '%d-%i' "$file")
@@ -289,14 +309,26 @@ logs() {
     if [[ $1 == baseline ]]; then log_sizes[$key]=$bytes; continue; fi
     offset=${log_sizes[$key]:-0}
     if ((bytes < offset)); then offset=0; fi
-    if tail -c "+$((offset+1))" "$file" | tail -c 1048576 | grep -Ei 'APPLICATION FAILED TO START|OutOfMemoryError|BindException|\bFATAL\b' >/dev/null; then
+    if tail -c "+$((offset+1))" "$file" | tail -c 1048576 | fatal_lines; then
       fail '启动日志含致命错误'
     fi
   done
 }
 start_service() {
+  startup_log="$dir/${1:-startup}.log"
+  : > "$startup_log"
   logs baseline
-  (cd "$home" && timeout 60 sh startup.sh) >/dev/null 2>&1 || fail 'startup.sh 失败'
+  # 现场 startup.sh 会 source run.sh，后者内部重定向到 /dev/null。
+  # 保留单独的文件描述符，只在本次启动子进程中接管 java 输出。达到
+  # 1 MiB 后继续消费并丢弃，避免 SIGPIPE 或长期占用 SSH 输出通道。
+  (
+    cd "$home" || exit 1
+    exec </dev/null >/dev/null 2>&1
+    timeout 60 bash -c '
+      java() { command java "$@" >&3 2>&1 3>&-; }
+      . ./startup.sh
+    ' ./startup.sh 3> >(head -c 1048576 > "$startup_log"; cat >/dev/null) >&3 2>&1
+  ) || fail 'startup.sh 失败，请检查部署目录中的启动日志'
 }
 check_site() {
   local file path code
@@ -377,7 +409,7 @@ recover() {
   fi
   if [[ $was_pid ]]; then
     running starting || fail '恢复时无法确认进程'
-    if [[ ! $pid ]]; then start_service; else logs baseline; fi
+    if [[ ! $pid ]]; then start_service recovery-startup; else logs baseline; fi
   fi
   health
   fingerprint "$live" inspect
@@ -499,6 +531,7 @@ main() {
     hash_impl=node_hash
   fi
   if [[ ! $web ]]; then
+    for tool in java head; do command -v "$tool" >/dev/null || fail "缺少工具 $tool"; done
     ss_bin=/usr/sbin/ss
     if [[ ! -x $ss_bin ]]; then ss_bin=$(command -v ss) || fail '缺少 ss'; fi
   fi
@@ -533,6 +566,7 @@ main() {
   else
     download
     unpack
+    check_launcher "$source_dir" prepare
   fi
   fingerprint "$source_dir" verify
   new_hash=$digest

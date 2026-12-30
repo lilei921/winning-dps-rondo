@@ -55,6 +55,7 @@ function fixture(t, { web = false, stopped = false, entries } = {}) {
   const file = web ? 'index.html' : 'frame.jar';
   const live = join(home, dir);
   fs.mkdirSync(live, { recursive: true });
+  if (!web) fs.mkdirSync(join(live, 'patch'));
   const oldData = web ? 'old' : archive([['app.class', 'old']]);
   const newData = web ? 'new' : archive([['app.class', 'new']]);
   fs.writeFileSync(join(live, file), oldData);
@@ -265,6 +266,55 @@ test('原本停机的实例不被拉起', async t => {
   assert.equal(result.status, 'SUCCEEDED', JSON.stringify(result));
   assert.deepEqual(f.calls, ['download', 'health']);
   assert.equal(f.pid, null);
+  assert.ok(fs.statSync(join(f.live, 'patch')).isDirectory());
+});
+
+test('Frame 预演缺 patch 时阻止切换且不改线上目录', async t => {
+  const f = fixture(t);
+  fs.rmdirSync(join(f.live, 'patch'));
+  await assert.rejects(f.preview(), /boot\/patch/);
+  assert.ok(!fs.existsSync(join(f.live, 'patch')));
+  assert.deepEqual(f.calls, []);
+});
+
+test('新包的 patch 是普通文件时在停服前失败', async t => {
+  const f = fixture(t, { entries: [['boot/patch', 'bad'], ['boot/frame.jar', archive([['app.class', 'new']])]] });
+  assert.equal((await f.preview()).before.patchDirectory, 'boot/patch');
+  const result = await f.apply();
+  assert.equal(result.status, 'FAILED');
+  assert.match(result.error, /boot\/patch/);
+  assert.deepEqual(f.calls, ['download']);
+  f.checkVersion('old');
+});
+
+test('忽略 Ehcache 风险提示，保留实际异常和主线程退出检查', async () => {
+  const source = fs.readFileSync(new URL('../skills/wxp-deploy/scripts/remote.sh', import.meta.url), 'utf8');
+  assert.equal(await bash(source + `
+if fatal_lines <<< 'WARN might lead to performance degradation or OutOfMemoryError at Terracotta client'; then exit 1; fi
+if fatal_lines <<< 'INFO -XX:+HeapDumpOnOutOfMemoryError'; then exit 1; fi
+for line in 'java.lang.OutOfMemoryError: Java heap space' 'Caused by: java.net.BindException: in use' 'APPLICATION FAILED TO START' 'Exception in thread "main" java.lang.RuntimeException'; do
+  fatal_lines <<< "$line" || exit 1
+done
+echo true
+`, '/tmp'), true);
+});
+
+test('启动脚本内部丢弃输出时仍保留独立的启动和恢复日志', async t => {
+  const f = fixture(t);
+  const source = fs.readFileSync(new URL('../skills/wxp-deploy/scripts/remote.sh', import.meta.url), 'utf8');
+  fs.writeFileSync(join(f.root, 'java'), '#!/bin/sh\necho simulated-launch-error >&2\n', { mode: 0o700 });
+  fs.writeFileSync(join(f.root, 'startup.sh'), 'java >/dev/null 2>&1 &\n');
+  assert.equal(await bash(source + `
+home=$TEST_ROOT dir=$TEST_ROOT port=51980 PATH=$TEST_ROOT:$PATH
+start_service
+start_service recovery-startup
+for file in "$dir/startup.log" "$dir/recovery-startup.log"; do
+  for i in {1..30}; do grep -q simulated-launch-error "$file" && break; sleep 0.1; done
+  grep -q simulated-launch-error "$file"
+  [[ $(stat -c %a "$file") == 600 ]]
+done
+echo true
+`, f.root), true);
 });
 
 test('恢复失败保留阻塞标记，不允许继续覆盖', async t => {

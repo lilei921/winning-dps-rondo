@@ -51,7 +51,7 @@ description: 在明确指定 WxP 成功构建和 96 测试实例时，核对制�
 | 意图 | 命令与判定 |
 |---|---|
 | 仅核对制品 | `node "<cli>" artifact request.json`，只查 WxP 明细，不连服务器 |
-| 预演 | `node "<cli>" plan request.json plan.json`，只读检查远端，在本地新建计划。核对实例、PID、制品、版本、当前主文件 `before.mainFile` 和替换路径。预演不下载包，不证明下载速度、包内文件或启动健康 |
+| 预演 | `node "<cli>" plan request.json plan.json`，只读检查远端，在本地新建计划。核对实例、PID、制品、版本、当前主文件 `before.mainFile` 和替换路径。Frame 还须确认 `before.patchDirectory` 为 `boot/patch`。预演不下载包，不证明下载速度、包内文件或启动健康 |
 | 部署 | 仅有明确部署授权时执行 `node "<cli>" apply plan.json`，自动复核明细、线上文件和运行状态 |
 | 查询 | `node "<cli>" status <部署ID>`，部署 ID 为 `<target>.<原评论ID>`。SSH 断开或重入时仅续查，不能因查不到记录而重新提交 |
 | 历史回滚 | 仅有明确回滚授权时执行 `node "<cli>" rollback <当前部署ID> <新评论ID>`。只恢复该实例当前成功部署前的备份，校验现状与备份，生成独立回滚记录 |
@@ -62,4 +62,6 @@ description: 在明确指定 WxP 成功构建和 96 测试实例时，核对制�
 - 服务器在 `/winning/app/.deploy/<target>/<部署ID>/` 保存状态与备份。实例锁和请求记录共同防重。默认保留最近 3 次成功操作的备份。断电、进程被强杀或恢复失败后可能留下阻塞标记，必须先核实实际状态，禁止擅自删锁或清理备份。
 - 前端只切换唯一匹配的站点目录，连续核对 HTTP 入口和首个可用 JS/CSS 文件的内容，不重载 Nginx。后端只替换 `boot/`，原本停机时保持停机。后端按本地入口的 `jars` 模块表匹配唯一主 JAR，线上目录、暂存包和回滚备份使用相同规则。支持短名或全名、可选 `-server` 和数字开头的版本，例如 `frame.jar`、`winning-dps-df-frame-server-1.0.1.jar`。零个或多个匹配均阻断。
 - 运行中的实例核对 Java 启动路径、PID、监听端口和可见启动日志。当前未登记后端 HTTP 健康地址，不能声称已验证业务接口。若 `health.logFiles` 为 0，注明没有可检查的日志。
+- Frame 的启动器需要可读、可进入的真实 `boot/patch` 目录。预演检查当前实例，缺失时阻断。新包未附该目录时，在停服前只在暂存区补建空目录，已有内容保留。历史回滚先校验备份。
+- 后端启动输出仅保存在对应部署目录的 `startup.log`，恢复启动使用 `recovery-startup.log`，每份最多 1 MiB，仅运行账户可访问。排障只提取脱敏摘要。健康检查区分真实异常与 Ehcache 风险提示，不凭 WARN 中的异常名称判断启动失败。
 - `SUCCEEDED` 表示本次操作通过已配置的检查。`BLOCKED` 或 `FAILED` 时核实错误和执行阶段。`FAILED_RESTORED` 表示本次操作失败、原状已恢复。`RECOVERY_FAILED` 表示恢复也失败，需要人工介入。`IN_PROGRESS` 仅表示还没有最终记录。不要依据命令退出、文件存在或单一端口判断服务已可用。
