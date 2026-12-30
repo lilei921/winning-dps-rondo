@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from 'n
 import { homedir } from 'node:os';
 import { join, isAbsolute } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { deploymentId, targetFor, resolveArtifact, run } from './ssh.mjs';
+import { deploymentId, targetFor, resolveArtifact, sshAction } from './ssh.mjs';
 import { pathToFileURL } from 'node:url';
 
 function check(ok, message) {
@@ -91,7 +91,7 @@ async function status(id, state, ssh, wxp) {
 }
 
 export async function deploy(args, {
-  wxp, ssh = (args, resolved) => run(args, undefined, undefined, undefined, resolved), query, root = process.env.DEPLOY_STATE_DIR ?? join(homedir(), '.winning-deploy'),
+  wxp, ssh = sshAction, query, root = process.env.DEPLOY_STATE_DIR ?? join(homedir(), '.winning-deploy'),
 } = {}) {
   const [action, file, extra] = args;
   const counts = { artifact: 2, plan: 3, apply: 2, status: 2, rollback: 3 };

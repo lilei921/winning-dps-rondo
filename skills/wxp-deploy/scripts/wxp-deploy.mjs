@@ -67,12 +67,15 @@ async function locate(target) {
   const envId = matches[0].id;
   // 该站点可能忽略 envId，必须按真实 id_group 反查归属。
   const inventory = await api('getNodeList', { envId });
-  check(Array.isArray(inventory) && inventory.length > 0, '节点清单为空或异常');
+  check(Array.isArray(inventory) && inventory.length > 0 &&
+    inventory.every(row => row && typeof row.nodeip === 'string' && row.nodeip && row.portnumber),
+    '节点清单为空或异常');
   const nodes = [];
   for (const row of inventory) {
     if (row.nodeip !== host || String(row.portnumber) !== String(target.port)) continue;
     check(validId(row.id_group), '节点分组缺失');
     const bound = await api('findEnvByGroup?groupId=' + row.id_group);
+    check(validId(bound.id), '无法确认节点环境归属');
     if (bound.id === envId) nodes.push(row);
   }
   if (!nodes.length) throw new Unavailable('当前环境未登记该实例');
@@ -95,9 +98,11 @@ async function selectPackage(n, { info, url }) {
   for (let pageIndex = 0; ; pageIndex++) {
     const page = await api('getPackageListEnhanced', { nodeId: n.id, cloudSelect: false, pageIndex, pageSize: 100 });
     check(page.appBranch === info.branch && page.pvBranch === 'develop_datafactory', '制品分支不一致');
+    check(/^\d+$/.test(String(page.total)), '制品总数无效');
     total ??= Number(page.total);
     check(Number.isSafeInteger(total) && total >= 0 && total <= 10000 && total === Number(page.total) &&
-      Array.isArray(page.list), '制品分页异常或发生变化');
+      Array.isArray(page.list) && page.list.every(row => row?.rname && row.code),
+      '制品分页异常或发生变化');
     hits.push(...page.list.filter(row => row.rname === info.name || row.code === info.name.slice(0, -4)));
     if ((pageIndex + 1) * 100 >= total) break;
   }
@@ -140,7 +145,8 @@ async function plan(artifact) {
   if (pre.useAnsibleDeployMS === false || pre.isWxpCloudServer === true) throw new Unavailable('平台未开放 Ansible 更新');
   check(pre.useAnsibleDeployMS === true && pre.isWxpCloudServer === false, 'Ansible 预检字段缺失');
   const history = await logs(n);
-  check(!history.some(r => r.version === p.code && r.operatetime > String(n.deploytime).replace(' ', 'T')),
+  check(n.deploytime, '节点缺少部署时间');
+  check(!history.some(r => r.version === p.code && (!r.operatetime || r.operatetime > String(n.deploytime).replace(' ', 'T'))),
     '已有同一制品的未核实部署日志，禁止重发');
   const snapshot = { nodeId: n.id, groupId: n.id_group, version: n.version, releaseid: n.releaseid,
     deploytime: n.deploytime, nextRelease: p.releaseid, iterationId, iterationName: p.iteration_name || '',
@@ -170,7 +176,8 @@ async function status(entry, receipt) {
     n.deploytime > before.deploytime && Number(n.run_status) === 1 &&
     String(n.check_at || '').slice(0, 19) >= String(n.deploytime).replace(' ', 'T');
   const success = receipt?.status === 'SUBMITTED' && switched && added.length === 1 &&
-    records.length === 1 && /升级结果[:：]成功/.test(records[0].content);
+    records.length === 1 && records[0].operatetime > String(before.deploytime).replace(' ', 'T') &&
+    /升级结果[:：]成功/.test(records[0].content);
   return { id: entry.id, status: success ? 'SUCCEEDED' : 'UNKNOWN', submitted: receipt?.status === 'SUBMITTED',
     version: n.version, releaseid: n.releaseid, deploytime: n.deploytime, run_status: n.run_status,
     check_at: n.check_at, recordIds: records.map(r => r.id), switched };

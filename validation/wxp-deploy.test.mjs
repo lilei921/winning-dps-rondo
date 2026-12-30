@@ -3,6 +3,8 @@ import test from 'node:test';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { deploy } from '../skills/ssh-deploy/scripts/ssh-deploy.mjs';
 import { wxp } from '../skills/wxp-deploy/scripts/wxp-deploy.mjs';
 
@@ -64,7 +66,7 @@ function fixture(t) {
       default: throw new Error('意外网络请求');
     }
   });
-  const ssh = async ([action, input]) => {
+  const ssh = async ([action, input, extra]) => {
     f.sshCalls.push(action);
     if (action === 'plan') {
       const { resolveArtifact } = await import('../skills/ssh-deploy/scripts/ssh.mjs');
@@ -72,6 +74,7 @@ function fixture(t) {
       return { id, request: input, info, before: { status: 'READY' } };
     }
     if (action === 'apply' && f.sshFail) throw new Error('断开');
+    if (action === 'rollback') return { id: request.target + '.' + extra, status: 'SUCCEEDED', action, original: input };
     return { status: 'SUCCEEDED', id: input.id ?? input, action: 'apply' };
   };
   f.run = (...args) => deploy(args, { root, wxp, ssh });
@@ -187,7 +190,8 @@ test('日志和旧进程不足以解锁，明确成功且版本及状态吻合�
   const f = fixture(t);
   await f.plan();
   await f.apply();
-  const row = { id: '1'.repeat(32), nodeId: f.node.id, operetaType: 'deploy', version: f.pkg.code, content: '更新部署' };
+  const row = { id: '1'.repeat(32), nodeId: f.node.id, operetaType: 'deploy', version: f.pkg.code,
+    operatetime: '2026-12-30T12:59:00', content: '更新部署' };
   f.rows.push(row);
   const status = () => f.run('status', f.id);
   assert.equal((await status()).status, 'UNKNOWN');
@@ -211,4 +215,79 @@ test('SSH 断连后禁止换通道，原 ID 续查成功才解锁，历史状态
   await assert.rejects(f.plan(), /未决/);
   assert.equal((await f.run('status', f.id)).status, 'SUCCEEDED');
   await assert.rejects(f.apply(), /已有记录/);
+});
+
+test('同一制品成功后换评论、换通道仍禁止再次部署', async t => {
+  const f = fixture(t);
+  f.request.mode = 'ssh';
+  await f.plan();
+  await f.apply();
+  f.request.mode = 'wxp';
+  f.request.requestId = 'new-comment';
+  await assert.rejects(f.plan(join(f.root, 'another.json')), /同一|重复部署/);
+  assert.equal(f.writes.length, 0);
+});
+
+test('提交接口 503 不能误判为提交前不可用，换 ID 也阻断', async t => {
+  const f = fixture(t);
+  f.submit = () => new Response(null, { status: 503 });
+  await f.plan();
+  assert.equal((await f.apply()).status, 'UNKNOWN');
+  f.request.requestId = 'new-comment';
+  await assert.rejects(f.plan(), /未决/);
+  assert.equal(f.writes.length, 1);
+  assert.deepEqual(f.sshCalls, []);
+});
+
+test('已知未决日志、伪造计划均阻止写入', async t => {
+  const f = fixture(t);
+  await f.plan();
+  const plan = JSON.parse(readFileSync(f.file));
+  plan.channel = 'ssh';
+  writeFileSync(f.file, JSON.stringify(plan));
+  await assert.rejects(f.apply(), /通道或制品/);
+  f.rows.push({ nodeId: f.node.id, id: '9'.repeat(32), operetaType: 'deploy',
+    version: f.pkg.code, operatetime: '2026-12-30T12:00:00' });
+  await assert.rejects(f.plan(), /未核实部署/);
+  assert.equal(f.writes.length, 0);
+  assert.deepEqual(f.sshCalls, []);
+});
+
+test('两个实际 CLI 均可加载，独立安装时从受信目录找到共享入口', () => {
+  const env = { ...process.env, DEPLOY_SSH_DIR: fileURLToPath(new URL('../skills/ssh-deploy/', import.meta.url)) };
+  for (const skill of ['ssh-deploy', 'wxp-deploy']) {
+    const cli = fileURLToPath(new URL('../skills/' + skill + '/scripts/' + skill + '.mjs', import.meta.url));
+    const result = spawnSync(process.execPath, [cli], { env, encoding: 'utf8' });
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(JSON.parse(result.stderr).error, /用法/);
+  }
+});
+
+test('SSH 成功后只按原 ID 回滚一次，再次回滚和复用旧计划均被拦截', async t => {
+  const f = fixture(t);
+  f.request.mode = 'ssh';
+  await f.plan();
+  await f.apply();
+  const result = await f.run('rollback', f.id, 'rollback-1');
+  assert.equal(result.channel, 'ssh');
+  assert.equal(result.id, 'frame-51980.rollback-1');
+  assert.equal(result.original, f.id);
+  await assert.rejects(f.run('rollback', f.id, 'rollback-1'), /已有记录/);
+  await assert.rejects(f.run('rollback', f.id, 'rollback-2'), /后续操作/);
+  await assert.rejects(f.apply(), /已有记录/);
+  assert.equal(f.sshCalls.filter(a => a === 'rollback').length, 1);
+});
+
+test('运维端写入前失败可重新预演，保持相同请求 ID 选择 SSH', async t => {
+  const f = fixture(t);
+  const native = await f.plan();
+  f.env = () => new Response(null, { status: 503 });
+  await assert.rejects(f.apply(), /重新预演/);
+  const path = join(f.root, 'fallback.json');
+  const fallback = await f.plan(path);
+  assert.equal(fallback.id, native.id);
+  assert.equal(fallback.channel, 'ssh');
+  await f.run('apply', path);
+  assert.equal(f.sshCalls.filter(a => a === 'apply').length, 1);
+  assert.equal(f.writes.length, 0);
 });

@@ -245,7 +245,12 @@ export async function resolveArtifact(input, query = queryDetail) {
   return { target, id, ...await artifact(input, target, query) };
 }
 
-// SSH 适配器。统一入口在获取实例锁后调用，测试可注入隔离的远端与构建响应。
+// 统一入口已经核对构建，只复用本次进程内的结果，不读取计划中的下载地址。
+export function sshAction(args, resolved) {
+  return run(args, orchestrate, queryDetail, scp, resolved);
+}
+
+// SSH 适配器。测试可注入隔离的远端与构建响应。
 export async function run(args, remote = orchestrate, query = queryDetail, copy = scp, resolved) {
   const [action, file, extra] = args;
   const count = { artifact: 2, plan: 3, apply: 2, status: 2, rollback: 3 };
