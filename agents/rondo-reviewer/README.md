@@ -20,11 +20,11 @@
 
 ## 运行条件
 
-- 受管 Skill 完整目录、Python 3.10+ 和支持 `issue run-messages`、`issue comment list --thread --full` 的 Multica CLI。CLI 0.17.1 已完成个人身份下的只读样本验证。
+- 受管 Skill 完整目录、Node.js 20+ 和支持 `issue run-messages`、`issue comment list --thread --full` 的 Multica CLI。
 - Runtime 的 Agent 身份需要能读取本工作区当前 Issue、其他 Agent 的 Run 消息、自己的 Agent 信息和原评论线程，并能回复该线程。使用平台 Task 身份，禁止回退到个人账号。
 - 仅发布回放需要 Git 和本仓库的非交互式 HTTPS Git 凭据。建议仅授予该仓库内容写入能力，并通过分支保护限制其他分支。不要把令牌写入仓库、运行参数或远程 URL。
 - 资产登记不会创建远端对象。实际部署时先配置受控工作区，校验重复名称的本地个人 Skill 不会遮蔽受管包，再用测试 Issue 核实 Agent 身份、跨 Runtime 读取、受限写入和回执。无需修改业务 Project Resource。
 
 ## 离线验收
 
-在仓库根目录运行 `python -B -X utf8 validation/test_issue_replay.py -v`。测试使用模拟平台和临时本地裸仓库，覆盖只读复盘、发布授权、脱敏、回放核验、首次及增量写入和回执失败。
+在仓库根目录运行 `node --test validation/issue-replay.test.mjs`。测试使用模拟平台和临时本地裸仓库，覆盖只读复盘、发布授权、脱敏、回放核验、首次及增量写入和回执失败。

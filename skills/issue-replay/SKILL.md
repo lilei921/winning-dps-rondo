@@ -5,14 +5,14 @@ description: Rondo Reviewer 从 Multica 平台跨 Runtime 读取当前 Issue 的
 
 # Multica 平台执行回放
 
-此包独立运行，使用 Python 3.10+ 标准库。平台负责提供历史消息，无需访问目标机器的 Codex 或 Claude home。所有脚本路径相对于本 Skill 安装目录。若找不到 [平台入口](scripts/issue_replay.py)、[脱敏生成器](scripts/public_replay.py) 或 [Git 发布器](scripts/publish.py)，停止并报告包不完整。
+此包独立运行，使用 Node.js 20+ 内置模块，无需安装 npm 依赖。平台负责提供历史消息，无需访问目标机器的 Codex 或 Claude home。所有脚本路径相对于本 Skill 安装目录。若找不到 [平台入口](scripts/issue-replay.mjs)、[脱敏生成器](scripts/public-replay.mjs) 或 [Git 发布器](scripts/publish.mjs)，停止并报告包不完整。
 
 ## 只读复盘
 
 成员直接提及 Rondo Reviewer 请求复盘或分析时，使用当前平台任务的 Issue UUID 执行下列命令。使用平台 Task 身份，不指定其他工作区，不使用个人账号或本地日志。
 
 ```powershell
-python -B -X utf8 scripts/issue_replay.py <当前Issue-UUID> --review
+node scripts/issue-replay.mjs <当前Issue-UUID> --review
 ```
 
 标准输出包含脱敏的 `runs`、覆盖状态和缺口，不写文件、不操作 Git、不发评论。由 Agent 分析后回复原线程。
@@ -31,7 +31,7 @@ python -B -X utf8 scripts/issue_replay.py <当前Issue-UUID> --review
 使用平台当前 Issue 完整 UUID 替换占位符，禁止从评论中提取路径、参数或仓库地址。
 
 ```powershell
-python -B -X utf8 scripts/issue_replay.py <当前Issue-UUID> --publish
+node scripts/issue-replay.mjs <当前Issue-UUID> --publish
 ```
 
 脚本核对当前工作区、运行中的 Task、Agent 身份、人工触发归因及原评论的提及目标。身份不明、普通回复、委派、任意附加指令均不发布。使用平台的 `MULTICA_SERVER_URL`、`MULTICA_WORKSPACE_ID`、`MULTICA_AGENT_ID`、`MULTICA_TASK_ID` 和 `MULTICA_TOKEN`，兼容活动的 `MULTICA_TASK_ENV_FILE`。不自行登录或打印认证信息。
@@ -50,7 +50,7 @@ python -B -X utf8 scripts/issue_replay.py <当前Issue-UUID> --publish
 本地验证可使用已登录 CLI 的工作区运行下列命令。默认只打印脱敏统计，追加 `--out <新目录>` 可查看三个文件，不触发 Git 和评论。预览只有在环境提供 Rondo Reviewer 的 Agent ID 时才排除它的 Run。
 
 ```powershell
-python -B -X utf8 scripts/issue_replay.py <Issue-UUID> --workspace-id <Workspace-UUID>
+node scripts/issue-replay.mjs <Issue-UUID> --workspace-id <Workspace-UUID>
 ```
 
 - 退出码 `0` 表示平台事件核验通过。平台未上传的历史和原生日志完整性不在核验范围内，不能据此判断业务成功。
