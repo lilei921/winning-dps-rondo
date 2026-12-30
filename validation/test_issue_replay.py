@@ -1,4 +1,4 @@
-"""使用假 Multica 和本地裸仓库验证公开回放。测试不会连接真实 GitHub 或 Multica。"""
+"""使用假 Multica 和本地裸仓库验证只读复盘与公开回放。测试不会连接真实 GitHub 或 Multica。"""
 import json
 import os
 from pathlib import Path
@@ -23,7 +23,9 @@ def uid(n):
 
 WS, ISSUE, AGENT, TASK, PARENT, RUN = map(uid, range(1, 7))
 SECRET = "private-patient-张某-13800138000-token"
-COMMAND = f"[@Issue Replay Agent](mention://agent/{AGENT}) 生成当前任务的执行回放"
+MENTION = f"[@Rondo Reviewer](mention://agent/{AGENT})"
+COMMAND = f"{MENTION} 生成当前任务的执行回放"
+REVIEW = f"{MENTION} 复盘本次任务的执行过程，给出改进建议"
 
 
 def message(seq, kind, **kwargs):
@@ -55,7 +57,7 @@ class Fixture(app.Client):
 
     def cli(self, *args):
         if args[:2] == ("agent", "get"):
-            return dict(id=AGENT, workspace_id=WS, name="Issue Replay Agent", env=SECRET)
+            return dict(id=AGENT, workspace_id=WS, name="Rondo Reviewer", env=SECRET)
         if args[:2] == ("issue", "get"):
             return dict(id=ISSUE, workspace_id=WS, title=SECRET)
         if args[:2] == ("issue", "runs"):
@@ -69,7 +71,7 @@ class Fixture(app.Client):
                 raise ReplayError("模拟回执失败")
             self.posts.append(args)
             return dict(issue_id=ISSUE, parent_id=PARENT)
-        raise AssertionError("越权调用或未排除回放 Agent 自身")
+        raise AssertionError("越权调用或未排除 Rondo Reviewer 自身")
 
 
 class ReplayTest(unittest.TestCase):
@@ -92,9 +94,12 @@ class ReplayTest(unittest.TestCase):
 
     def test_assets(self):
         config = json.loads((ROOT / "workspace-config/provisioning.json").read_text("utf-8"))
-        agents = [a for a in config["agents"] if a["name"] == "Issue Replay Agent"]
+        agents = [a for a in config["agents"] if a["name"] == "Rondo Reviewer"]
         self.assertEqual(len(agents), 1)
         agent = agents[0]
+        self.assertEqual(agent["dir"], "rondo-reviewer")
+        self.assertEqual(agent["previous_name"], "Issue Replay Agent")
+        self.assertNotIn(agent["previous_name"], [a["name"] for a in config["agents"]])
         self.assertEqual(agent["skills"], ["issue-replay"])
         self.assertFalse(agent["tfs_env"])
         self.assertEqual(config["managed_skills"].count("issue-replay"), 1)
@@ -103,6 +108,43 @@ class ReplayTest(unittest.TestCase):
         for file in ("description.md", "instructions.md", "README.md"):
             self.assertTrue((ROOT / "agents" / agent["dir"] / file).is_file())
         self.assertIn("name: issue-replay", (ROOT / "skills/issue-replay/SKILL.md").read_text("utf-8"))
+
+    def test_review_read_only(self):
+        self.client.comment["content"] = REVIEW
+        self.client.messages_list[2].update(is_error=True, output_truncated=True)
+        with patch.object(app, "publish") as publish_mock:
+            data = app.execute(self.client, ISSUE, review=True)
+            with self.assertRaises(ReplayError):
+                app.execute(self.client, ISSUE, publishing=True)
+            publish_mock.assert_not_called()
+        self.assertFalse(self.client.posts)
+        self.assertFalse(data["published"])
+        self.assertEqual(data["coverage"], "partial")
+        self.assertEqual(data["run_count"], 1)
+        run, = data["runs"]
+        self.assertEqual(run["start_offset_ms"], 0)
+        self.assertEqual(run["duration_ms"], 3000)
+        self.assertEqual(run["events"][1]["call_seq"], 2)
+        self.assertTrue(run["events"][1]["error"])
+        for forbidden in (SECRET, ISSUE, AGENT, RUN, "thinking", "Bearer", "password"):
+            self.assertNotIn(forbidden, str(data))
+
+    def test_review_scope(self):
+        self.client.comment["content"] = REVIEW
+        for options in ({"publishing": True}, {"out": self.root / "preview"}):
+            with self.assertRaises(ReplayError):
+                app.execute(self.client, ISSUE, review=True, **options)
+        with patch.dict(self.client.env, MULTICA_TOKEN=""), patch.object(self.client, "cli") as cli:
+            with self.assertRaises(ReplayError):
+                app.execute(self.client, ISSUE, review=True)
+            cli.assert_not_called()
+        with patch.object(self.client, "messages") as read:
+            for content in ("@Rondo Reviewer 复盘", REVIEW.replace(AGENT, uid(91))):
+                with patch.dict(self.client.comment, content=content), self.assertRaises(ReplayError):
+                    app.execute(self.client, ISSUE, review=True)
+            with patch.dict(self.client.current, attribution={"source": "delegation"}), self.assertRaises(ReplayError):
+                app.execute(self.client, ISSUE, review=True)
+            read.assert_not_called()
 
     def test_preview_and_privacy(self):
         out = self.root / "new"
@@ -140,6 +182,7 @@ class ReplayTest(unittest.TestCase):
         first = self.client.run
         second = dict(first, id=uid(70), agent_id=uid(71), runtime_id=uid(72), status="cancelled")
         second.pop("result")
+        second["started_at"] = "2026-07-10T09:00:01Z"
 
         def read(run):
             if run is first:
@@ -155,6 +198,10 @@ class ReplayTest(unittest.TestCase):
 
         data = snapshot([second, first], read)
         self.assertEqual((data["agent_count"], data["runtime_count"], data["paired"]), (2, 2, 3))
+        self.assertNotIn("start_offset_ms", data["runs"][0])
+        review = snapshot([second, first], read, review=True)
+        self.assertEqual([r["start_offset_ms"] for r in review["runs"]], [0, 1000])
+        self.assertNotIn("2026-07-10", str(review))
         events = data["runs"][1]["events"]
         self.assertEqual([e["category"] for e in events], ["版本检查", "测试", "测试", "版本检查"])
         self.assertEqual([e["call_seq"] for e in events[2:]], [2, 1])
@@ -180,7 +227,9 @@ class ReplayTest(unittest.TestCase):
 
     def test_reject_trigger(self):
         for field, value in (("content", COMMAND + "，不要推送"), ("content", COMMAND.replace(AGENT, uid(92))),
-                             ("content", "@Issue Replay Agent 生成回放"), ("author_type", "agent"),
+                             ("content", "@Rondo Reviewer 生成回放"),
+                             ("content", COMMAND.replace("Rondo Reviewer", "Issue Replay Agent")),
+                             ("content", "请分析：" + COMMAND), ("author_type", "agent"),
                              ("id", uid(83)), ("source_task_id", TASK)):
             with patch.dict(self.client.comment, {field: value}), self.assertRaises(ReplayError):
                 app.execute(self.client, ISSUE, True)
@@ -196,6 +245,7 @@ class ReplayTest(unittest.TestCase):
         self.assertTrue(first["changed"] and first["replied"])
         self.assertEqual(self.git("branch", "--format=%(refname)"), publish.REF)
         self.assertEqual(self.git("rev-parse", "replay"), first["commit"])
+        self.assertEqual(self.git("log", "-1", "--format=%an", "replay"), "Rondo Reviewer")
         self.assertEqual(self.git("rev-list", "--count", "replay"), "1")
         self.assertEqual(set(self.git("ls-tree", "-r", "--name-only", "replay").splitlines()),
                          {first["folder"] + "/" + name for name in publish.FILES})

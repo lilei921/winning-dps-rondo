@@ -15,7 +15,7 @@
 | [codebase-explorer](codebase-explorer/SKILL.md) | 代码库只读探索与影响分析 |
 | [diagnosing-bugs](diagnosing-bugs/SKILL.md) | 基于证据定位和验证 Bug |
 | [workitem-finalize](workitem-finalize/SKILL.md) | PR 终态后的 TFS Writeback 与 Issue 收口 |
-| [issue-replay](issue-replay/SKILL.md) | 采集跨 Runtime 的平台执行消息，生成并发布脱敏回放。个人本地日志模式仍使用[原入口](../.agents/skills/issue-replay/SKILL.md) |
+| [issue-replay](issue-replay/SKILL.md) | 采集跨 Runtime 的平台执行消息，提供只读脱敏时间线，按明确指令发布回放。个人本地日志模式仍使用[原入口](../.agents/skills/issue-replay/SKILL.md) |
 | [wxp-build](wxp-build/SKILL.md) | 核对 WxP 工程提交、发起整包构建并按模块查询制品 |
 | [wxp-deploy](wxp-deploy/SKILL.md) | 按应用或包名发现目标，统一预演、选择 WxP 或 SSH 并续查结果 |
 | [ssh-deploy](ssh-deploy/SKILL.md) | 通过 SSH 部署已确认的前后端制品，执行健康检查和备份回滚 |

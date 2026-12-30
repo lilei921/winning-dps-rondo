@@ -9,6 +9,7 @@ import tempfile
 from public_replay import ReplayError, require
 
 WEB = "https://github.com/lilei921/winning-dps-rondo"
+REVIEWER = "Rondo Reviewer"
 REMOTE = WEB + ".git"
 REF = "refs/heads/replay"
 FILES = {"replay.md", "issue-replay.json", "timeline.md"}
@@ -21,7 +22,7 @@ def publish(folder, files, authorize):
     env = {k: v for k, v in os.environ.items()
            if not k.upper().startswith(("GIT_", "MULTICA_"))}
     env.update(GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="Never",
-               GIT_AUTHOR_NAME="Issue Replay Agent", GIT_COMMITTER_NAME="Issue Replay Agent",
+               GIT_AUTHOR_NAME=REVIEWER, GIT_COMMITTER_NAME=REVIEWER,
                GIT_AUTHOR_EMAIL="issue-replay@users.noreply.github.com",
                GIT_COMMITTER_EMAIL="issue-replay@users.noreply.github.com")
     with tempfile.TemporaryDirectory(prefix="issue-replay-") as tmp:

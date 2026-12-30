@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 from public_replay import ReplayError, identity, location, ordered, render, require, snapshot, summary
-from publish import WEB, publish
+from publish import REVIEWER, WEB, publish
 
 
 def task_env():
@@ -66,14 +66,13 @@ class Client:
         return rows
 
 
-def authorize(client, issue, runs):
-    """普通回复、委派、正文中引述的指令以及其他 Agent 的 Run 都不能发布。"""
+def authorize(client, issue, runs, *, publishing):
+    """复盘和发布均校验人工直接提及，仅完整生成指令可授权公开发布。"""
     env = client.env
     agent, task = identity(env.get("MULTICA_AGENT_ID")), identity(env.get("MULTICA_TASK_ID"))
-    require(env.get("MULTICA_TOKEN") and env.get("MULTICA_SERVER_URL"), "缺少平台 Task 认证环境")
     actor = client.cli("agent", "get", agent)
     require(actor.get("id") == agent and actor.get("workspace_id") == client.workspace
-            and actor.get("name") == "Issue Replay Agent", "当前执行者不是本工作区的回放 Agent")
+            and actor.get("name") == REVIEWER, "当前执行者不是本工作区的 Rondo Reviewer")
     current = next((r for r in runs if r["id"] == task), None)
     require(current and current.get("agent_id") == agent and current.get("status") == "running"
             and current.get("kind") == "comment"
@@ -85,25 +84,33 @@ def authorize(client, issue, runs):
     require(len(matches) == 1 and matches[0].get("issue_id") == issue
             and matches[0].get("author_type") == "member" and not matches[0].get("source_task_id"),
             "触发评论不属于当前 Issue 的人工成员")
-    # 整条指令匹配，避免否定、引用、跨 Issue 请求或附加参数扩大授权。
-    command = (rf"\s*\[@Issue Replay Agent\]\(mention://agent/{agent}\)\s*"
-               r"(?:重新)?生成(?:当前(?:任务|Issue)的?)?(?:执行)?回放(?:记录)?[。！!]?\s*")
-    require(re.fullmatch(command, matches[0]["content"]), "请由成员直接提及回放 Agent 并使用标准生成指令")
+    mention = f"[@{REVIEWER}](mention://agent/{agent})"
+    content = matches[0]["content"].strip()
+    require(mention in content, "请由成员直接提及 Rondo Reviewer")
+    if publishing:
+        command = r"(?:重新)?生成(?:当前(?:任务|Issue)的?)?(?:执行)?回放(?:记录)?[。！!]?"
+        require(content.startswith(mention) and re.fullmatch(command, content[len(mention):].strip()),
+                "公开发布仅接受标准生成指令")
     return parent
 
 
-def execute(client, issue, publishing=False, out=None):
+def execute(client, issue, publishing=False, out=None, *, review=False):
     issue = identity(issue)
+    if publishing or review:
+        require(out is None and not (publishing and review), "复盘、发布与本地输出不能混用")
+        require(client.env.get("MULTICA_TOKEN") and client.env.get("MULTICA_SERVER_URL"),
+                "缺少平台 Task 认证环境")
     detail = client.cli("issue", "get", issue)
     require(detail.get("workspace_id") == client.workspace and detail.get("id") == issue,
             "Issue 不属于当前工作区")
     rows = client.runs(issue)
     agent = client.env.get("MULTICA_AGENT_ID")
-    if publishing:
-        require(out is None, "发布模式不接受本地目录")
-        parent = authorize(client, issue, rows)
+    if publishing or review:
+        parent = authorize(client, issue, rows, publishing=publishing)
     business = [r for r in rows if not agent or r.get("agent_id") != agent]
-    data = snapshot(business, client.messages)
+    data = snapshot(business, client.messages, review=review)
+    if review:
+        return dict(data, published=False)
     folder = location(client.workspace, issue)
     files = render(data)
     report = {k: v for k, v in data.items() if k != "runs"}
@@ -118,7 +125,7 @@ def execute(client, issue, publishing=False, out=None):
 
     def recheck():
         latest = client.runs(issue)
-        require(authorize(client, issue, latest) == parent, "触发评论变化，停止发布")
+        require(authorize(client, issue, latest, publishing=True) == parent, "触发评论变化，停止发布")
         # 阻止较早的并发采集覆盖已结束 Run 或新加入的 Run。
         def versions(records):
             return {r["id"]: (r.get("status"), r.get("completed_at")) for r in records
@@ -146,14 +153,16 @@ def main():
     parser.add_argument("issue", help="当前 Issue 完整 UUID")
     parser.add_argument("--workspace-id", help="只读预览指定 Workspace UUID")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--review", action="store_true", help="为当前 Task 输出只读脱敏时间线")
     mode.add_argument("--publish", action="store_true", help="由当前 Task 发布并回复触发评论")
     mode.add_argument("--out", type=Path, help="将脱敏预览写入新目录")
     args = parser.parse_args()
     try:
-        require(not (args.publish and args.workspace_id), "发布时不能指定工作区")
-        env = task_env() if args.publish else os.environ.copy()
+        managed = args.publish or args.review
+        require(not (managed and args.workspace_id), "复盘或发布时不能指定工作区")
+        env = task_env() if managed else os.environ.copy()
         client = Client(env, args.workspace_id or env.get("MULTICA_WORKSPACE_ID"))
-        result = execute(client, args.issue, args.publish, args.out)
+        result = execute(client, args.issue, args.publish, args.out, review=args.review)
         print(json.dumps(result, ensure_ascii=False))
         if result["published"] and not result["replied"]:
             return 3
