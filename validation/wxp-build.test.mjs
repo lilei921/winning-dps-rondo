@@ -256,3 +256,25 @@ for (const [status, pkg, expected] of [
     assert.match(result.details[0].result, expected);
   });
 }
+
+test('构建只读查询支持外部会话文件，环境变量优先且不泄露密钥', async t => {
+  const env = process.env;
+  const dir = mkdtempSync(join(tmpdir(), 'wxp-auth-'));
+  t.after(() => { process.env = env; rmSync(dir, { recursive: true }); });
+  const file = join(dir, 'session');
+  process.env = { ...env, WXP_TENANTSESSION: 'env-key', WXP_TENANTSESSION_FILE: file };
+  const cookies = [];
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    cookies.push(options.headers.Cookie);
+    return Response.json({ success: true, code: 20000, data: [] });
+  });
+  const detail = () => run(['detail', 'sample']);
+  await detail();
+  delete process.env.WXP_TENANTSESSION;
+  await assert.rejects(detail(), /无法读取/);
+  writeFileSync(file, '\uFEFFfile-key\r\n');
+  assert.doesNotMatch(JSON.stringify(await detail()), /file-key/);
+  writeFileSync(file, 'key\r\nother');
+  await assert.rejects(detail(), /WXP_TENANTSESSION/);
+  assert.deepEqual(cookies, ['TENANTSESSION=env-key', 'TENANTSESSION=file-key']);
+});
