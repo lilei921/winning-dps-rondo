@@ -179,8 +179,10 @@ test('受管部署角色独立于构建、Squad 和 Autopilot', () => {
   const manifest = JSON.parse(fs.readFileSync(new URL('../workspace-config/provisioning.json', import.meta.url)));
   const roles = manifest.agents.filter(a => a.dir.endsWith('deploy-agent'));
   assert.equal(roles.length, 1);
-  assert.equal(roles[0].name, 'Deploy Agent');
-  assert.equal(roles[0].dir, 'deploy-agent');
+  assert.equal(roles[0].name, 'WxP Deploy Agent');
+  assert.equal(roles[0].dir, 'wxp-deploy-agent');
+  assert.equal(roles[0].previous_name, 'Deploy Agent');
+  assert.ok(!manifest.agents.some(a => a.name === roles[0].previous_name));
   assert.deepEqual(roles[0].skills, ['wxp-deploy', 'ssh-deploy']);
   assert.equal(manifest.managed_skills.filter(s => s === 'wxp-deploy').length, 1);
   assert.equal(manifest.managed_skills.filter(s => s === 'ssh-deploy').length, 1);

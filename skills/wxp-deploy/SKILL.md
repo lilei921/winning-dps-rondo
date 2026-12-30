@@ -1,6 +1,6 @@
 ---
 name: wxp-deploy
-description: Deploy Agent 的 96 测试环境统一部署入口。优先通过 WxP 运维 API 选择已确认制品、预检和提交 Ansible 更新，提交前不可用时自动降级 SSH，按原部署 ID 续查。
+description: WxP Deploy Agent 的 96 测试环境统一部署入口。优先通过 WxP 运维 API 选择已确认制品、预检和提交 Ansible 更新，提交前不可用时自动降级 SSH，按原部署 ID 续查。
 ---
 
 # WxP 更新部署

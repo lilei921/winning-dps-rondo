@@ -151,9 +151,9 @@
       "tfs_env": false
     },
     {
-      "dir": "deploy-agent",
-      "name": "Deploy Agent",
-      "previous_name": "WxP Deploy Agent",
+      "dir": "wxp-deploy-agent",
+      "name": "WxP Deploy Agent",
+      "previous_name": "Deploy Agent",
       "visibility": "workspace",
       "skills": [
         "wxp-deploy",

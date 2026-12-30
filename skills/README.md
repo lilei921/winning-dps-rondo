@@ -16,7 +16,7 @@
 | [diagnosing-bugs](diagnosing-bugs/SKILL.md) | 基于证据定位和验证 Bug |
 | [workitem-finalize](workitem-finalize/SKILL.md) | PR 终态后的 TFS Writeback 与 Issue 收口 |
 | [wxp-build](wxp-build/SKILL.md) | 核对 WxP 工程提交、发起整包构建并按模块查询制品 |
-| [wxp-deploy](wxp-deploy/SKILL.md) | 通过运维平台预检、提交 Ansible 更新并查询结果，提供 Deploy Agent 统一入口 |
+| [wxp-deploy](wxp-deploy/SKILL.md) | 通过运维平台预检、提交 Ansible 更新并查询结果，提供 WxP Deploy Agent 统一入口 |
 | [ssh-deploy](ssh-deploy/SKILL.md) | 通过 SSH 部署已确认的前后端制品，执行健康检查和备份回滚 |
 | [requirement-analysis](requirement-analysis/SKILL.md) | Intentional 需求澄清与方案分析 |
 | [spec-preparation](spec-preparation/SKILL.md) | 通过 OpenSpec CLI 准备和修订 Change 工件 |

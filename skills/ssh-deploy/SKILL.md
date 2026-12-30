@@ -7,7 +7,7 @@ description: 通过 SSH 在明确指定 WxP 成功构建和 96 测试实例时�
 
 使用 [SSH 入口](scripts/ssh-deploy.mjs)，下文 `<cli>` 替换为其绝对路径。入口与 [SSH 适配器](scripts/ssh.mjs)、[远端 Bash 脚本](scripts/remote.sh) 一起发布。脚本通过 SSH stdin 传递 Bash，不直接调用 `update_deploy.sh`，不手工替换目录，不透传用户提供的命令。
 
-Deploy Agent 通过 wxp-deploy 的统一入口选择通道。此处直连 CLI 仅限明确指定 SSH，使用 `mode=ssh` 或省略 mode。两入口共享 `DEPLOY_STATE_DIR`（默认运行账户主目录下的 `.winning-deploy`），所有访问同一实例的 Runtime 必须使用同一持久目录。计划绑定通道和上次操作，旧计划重新预演。任何未决记录均只按 ID 查询，不能手工删除或改用另一目录。原 SSH 部署 ID 的状态和备份仍由服务器保存。
+WxP Deploy Agent 通过 wxp-deploy 的统一入口选择通道。此处直连 CLI 仅限明确指定 SSH，使用 `mode=ssh` 或省略 mode。两入口共享 `DEPLOY_STATE_DIR`（默认运行账户主目录下的 `.winning-deploy`），所有访问同一实例的 Runtime 必须使用同一持久目录。计划绑定通道和上次操作，旧计划重新预演。任何未决记录均只按 ID 查询，不能手工删除或改用另一目录。原 SSH 部署 ID 的状态和备份仍由服务器保存。
 
 ## 范围与条件
 
