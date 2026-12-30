@@ -11,6 +11,6 @@
 
 ## 实现范围
 
-依据 [部署设计](../../docs/deployment/97-wxp-artifact-auto-deployment-design.md) 和 [96 环境说明](../../docs/deployment/96-server-deployment-guide.md)。本版用 Node.js ESM 脚本完成本地编排和远端操作，不依赖 Rondo CLI、Python 或额外 npm 包。发布时须包含 Skill 下的两个脚本。环境登记来源于文档，实际使用前需在目标机验证工具、包结构、目录、健康检查以及启停脚本。仓库资产不代表已上线。
+依据 [部署设计](../../docs/deployment/97-wxp-artifact-auto-deployment-design.md) 和 [96 环境说明](../../docs/deployment/96-server-deployment-guide.md)。本地由 `wxp-deploy.mjs` 校验制品并编排 SSH，96 通过 Bash 执行 `remote.sh`。发布时同步两个脚本。本地会话支持 `WXP_TENANTSESSION` 或 `WXP_TENANTSESSION_FILE`。远端按模块识别主 JAR，支持分段下载。运行条件、下载参数和命令见 [Skill](../../skills/wxp-deploy/SKILL.md)。
 
-运行条件和命令见 [Skill](../../skills/wxp-deploy/SKILL.md)。离线测试需要 Node.js 22.2+ 和 Info-ZIP 的 `unzip` 在 PATH 中，执行 `node --test validation/wxp-deploy.test.mjs`。测试使用临时目录、模拟接口和模拟进程，不连接服务器。
+预演只检查制品明细和当前实例，不下载、不启停、不写部署记录。用普通 Linux 用户在仓库根目录执行 `node --test validation/wxp-deploy.test.mjs`，需要 Node.js 22.2+ 和上述 Linux 工具。测试使用临时目录和本地回环 HTTP 服务，不连接 WxP 或 96。

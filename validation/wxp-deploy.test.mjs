@@ -5,8 +5,10 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { crc32 } from 'node:zlib';
 import { createHash } from 'node:crypto';
-import { run } from '../skills/wxp-deploy/scripts/wxp-deploy.mjs';
-import { checkSite, execute } from '../skills/wxp-deploy/scripts/remote.mjs';
+import { execFile } from 'node:child_process';
+import { createServer } from 'node:http';
+import { run, remoteScript, orchestrate } from '../skills/wxp-deploy/scripts/wxp-deploy.mjs';
+
 
 // 生成仅含指定条目的无压缩 ZIP，配合真实 Info-ZIP 测试，测试不连接 WxP 或 SSH。
 function archive(entries) {
@@ -41,6 +43,9 @@ function archive(entries) {
 }
 
 function fixture(t, { web = false, stopped = false, entries } = {}) {
+  const originalEnv = process.env;
+  process.env = { ...originalEnv, WXP_DOWNLOAD_PARTS: '4', WXP_DOWNLOAD_TIMEOUT_SECONDS: '7200' };
+  t.after(() => { process.env = originalEnv; });
   const root = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), 'wxp-test-')));
   t.after(() => fs.rmSync(root, { recursive: true }));
   const module = 'winning-dps-df-' + (web ? 'dataintegration-web' : 'frame');
@@ -65,26 +70,26 @@ function fixture(t, { web = false, stopped = false, entries } = {}) {
   const f = { root, home, live, request, detail, calls: [], pid: web || stopped ? null : '123', failures: 0,
     file: join(live, file), input: join(root, 'request.json'), plan: join(root, 'plan.json'), rows: [detail] };
   f.checkVersion = expected => assert.deepEqual(fs.readFileSync(f.file), Buffer.from(expected === 'old' ? oldData : newData));
-  const service = {
-    inspect: () => f.pid, process: () => f.pid,
-    stop(pid) { assert.equal(pid, f.pid); f.calls.push('stop'); f.pid = null; },
-    start() { f.calls.push('start'); f.pid = '456'; },
-    health(running) {
-      f.calls.push('health');
-      if (f.failures-- > 0) throw new Error('模拟健康检查失败');
-      assert.equal(!!f.pid, running);
-      return { running };
-    },
-  };
-  t.mock.method(globalThis, 'fetch', async url => {
-    assert.equal(url, detail.build_pkg_url);
-    f.calls.push('download');
-    await f.onDownload?.();
-    return new Response(zip);
+  t.mock.method(globalThis, 'fetch', async () => { f.calls.push('download'); return new Response(zip); });
+  const server = createServer(async (req, res) => {
+    const range = req.headers.range;
+    f.ranges.push(range);
+    if (f.ranges.length === 1) {
+      f.calls.push('download');
+      await f.onDownload?.();
+    }
+    if (f.stall) return;
+    if (!range || f.ignoreRange) return res.end(zip);
+    const [start, end] = range.slice(6).split('-').map(Number);
+    res.writeHead(206, { 'Content-Range': 'bytes ' + (f.badRange ? start + 1 : start) + '-' + end + '/' + zip.length });
+    res.end(zip.subarray(start, end + 1));
   });
-  // SCP 只复制到当前测试的隔离目录，禁止使用系统 SSH 或 SCP。
-  const upload = join(root, 'upload');
-  const remote = async msg => {
+  f.ranges = [];
+  const ready = new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const upload = join(root, '.wxp-upload-test01');
+  for (const file of ['startup.sh', 'stop.sh', 'run.sh']) fs.writeFileSync(join(home, file), '');
+  const send = async msg => {
     if (msg.action === 'prepare-upload') {
       fs.mkdirSync(upload);
       return { upload: '/winning/app/.wxp-upload-test01' };
@@ -94,8 +99,35 @@ function fixture(t, { web = false, stopped = false, entries } = {}) {
       return { cleaned: true };
     }
     if (msg.upload) msg.upload = upload;
-    return execute(msg, { root, makeService: () => service });
+    if (msg.url) {
+      await ready;
+      msg.url = 'http://127.0.0.1:' + server.address().port + '/archive';
+    }
+    // 运行实际 SSH 载荷，仅隔离应用根目录和启停、健康检查。关闭代理，制品只来自回环地址。
+    const mocks = `
+root=$TEST_ROOT
+ss_bin=ss
+fake_pid=${f.pid || ''}
+running() { pid=$fake_pid; }
+stop_service() { echo stop >> "$root/calls"; fake_pid=''; }
+start_service() { echo start >> "$root/calls"; fake_pid=456; }
+health() {
+  echo health >> "$root/calls"
+  if (( $(grep -c health "$root/calls") <= ${f.failures} )); then fail '模拟健康检查失败'; fi
+  health_json='{"ok":true}'
+}
+main </dev/null`;
+    const script = remoteScript(msg).replace('main </dev/null', f.native ? 'root=$TEST_ROOT\nmain </dev/null' : mocks);
+    const result = await bash(script, root);
+    const log = join(root, 'calls');
+    if (fs.existsSync(log)) {
+      f.calls.push(...fs.readFileSync(log, 'utf8').trim().split('\n'));
+      fs.unlinkSync(log);
+    }
+    if (result.status === 'BLOCKED') throw new Error(result.error);
+    return result;
   };
+  const remote = msg => orchestrate(msg, send);
   const copy = dir => {
     f.calls.push('scp');
     fs.copyFileSync(join(dir, 'artifact.zip'), join(upload, 'artifact.zip'));
@@ -110,16 +142,35 @@ function fixture(t, { web = false, stopped = false, entries } = {}) {
   return f;
 }
 
+function bash(script, root) {
+  return new Promise((resolve, reject) => {
+    const child = execFile('bash', ['-s'], {
+      env: { PATH: '/usr/bin:/bin', TEST_ROOT: root, NO_PROXY: '*' }, timeout: 20000,
+    }, (error, stdout, stderr) => {
+      if (error) return reject(error);
+      try { resolve(JSON.parse(stdout)); }
+      catch { reject(new Error(stderr + ' invalid output ' + stdout)); }
+    });
+    child.stdin.on('error', reject);
+    child.stdin.end(script);
+  });
+}
+
 test('前端静态资源即使 HTTP 200 也需与本地文件一致', async t => {
-  const live = fs.mkdtempSync(join(tmpdir(), 'wxp-site-'));
-  t.after(() => fs.rmSync(live, { recursive: true }));
-  fs.writeFileSync(join(live, 'index.html'), 'home');
-  fs.writeFileSync(join(live, 'app.js'), 'script');
-  let fallback = true;
-  t.mock.method(globalThis, 'fetch', async url => new Response(url.endsWith('.js') && !fallback ? 'script' : 'home'));
-  await assert.rejects(checkSite(live, 'webui-integration'), /不一致/);
-  fallback = false;
-  assert.equal(await checkSite(live, 'webui-integration'), 2);
+  const f = fixture(t, { web: true });
+  fs.writeFileSync(join(f.live, 'app.js'), 'script');
+  const source = fs.readFileSync(new URL('../skills/wxp-deploy/scripts/remote.sh', import.meta.url), 'utf8');
+  const checked = await bash(source + `
+shopt -s globstar nullglob
+dir=$TEST_ROOT web=webui-integration live=$TEST_ROOT/html/webui-integration
+curl() { cp "$live/$asset" "$dir/http"; printf 200; }
+asset=index.html
+if check_site; then exit 1; fi
+curl() { local url=${'$'}{!#}; cp "$live/${'$'}{url##*/}" "$dir/http"; printf 200; }
+check_site
+echo "$checked"
+`, f.root);
+  assert.equal(checked, 2);
 });
 
 test('受管部署角色独立于构建、Squad 和 Autopilot', () => {
@@ -141,7 +192,7 @@ for (const bad of [true, false]) {
     const result = await f.apply();
     assert.equal(result.status, bad ? 'FAILED' : 'SUCCEEDED', JSON.stringify(result));
     assert.deepEqual(f.calls, bad ? ['download', 'scp'] : ['download', 'scp', 'stop', 'start', 'health']);
-    assert.equal(fs.existsSync(join(f.root, 'upload')), false);
+    assert.equal(fs.existsSync(join(f.root, '.wxp-upload-test01')), false);
   });
 }
 
@@ -292,3 +343,110 @@ for (const [label, entries] of [
     f.checkVersion('old');
   });
 }
+
+test('DF-基础框架预演识别 -server 主包，检查实际 ss 和文件指纹，不下载或切换', async t => {
+  const f = fixture(t, { stopped: true });
+  f.native = true;
+  const main = 'winning-dps-df-frame-server-1.0.1-SNAPSHOT.jar';
+  const path = join(f.live, main);
+  fs.renameSync(f.file, path);
+  const stat = fs.statSync(path);
+  const hash = createHash('sha256').update(JSON.stringify([main, stat.size, stat.mode])).update(fs.readFileSync(path)).digest('hex');
+  const plan = await f.preview();
+  assert.equal(plan.before.mainFile, main);
+  assert.equal(plan.before.fingerprint, hash);
+  assert.equal(plan.before.pid, null);
+  assert.deepEqual(f.ranges, []);
+  assert.deepEqual(f.calls, []);
+  assert.ok(!fs.existsSync(join(f.root, '.deploy')));
+  fs.writeFileSync(f.file, 'ambiguous');
+  await assert.rejects(f.preview(), /唯一识别/);
+});
+
+test('ss 不可执行或端口属于其他进程时拒绝判为停机', async () => {
+  const source = fs.readFileSync(new URL('../skills/wxp-deploy/scripts/remote.sh', import.meta.url), 'utf8');
+  assert.equal(await bash(source + `
+home=/test/instance port=51980 ss_bin=false
+if running strict; then exit 1; fi
+ss_bin=mock_ss
+mock_ss() { echo 'LISTEN pid=345,'; }
+if running strict; then exit 1; fi
+echo true
+`, '/tmp'), true);
+});
+
+test('分段按字节顺序组装，识别新包 -server；参数不执行 shell 语句', async t => {
+  const f = fixture(t, { entries: [['outer/boot/frame-server.jar', archive([['a', '1']])]] });
+  f.request.branch = f.detail.commit_branch = "dev'$(exit 1)'";
+  const { parts, limit, info } = await f.preview();
+  assert.equal(parts, 4);
+  assert.equal(limit, 7200);
+  assert.equal((await f.apply()).status, 'SUCCEEDED');
+  assert.equal(f.ranges.shift(), 'bytes=0-0');
+  const offsets = Array.from({ length: 5 }, (_, i) => Math.floor(info.size * i / 4));
+  assert.deepEqual(f.ranges.sort(), offsets.slice(1).map((n, i) => 'bytes=' + offsets[i] + '-' + (n - 1)).sort());
+});
+
+test('忽略 Range 时回退一次完整下载', async t => {
+  const f = fixture(t);
+  f.ignoreRange = true;
+  await f.preview();
+  assert.equal((await f.apply()).status, 'SUCCEEDED');
+  assert.deepEqual(f.ranges, ['bytes=0-0', undefined]);
+});
+
+test('错误 Content-Range 在切换前拦截', async t => {
+  const f = fixture(t);
+  f.badRange = true;
+  await f.preview();
+  assert.match((await f.apply()).error, /Content-Range/);
+  assert.deepEqual(f.calls, ['download']);
+  f.checkVersion('old');
+});
+
+test('下载配置有界，预演后变化须重新核对', async t => {
+  const f = fixture(t);
+  process.env.WXP_DOWNLOAD_PARTS = '17';
+  process.env.WXP_DOWNLOAD_TIMEOUT_SECONDS = '5400';
+  await assert.rejects(f.preview(), /WXP_DOWNLOAD_PARTS/);
+  process.env.WXP_DOWNLOAD_PARTS = '1';
+  const plan = await f.preview();
+  assert.equal(plan.limit, 5400);
+  assert.equal(plan.parts, 1);
+  process.env.WXP_DOWNLOAD_TIMEOUT_SECONDS = '7200';
+  await assert.rejects(f.apply(), /预演/);
+  assert.deepEqual(f.calls, []);
+});
+
+test('部署查询只用本地会话文件，密钥和 URL 不进入预演与 SSH', async t => {
+  const f = fixture(t);
+  const file = join(f.root, 'session');
+  process.env.WXP_TENANTSESSION = '';
+  process.env.WXP_TENANTSESSION_FILE = file;
+  fs.writeFileSync(file, 'private-key\r\n');
+  fs.writeFileSync(f.input, JSON.stringify(f.request));
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    assert.equal(options.headers.Cookie, 'TENANTSESSION=private-key');
+    return Response.json({ success: true, code: 20000, data: [f.detail] });
+  });
+  const plan = await run(['plan', f.input, f.plan], async msg => {
+    assert.doesNotMatch(remoteScript(msg), /private-key|token=secret/);
+    return { status: 'READY' };
+  });
+  assert.doesNotMatch(JSON.stringify(plan), /private-key|token=secret/);
+  fs.writeFileSync(file, 'bad;key');
+  await assert.rejects(run(['artifact', f.input]), /WXP_TENANTSESSION/);
+});
+
+test('单连接停滞时遵守下载时限，服务保持原状', async t => {
+  const f = fixture(t);
+  process.env.WXP_DOWNLOAD_PARTS = '1';
+  process.env.WXP_DOWNLOAD_TIMEOUT_SECONDS = '1';
+  f.stall = true;
+  await f.preview();
+  const result = await f.apply();
+  assert.equal(result.status, 'FAILED');
+  assert.match(result.error, /超时/);
+  assert.deepEqual(f.calls, ['download']);
+  f.checkVersion('old');
+});

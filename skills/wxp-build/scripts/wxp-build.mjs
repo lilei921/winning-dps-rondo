@@ -1,3 +1,4 @@
+import { isAbsolute } from 'node:path';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { pathToFileURL } from 'node:url';
@@ -7,7 +8,22 @@ const product = '/api/v1/pub/product/';
 const build = '/api/v1/ops/productbuild/';
 const logs = '/api/v1/ops/productbuildlog/';
 const host = process.env.WXP_API_HOST || 'https://wxpcpp.winning.com.cn:2443';
-const session = process.env.WXP_TENANTSESSION;
+
+// 两个 Skill 独立分发。只读 Runtime 配置，不接受请求中的密钥或文件路径。
+function tenantSession() {
+  let key = process.env.WXP_TENANTSESSION;
+  const file = process.env.WXP_TENANTSESSION_FILE;
+  if (!key && file) {
+    check(isAbsolute(file), 'WXP_TENANTSESSION_FILE 必须是绝对路径');
+    try {
+      key = readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replace(/\r?\n$/, '');
+    } catch {
+      throw new Error('无法读取 WXP_TENANTSESSION_FILE，请检查 Runtime 权限');
+    }
+  }
+  check(key && !/[^!-~]|;/.test(key), '请配置有效的 WXP_TENANTSESSION 或 WXP_TENANTSESSION_FILE');
+  return key;
+}
 
 function check(ok, message) {
   if (!ok) throw new Error(message);
@@ -18,7 +34,7 @@ const save = (file, data) => writeFileSync(file, JSON.stringify(data, null, 2), 
 
 // 地址只取自运行环境。禁止跟随重定向，避免携带 Cookie 跳往其他站点或重放提交。
 async function post(path, body) {
-  check(present(session) && !/[^!-~]|;/.test(session), '请在 Runtime 配置有效的 WXP_TENANTSESSION');
+  const session = tenantSession();
   const url = new URL(host);
   check(url.protocol === 'https:' && url.href === url.origin + '/', 'WXP_API_HOST 必须是 HTTPS 源');
   const response = await fetch(url.origin + path, {

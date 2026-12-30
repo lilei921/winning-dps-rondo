@@ -10,6 +10,6 @@
 
 ## 运行条件
 
-按 [受管资产发布流程](../../skills/README.md) 供给 Agent 并同步 Skill 及脚本。Runtime 需安装 Node.js 20+，通过安全环境变量注入有权限的 `WXP_TENANTSESSION`。可配置 `WXP_API_HOST`（可信 HTTPS 源）和 `WXP_BUILD_CREATOR`（密钥对应的历史记录 `create_by`，用于排除其他人的构建）。不要把密钥放进评论、配置清单或脚本。仅对本机 wxp-mcp 的配置不会自动传给 Agent。
+按 [受管资产发布流程](../../skills/README.md) 供给 Agent 并同步 Skill 及脚本。Runtime 需安装 Node.js 20+，按 [会话配置](../../skills/wxp-build/SKILL.md#会话配置) 注入 `WXP_TENANTSESSION`，或设置 `WXP_TENANTSESSION_FILE` 指向受控密钥文件。可配置 `WXP_API_HOST`（可信 HTTPS 源）和 `WXP_BUILD_CREATOR`（密钥对应的历史记录 `create_by`，用于排除其他人的构建）。不要把密钥放进评论、配置清单或脚本。仅对本机 wxp-mcp 的配置不会自动传给 Agent。
 
 当前按整包页面已知参数提交，一次一个应用，可选择多个模块，未选租户，不生成轻量包。不支持切换源码分支、指定租户、组合应用包、下载或部署。真实写权限及多模块、指定迭代的服务端行为需在目标环境验证。离线测试在仓库根目录执行 `node --test validation/wxp-build.test.mjs`。

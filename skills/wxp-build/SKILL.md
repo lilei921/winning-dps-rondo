@@ -7,6 +7,10 @@ description: 在收到明确的 WxP 工程打包请求时，预览整包构建�
 
 使用本 Skill 附带的 [执行脚本](scripts/wxp-build.mjs)，下文 `<script>` 替换为其绝对路径。在同一 Task 工作目录运行 Node.js 20+，不要在业务仓库或 Skill 目录保存运行文件。仅使用 Runtime 配置的 WxP 环境和密钥。缺少脚本、认证或权限时报告阻塞，不从评论取凭据或主机地址。
 
+## 会话配置
+
+优先读取非空环境变量 `WXP_TENANTSESSION`，否则读取 `WXP_TENANTSESSION_FILE` 指向的仓库外密钥文件（绝对路径、UTF-8 单行原始值、限运行账户读取）。两者选一即可。每次接口请求都会重新读取。不要把会话写入命令、请求 JSON、计划、回执或评论。可通过 `WXP_API_HOST` 指定受信的 HTTPS 源。
+
 ## 清单发现
 
 清单通过内部接口实时查询，不把应用、版本或构建工具名称静态固化到 Skill。将 `productName` 写入 UTF-8 JSON 后执行 `node "<script>" catalog request.json`，只读返回产品的版本清单；增加 `version` 后，同时返回该版本的应用和默认构建工具。需要按迭代查看应用时再增加 `iteration`，未选迭代填字符串 `"-1"`，不能只提供迭代。
