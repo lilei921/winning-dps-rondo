@@ -10,7 +10,10 @@
     "pull-request": "1cbb0636-44cf-4a83-a401-199410075de5",
     "requirement-analysis": "8f4b09c3-2b46-42bd-98ea-1ce2ab6c1a21",
     "spec-preparation": "9258f32a-3351-4c4f-b39f-a4a1d2ec77c6",
-    "workitem-finalize": "f85e7556-2a57-4a7d-8a14-b7f0ae984558"
+    "ssh-deploy": "3485dc06-9321-4161-9ada-5a211da9a9ba",
+    "workitem-finalize": "f85e7556-2a57-4a7d-8a14-b7f0ae984558",
+    "wxp-build": "1625b6f7-940a-4ff3-9e98-dea75fa557e8",
+    "wxp-deploy": "a110810f-1371-481b-a9a7-ed8cafe3d1cd"
   },
   "delivery_squad_id": "03665e95-a7bd-48f0-afe3-c0860ebac5fc",
   "project": "68b81377-601e-4d6c-84fd-122c05f0308f",
