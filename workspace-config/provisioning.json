@@ -25,7 +25,8 @@
     "native-workspace",
     "auto-dev",
     "wxp-build",
-    "wxp-deploy"
+    "wxp-deploy",
+    "ssh-deploy"
   ],
   "agents": [
     {
@@ -150,11 +151,13 @@
       "tfs_env": false
     },
     {
-      "dir": "wxp-deploy-agent",
-      "name": "WxP Deploy Agent",
+      "dir": "deploy-agent",
+      "name": "Deploy Agent",
+      "previous_name": "WxP Deploy Agent",
       "visibility": "workspace",
       "skills": [
-        "wxp-deploy"
+        "wxp-deploy",
+        "ssh-deploy"
       ],
       "tfs_env": false
     },

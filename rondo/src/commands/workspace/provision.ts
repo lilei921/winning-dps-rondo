@@ -66,7 +66,7 @@ function initRoots(): void {
   SQUAD_INSTRUCTIONS = join(REPO_ROOT, "squads", "squad-instructions.md");
 }
 
-interface ManifestAgent extends McpAgent { dir: string; name: string; visibility?: string; skills?: string[]; }
+interface ManifestAgent extends McpAgent { dir: string; name: string; previous_name?: string; visibility?: string; skills?: string[]; }
 interface ManifestAutopilot { title: string; agent: string; mode: string; prompt_file: string; }
 interface Manifest extends McpManifest {
   managed_skills: string[];
@@ -242,6 +242,10 @@ function main(rawArgs: string[]): number {
     const problems: string[] = [];
     for (const a of manifest.agents) {
       const dir = join(AGENTS_ROOT, a.dir);
+      if (a.previous_name && manifest.agents.some(other => other.name === a.previous_name ||
+          (other !== a && other.previous_name === a.previous_name))) {
+        problems.push(`agent 旧名冲突: ${a.previous_name}`);
+      }
       if (!existsSync(join(dir, "instructions.md"))) problems.push(`agent ${a.dir} 缺 instructions.md`);
       if (!existsSync(join(dir, "description.md"))) problems.push(`agent ${a.dir} 缺 description.md`);
       for (const s of a.skills ?? []) if (!repoSkills.includes(s)) problems.push(`agent ${a.dir} 绑定的 Skill ${s} 不在 managed_skills 受管清单`);
@@ -436,6 +440,12 @@ function main(rawArgs: string[]): number {
     if (!Array.isArray(remoteAgents) || remoteAgents.some(a => !a?.id || !a?.name)
         || new Set(remoteAgents.map(a => a.name)).size !== remoteAgents.length) throw new UnknownError("Agent 清单非法或重名，禁止供给绑定");
     const agentByName = new Map(remoteAgents.map((a) => [a.name, a]));
+    // 已存在旧名时原地更新，保留 Agent ID、历史和运行环境。两者同时存在时不能猜测归属。
+    for (const a of manifest.agents) {
+      if (!a.previous_name || !agentByName.has(a.previous_name)) continue;
+      if (agentByName.has(a.name)) throw new UnknownError(`Agent 新旧名称同时存在: ${a.name} / ${a.previous_name}，请先核实归属`);
+      agentByName.set(a.name, agentByName.get(a.previous_name)!);
+    }
     const agentIds: Record<string, string> = {};
     for (const a of manifest.agents) {
       const instr = readText(join(AGENTS_ROOT, a.dir, "instructions.md"), `agent ${a.dir} instructions`);
@@ -464,6 +474,7 @@ function main(rawArgs: string[]): number {
       }
       agentIds[a.name] = hit.id;
       const drift: string[] = [];
+      if (hit.name !== a.name) drift.push("name");
       if (!sameText(hit.instructions ?? "", instr)) drift.push("instructions");
       if ((hit.description ?? "") !== desc) drift.push("description");
       if (hit.visibility !== wantVisibility) drift.push("visibility");
@@ -472,6 +483,7 @@ function main(rawArgs: string[]): number {
           updated.push(`agent/${a.name} (${drift.join(",")})`);
         } else {
           const cmd = [...MC, "agent", "update", ...WS, hit.id, "--output", "json"];
+          if (drift.includes("name")) cmd.push("--name", a.name);
           if (drift.includes("instructions")) cmd.push("--instructions", instr);
           if (drift.includes("description")) cmd.push("--description", desc);
           if (drift.includes("visibility")) cmd.push("--visibility", wantVisibility);
@@ -490,7 +502,7 @@ function main(rawArgs: string[]): number {
       }
       if (drift.length === 0 && JSON.stringify(hasSkills) === JSON.stringify(wantSkills)) unchanged.push(`agent/${a.name}`);
     }
-    const manifestAgentNames = new Set(manifest.agents.map((a) => a.name));
+    const manifestAgentNames = new Set(manifest.agents.flatMap(a => [a.name, a.previous_name]));
     for (const ra of remoteAgents) if (!manifestAgentNames.has(ra.name)) unmanaged.push(`agent/${ra.name}`);
     reconcileMcpBindings(manifest.agents, agentIds, mcpSpecs, mcpDeps);
 

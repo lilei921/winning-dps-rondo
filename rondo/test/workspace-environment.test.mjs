@@ -21,6 +21,7 @@ function fixture(t, scenario = "normal", extraEnv = {}) {
   const branchScenario = ["branch", "group", "native-branch"].includes(scenario);
   const preparation = "native-workspace";
   const agents = [{ dir: "analyst", name: "Workitem Analyst", skills: ["spec-preparation", ...(branchScenario ? [preparation] : [])] }];
+  if (scenario.startsWith("rename")) agents[0].previous_name = "Legacy Analyst";
   if (["branch", "native-branch"].includes(scenario)) agents.push(
     { dir: "engineer", name: "Engineer", skills: [preparation] },
     { dir: "delivery-lead", name: "Delivery Lead", skills: [] },
@@ -103,9 +104,15 @@ else if(key==='skill files') {
 else if(key==='agent list') {
   const preparation=['branch','group','native-branch'].includes(process.env.MC_SCENARIO)?[{name:'native-workspace'}]:[];
   out=[{id:'agent-1',name:'Workitem Analyst',instructions:'instructions',description:'description',visibility:'workspace',skills:[{name:'spec-preparation'},...preparation]}];
+  if(process.env.MC_SCENARIO==='rename' && !fs.existsSync(process.env.MC_TRACE+'.renamed')) out[0].name='Legacy Analyst';
+  if(process.env.MC_SCENARIO==='rename-conflict') out.push({...out[0],id:'agent-old',name:'Legacy Analyst'});
   if(process.env.MC_SCENARIO==='sync-project') out.push({...out[0],id:'sync-agent',name:'TFS Sync Agent',skills:[]});
   if(fs.existsSync(process.env.MC_TRACE+'.agent-2')) out.push({...out[0],id:'agent-2',name:'Engineer',skills:preparation});
   if(['branch','native-branch'].includes(process.env.MC_SCENARIO)) out.push({...out[0],id:'agent-3',name:'Delivery Lead',skills:[]});
+}
+else if(key==='agent update' && process.env.MC_SCENARIO==='rename') {
+  if(!args.includes('agent-1') || args[args.indexOf('--name')+1]!=='Workitem Analyst') throw new Error('wrong rename');
+  fs.writeFileSync(process.env.MC_TRACE+'.renamed','yes'); out={id:'agent-1'};
 }
 else if(key==='agent create') {
   const env=args.includes('--custom-env')?JSON.parse(args[args.indexOf('--custom-env')+1]):{};
@@ -147,6 +154,28 @@ console.log(JSON.stringify(out));
   const calls = () => existsSync(trace) ? readFileSync(trace, "utf8").trim().split("\n").map(JSON.parse) : [];
   return { overlay, run, calls, write, shared, trace };
 }
+
+test("供给按旧名原位迁移 Agent，预演无写入且二次执行幂等", t => {
+  const f = fixture(t, "rename");
+  const run = (...args) => f.run("workspace", "provision", "--workspace", "pilot", "--skip-workflow", ...args);
+  const preview = run("--dry-run");
+  assert.equal(preview.code, 0, preview.stderr);
+  assert.ok(preview.body.updated.includes("agent/Workitem Analyst (name)"));
+  assert.ok(!existsSync(f.trace + ".renamed"));
+  for (let i = 0; i < 2; i++) {
+    const result = run();
+    assert.equal(result.code, 0, result.stderr);
+  }
+  assert.equal(f.calls().filter(args => args.includes("agent") && args.includes("update")).length, 1);
+  assert.ok(!f.calls().some(args => args.includes("agent") && args.includes("create")));
+});
+
+test("供给发现新旧 Agent 共存时阻断，不创建或覆盖", t => {
+  const f = fixture(t, "rename-conflict");
+  const result = f.run("workspace", "provision", "--workspace", "pilot", "--skip-workflow");
+  assert.equal(result.code, 3);
+  assert.ok(!f.calls().some(args => args.includes("agent") && (args.includes("create") || args.includes("update"))));
+});
 
 test("根目录供给按分组选择 Project 且不改写 manifest", t => {
   const f = fixture(t, "group");

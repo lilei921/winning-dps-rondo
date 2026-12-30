@@ -1,281 +1,180 @@
-import { createWriteStream, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { execFileSync, spawn } from 'node:child_process';
-import { join, isAbsolute } from 'node:path';
-import { tmpdir } from 'node:os';
-import { pipeline } from 'node:stream/promises';
-import { createHash } from 'node:crypto';
-import { isDeepStrictEqual } from 'node:util';
+import { readFileSync } from 'node:fs';
+import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-// 仅接受登记的测试实例。工单、构建响应和预演文件都不能指定 SSH 主机或部署路径。
-const host = 'winning@172.17.1.96';
-const options = ['-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
-  '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=20', '-o', 'ServerAliveCountMax=3'];
-const origins = ['http://172.16.7.77:18081', 'http://172.16.0.198:2200'];
-// Bash ERE，模块独立登记。仅允许完整主包名，可带数字开头的版本。
-const jars = {
-  frame: '^(winning-dps-df-)?frame(-server)?(-[0-9][a-zA-Z0-9._-]*)?[.]jar$',
-  dataintegration: '^(winning-dps-df-)?dataintegration(-server)?(-[0-9][a-zA-Z0-9._-]*)?[.]jar$',
-};
-const targets = {
-  'frame-51980': { module: 'winning-dps-df-frame', jar: jars.frame, port: 51980 },
-  'dataintegration-6810': { module: 'winning-dps-df-dataintegration', jar: jars.dataintegration, port: 6810 },
-  'dataintegration-6820': { module: 'winning-dps-df-dataintegration', jar: jars.dataintegration, port: 6820 },
-  'dataintegration-web': { module: 'winning-dps-df-dataintegration-web', web: 'webui-integration' },
-};
+// 两个 Skill 由同一 Agent 绑定。独立安装目录由 Runtime 指定，不从工单读取可执行路径。
+const dir = process.env.DEPLOY_SSH_DIR;
+if (dir && !isAbsolute(dir)) throw new Error('DEPLOY_SSH_DIR 必须为已安装 ssh-deploy 的绝对路径');
+const common = dir ? pathToFileURL(join(dir, 'scripts', 'ssh-deploy.mjs')) : new URL('../../ssh-deploy/scripts/ssh-deploy.mjs', import.meta.url);
+const { main, Unavailable } = await import(common.href);
 
-// 两个 Skill 独立分发。只读 Runtime 配置，不接受请求中的密钥或文件路径。
-function tenantSession() {
-  let key = process.env.WXP_TENANTSESSION;
-  const file = process.env.WXP_TENANTSESSION_FILE;
-  if (!key && file) {
-    check(isAbsolute(file), 'WXP_TENANTSESSION_FILE 必须是绝对路径');
-    try {
-      key = readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replace(/\r?\n$/, '');
-    } catch {
-      throw new Error('无法读取 WXP_TENANTSESSION_FILE，请检查 Runtime 权限');
-    }
+const base = 'http://172.16.7.77:8089';
+const ms = '/cop/msops/';
+const host = '172.17.1.96';
+const validId = value => typeof value === 'string' && /^[a-f0-9]{32}$/i.test(value);
+
+function check(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function cookie() {
+  let value = process.env.WXP_COOKIE;
+  if (!value && process.env.WXP_COOKIE_FILE) {
+    check(isAbsolute(process.env.WXP_COOKIE_FILE), 'WXP_COOKIE_FILE 必须是绝对路径');
+    try { value = readFileSync(process.env.WXP_COOKIE_FILE, 'utf8').replace(/^\uFEFF/, '').replace(/\r?\n$/, ''); }
+    catch { throw new Unavailable('无法读取运维会话文件'); }
   }
-  check(key && !/[^!-~]|;/.test(key), '请配置有效的 WXP_TENANTSESSION 或 WXP_TENANTSESSION_FILE');
-  return key;
+  if (!value?.trim()) throw new Unavailable('未配置 WxP 运维会话');
+  check(!/[^ -~]/.test(value) && value.includes('='), '运维 Cookie 格式无效');
+  return value;
 }
 
-function check(ok, message) {
-  if (!ok) throw new Error(message);
-}
-
-function targetFor(name) {
-  check(typeof name === 'string' && Object.hasOwn(targets, name), '目标未登记，请核对 96 实例');
-  return { ...targets[name], name, environment: '96', keep: 3 };
-}
-
-function deploymentId(target, requestId) {
-  check(typeof requestId === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(requestId), '请提供原评论 ID');
-  return target.name + '.' + requestId;
-}
-
-async function queryDetail(buildLogId) {
-  const key = tenantSession();
-  const url = new URL(process.env.WXP_API_HOST || 'https://wxpcpp.winning.com.cn:2443');
-  check(url.protocol === 'https:' && url.href === url.origin + '/', 'WXP_API_HOST 应为受信的 HTTPS 源');
-  const response = await fetch(url.origin + '/api/v1/ops/productbuildlog/queryBuildDetailLog', {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20000),
-    headers: { Cookie: 'TENANTSESSION=' + key, Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ buildLogId }),
-  });
-  check(response.ok, 'WxP 查询失败 HTTP ' + response.status);
-  const data = await response.json().catch(() => null);
-  check(data?.success === true && data.code === 20000 && Array.isArray(data.data),
-    'WxP 构建明细不可用，请检查认证与权限');
-  return data.data;
-}
-
-// 两个 Skill 独立分发。部署只读指定历史，不依赖构建脚本或评论中的下载地址。
-async function artifact(input, target, query) {
-  const { buildLogId, branch, commit } = input;
-  check(typeof buildLogId === 'string' && /^[a-f0-9]{32}$/i.test(buildLogId) &&
-    typeof branch === 'string' && branch.trim() && typeof commit === 'string' && /^[a-f0-9]{40}$/i.test(commit),
-    '需要明确的构建历史 ID、分支和完整 Commit');
-  const rows = await query(buildLogId);
-  const matches = rows.filter(d => d.sub_app_name === target.module);
-  check(matches.length === 1, '目标模块缺失或明细不唯一');
-  const d = matches[0];
-  check(d.product_version_buildlog_id === buildLogId && d.commit_branch === branch && d.commit_id === commit,
-    '历史 ID、分支或 Commit 不匹配');
-  check(String(d.build_status) === '1', '仅允许成功明细，跳过或复用时请指定原始成功历史');
-  const name = d.build_pkg_Name;
-  const size = Number(d.build_pkg_size);
-  check(typeof name === 'string' && name.startsWith(target.module + '-') &&
-    /^\d{14}\.zip$/.test(name.slice(target.module.length + 1)) &&
-    Number.isSafeInteger(size) && size > 0, '制品名称或字节数异常');
-  const url = URL.canParse(d.build_pkg_url) && new URL(d.build_pkg_url);
-  check(url && !/[\\"]/.test(url.href) && origins.includes(url.origin) && !url.username && !url.password &&
-    url.pathname.startsWith('/release/') && url.pathname.endsWith('/' + name), '制品地址缺失或不在登记范围');
-  const checksums = {};
-  for (const [algo, keys, length] of [
-    ['sha256', ['build_pkg_sha256', 'sha256Sum', 'sha256'], 64],
-    ['md5', ['build_pkg_md5', 'md5'], 32],
-  ]) {
-    for (const key of keys) {
-      const value = d[key];
-      if (value == null || value === '' || value === 'null') continue;
-      check(typeof value === 'string' && /^[a-f0-9]+$/i.test(value) && value.length === length &&
-        (!checksums[algo] || checksums[algo] === value.toLowerCase()), '校验值无效或冲突');
-      checksums[algo] = value.toLowerCase();
-    }
+// Cookie 只发往登记的同源站点。只有只读请求的明确不可用错误允许自动降级。
+async function api(path, body) {
+  check((process.env.WXP_BASE_URL || base).replace(/\/$/, '') === base, '运维站点不在 96 白名单');
+  const key = cookie();
+  const write = path === 'deploySelectedPackage';
+  const url = base + (path === 'env' ? '/api/v1/cop/portal/getEnvList' : ms + path);
+  let response;
+  try {
+    response = await fetch(url, {
+      method: body ? 'POST' : 'GET', redirect: 'manual', signal: AbortSignal.timeout(20000),
+      headers: { Cookie: key, Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: body && JSON.stringify(body),
+    });
+  } catch {
+    if (!write) throw new Unavailable('运维平台只读请求不可达');
+    throw new Error('部署提交响应未知');
   }
-  return { url: url.href, info: { buildLogId, buildId: d.build_id ?? null, module: target.module, branch, commit, name, size, checksums } };
-}
-
-// 参数仅经 SSH stdin 传递。使用单引号字面量，禁止 eval 或把 URL 放进命令行。
-export function remoteScript(message) {
-  const { action, target, id, info, before, original, upload, url, current, prior } = message;
-  const fields = {
-    action, id, original, upload, url, target: target.name, module: target.module, port: target.port,
-    web: target.web, jar_pattern: target.jar, keep: target.keep, size: info?.size,
-    sha: info?.checksums.sha256, md5: info?.checksums.md5, parts: message.parts, limit: message.limit,
-    expected: JSON.stringify(before ?? null), current_json: JSON.stringify(current ?? null),
-    previous: current?.id, old_hash: current?.fingerprint, rollback_hash: prior?.before?.fingerprint,
-    artifact: JSON.stringify(info ?? prior?.previousArtifact ?? null),
-    old_artifact: JSON.stringify(current?.artifact ?? null),
-  };
-  const source = readFileSync(new URL('./remote.sh', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  const assignments = Object.entries(fields).map(([key, value]) =>
-    key + "='" + String(value ?? '').replaceAll("'", "'\\''") + "'").join('\n');
-  return source + '\n' + assignments + '\nmain </dev/null\n';
-}
-
-// JSON 解析留在本地。远端持锁后再逐字节复核 current.json，防止两次 SSH 之间发生变更。
-export async function orchestrate(message, send = ssh) {
-  const { action, target, id, original } = message;
-  if (!['plan', 'apply', 'rollback'].includes(action)) return send(message);
-  const metadata = await send({ action: 'metadata', target, id, original });
-  check(metadata.status !== 'BLOCKED', metadata.error);
-  const { current, prior } = metadata;
-  if (current !== null) {
-    check(typeof current?.id === 'string' && current.id.startsWith(target.name + '.') &&
-      /^[\w-]+\.[\w-]+$/.test(current.id) && /^[0-9a-f]{64}$/.test(current.fingerprint), '当前部署记录异常');
+  const login = response.headers.get('location');
+  if (!write && (response.status === 401 || (response.status === 302 &&
+    [base + '/cluster/action/login/login', '/cluster/action/login/login'].includes(login)))) {
+    throw new Unavailable('运维会话过期');
   }
-  if (action === 'rollback') {
-    check(current?.id === original, '已有新版本或当前文件已变化，拒绝回滚');
-    check(prior?.status === 'SUCCEEDED' && prior.action === 'apply' && prior.id === original &&
-      prior.target === target.name && /^[0-9a-f]{64}$/.test(prior.before?.fingerprint), '指定备份不可用');
-  }
-  return send({ ...message, current, prior });
+  if (!write && [502, 503, 504].includes(response.status)) throw new Unavailable('运维平台暂不可用');
+  check(response.ok, '运维接口 HTTP ' + response.status + '，禁止切换通道');
+  const result = await response.json().catch(() => null);
+  check(result?.success === true && String(result.code) === '20000' && !result.failed && result.data != null,
+    '运维业务响应异常，请检查权限和参数');
+  return result.data;
 }
 
-function setting(name, fallback, max) {
-  const n = Number(process.env[name] || fallback);
-  check(Number.isInteger(n) && n >= 1 && n <= max, name + ' 超出允许范围 1..' + max);
+async function locate(target) {
+  if (!['frame-51980', 'dataintegration-6810'].includes(target.name)) throw new Unavailable('该目标未开放 WxP 部署');
+  const envs = await api('env');
+  const matches = envs.filter(e => e.code === 'test224' && e.name === 'WiNEX数据平台_DF_应用开发96' && e.type === 'test');
+  check(matches.length === 1 && validId(matches[0].id), '无法唯一确定 96 测试环境');
+  const envId = matches[0].id;
+  // 该站点可能忽略 envId，必须按真实 id_group 反查归属。
+  const inventory = await api('getNodeList', { envId });
+  check(Array.isArray(inventory) && inventory.length > 0, '节点清单为空或异常');
+  const nodes = [];
+  for (const row of inventory) {
+    if (row.nodeip !== host || String(row.portnumber) !== String(target.port)) continue;
+    check(validId(row.id_group), '节点分组缺失');
+    const bound = await api('findEnvByGroup?groupId=' + row.id_group);
+    if (bound.id === envId) nodes.push(row);
+  }
+  if (!nodes.length) throw new Unavailable('当前环境未登记该实例');
+  const n = nodes[0];
+  check(nodes.length === 1 && n.name === target.module && n.code === target.module &&
+    validId(n.id) && typeof n.appid === 'string' && n.appid.trim(), '目标节点不唯一或模块不匹配');
+  const path = await api('getDeployFullAddr', { nodeId: n.id });
+  check(path === '/winning/app/' + target.module + '/1.0.1/' + target.port, '实例目录不匹配');
+  check(n.deploytype, '节点部署类型缺失');
+  if (n.deploytype !== 'ansidepl') throw new Unavailable('此节点部署类型暂不支持');
   return n;
 }
 
-// 即使 OpenSSH 配置了 SendEnv，也不把本地 WxP 会话传给远端。
-function transportEnv() {
-  const env = { ...process.env };
-  delete env.WXP_TENANTSESSION;
-  delete env.WXP_TENANTSESSION_FILE;
-  return env;
+// 不能传默认迭代，也不能直接取第一页最新包。短页后仍可能有数据。
+async function selectPackage(n, { info, url }) {
+  const init = await api('getMiddeplSelectInit', { nodeId: n.id });
+  check(!init.iterationMismatch, '制品迭代与节点不一致');
+  const hits = [];
+  let total;
+  for (let pageIndex = 0; ; pageIndex++) {
+    const page = await api('getPackageListEnhanced', { nodeId: n.id, cloudSelect: false, pageIndex, pageSize: 100 });
+    check(page.appBranch === info.branch && page.pvBranch === 'develop_datafactory', '制品分支不一致');
+    total ??= Number(page.total);
+    check(Number.isSafeInteger(total) && total >= 0 && total <= 10000 && total === Number(page.total) &&
+      Array.isArray(page.list), '制品分页异常或发生变化');
+    hits.push(...page.list.filter(row => row.rname === info.name || row.code === info.name.slice(0, -4)));
+    if ((pageIndex + 1) * 100 >= total) break;
+  }
+  if (!hits.length) throw new Unavailable('本地运维制品列表未找到指定构建');
+  const p = hits[0];
+  check(hits.length === 1 && validId(p.releaseid) && p.rname === info.name &&
+    p.code === info.name.slice(0, -4) && URL.canParse(p.links), '制品缺字段或不唯一');
+  const actual = new URL(p.links), build = new URL(url);
+  check(!actual.username && !actual.password && !actual.hash && actual.origin === build.origin &&
+    actual.pathname === build.pathname, '运维制品地址与构建明细不匹配');
+  const head = await fetch(actual, { method: 'HEAD', redirect: 'error', signal: AbortSignal.timeout(20000) });
+  check(head.status === 200 && Number(head.headers.get('content-length')) === info.size, '制品大小不符或不可访问');
+  return p;
 }
 
-async function ssh(message) {
-  const { action, target } = message;
-  const write = ['apply', 'rollback'].includes(action);
-  const lock = write ? `flock -n -o -E 73 /winning/app/.wxp-${target.name}.lock ` : '';
-  const script = remoteScript(message);
-  const child = spawn('ssh', ['-T', ...options,
-    host, lock + 'bash -s'], { env: transportEnv(), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
-  let stdout = '';
-  child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk; });
-  child.stderr.resume(); // 远端异常栈可能含临时下载地址，不原样写日志。
-  child.stdin.on('error', () => {});
-  const exit = new Promise((resolve, reject) => {
-    child.on('error', () => reject(new Error('无法启动 SSH 客户端')));
-    child.on('close', resolve);
-  });
-  child.stdin.end(script);
-  const code = await exit;
-  check(code !== 73, '实例正在部署或回滚，未执行本次请求');
-  try {
-    if (code === 0) return JSON.parse(stdout);
-  } catch { /* SSH 断开时可能只收到部分输出。 */ }
-  throw new Error('无法确认远端结果，请检查 SSH、Bash 和 flock，写操作只按 ID 续查 ' + message.id);
-}
-
-const read = path => JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
-
-function scp(dir, upload, limit) {
-  execFileSync('scp', [...options, 'artifact.zip', host + ':' + upload + '/artifact.zip'],
-    { cwd: dir, env: transportEnv(), windowsHide: true, stdio: 'ignore', timeout: limit * 1000 });
-}
-
-async function download(url, info, dir, limit) {
-  const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(limit * 1000) });
-  check(response.status === 200 && response.body, '制品下载失败');
-  const body = response.body;
-  const hashes = Object.keys(info.checksums).map(name => [name, createHash(name)]);
-  let size = 0;
-  await pipeline(body, async function* (source) {
-    for await (const chunk of source) {
-      size += chunk.length;
-      check(size <= info.size, '下载内容大于预期');
-      for (const [, hash] of hashes) hash.update(chunk);
-      yield chunk;
+async function logs(n) {
+  const rows = new Map();
+  for (const key of ['getDeployUpgradeLog', 'getOperationLogs']) {
+    const page = await api(key, { nodeId: n.id, page: 0, pageSize: 100,
+      ...(key === 'getDeployUpgradeLog' && { appid: n.appid }) });
+    check(Array.isArray(page.list), '部署日志异常');
+    for (const row of page.list) {
+      if (row.nodeId !== n.id || row.operetaType !== 'deploy') continue;
+      check(validId(row.id), '部署日志标识缺失');
+      if (!rows.has(row.id)) rows.set(row.id, row);
     }
-  }, createWriteStream(join(dir, 'artifact.zip'), { flags: 'wx', mode: 0o600 }));
-  check(size === info.size, '下载字节数不符');
-  for (const [name, hash] of hashes) check(hash.digest('hex') === info.checksums[name], name + ' 校验失败');
+  }
+  return [...rows.values()];
 }
 
-// 显式选择本地中转，不能在 apply 返回不确定时自动换通道重试。
-async function relay(message, remote, copy) {
-  const { target, id, info, url, before } = message;
-  const dir = mkdtempSync(join(tmpdir(), 'wxp-relay-'));
-  let upload, result;
-  try {
-    await download(url, info, dir, message.limit);
-    const prepared = await remote({ action: 'prepare-upload', target, id, info });
-    check(/^\/winning\/app\/\.wxp-upload-[a-zA-Z0-9]{6}$/.test(prepared.upload), '远端临时目录创建失败');
-    upload = prepared.upload;
-    try { await copy(dir, upload, message.limit); } catch { throw new Error('SCP 传输失败，未切换实例'); }
-    result = await remote({ action: 'apply', target, id, info, before, upload, parts: 1, limit: message.limit });
-    return result;
-  } finally {
-    const warnings = [];
-    if (upload) {
-      const cleanup = await remote({ action: 'cleanup-upload', target, id, upload }).catch(() => null);
-      if (!cleanup?.cleaned) warnings.push('远端中转文件待核实');
-    }
-    try { rmSync(dir, { recursive: true, force: true }); }
-    catch { warnings.push('本地中转文件待核实'); }
-    if (result && warnings.length) result.cleanupWarning = [result.cleanupWarning, ...warnings].filter(Boolean).join('，');
-  }
+async function plan(artifact) {
+  const n = await locate(artifact.target);
+  check(Number(n.run_status) === 1 && n.version && validId(n.releaseid), '节点未运行或原版本未知，禁止自动启停');
+  const p = await selectPackage(n, artifact);
+  check(n.version !== p.code && n.releaseid !== p.releaseid, '节点已登记目标制品，禁止重复部署');
+  const iterationId = p.iteration_id || '';
+  const pre = await api('getDeployPrecheck', { nodeId: n.id, version: p.code, iterationId, mode: 'update' });
+  check(pre.jdkCheckPassed === true && pre.needCheckUpdate === true && pre.deployState === 'UPDATEDEPL' &&
+    pre.dbPatch?.total === 0 && !pre.needInstallJdk17, '预检失败或涉及初始部署、JDK、数据库变更');
+  if (pre.useAnsibleDeployMS === false || pre.isWxpCloudServer === true) throw new Unavailable('平台未开放 Ansible 更新');
+  check(pre.useAnsibleDeployMS === true && pre.isWxpCloudServer === false, 'Ansible 预检字段缺失');
+  const history = await logs(n);
+  check(!history.some(r => r.version === p.code && r.operatetime > String(n.deploytime).replace(' ', 'T')),
+    '已有同一制品的未核实部署日志，禁止重发');
+  const snapshot = { nodeId: n.id, groupId: n.id_group, version: n.version, releaseid: n.releaseid,
+    deploytime: n.deploytime, nextRelease: p.releaseid, iterationId, iterationName: p.iteration_name || '',
+    latestDeployId: history[0]?.id ?? null, restart: true };
+  // 下载地址永不写入预演、状态或异常输出。仅使用同一条平台制品行的原始值。
+  const payload = { nodeId: n.id, releaseid: p.releaseid, sourceUrl: p.links, resourceName: p.rname,
+    version: p.code, iterationId, iterationName: snapshot.iterationName, deployState: pre.deployState,
+    selectOnCloud: false, isrestart: true, isAnsibleDeploy: true, confDbUpdate: false };
+  return { snapshot, baseline: history.map(r => r.id), payload };
 }
 
-export async function run(args, remote = orchestrate, query = queryDetail, copy = scp) {
-  const [action, file, extra] = args;
-  const count = { artifact: 2, plan: 3, apply: 2, status: 2, rollback: 3 };
-  check(Object.hasOwn(count, action) && args.length === count[action],
-    '用法 artifact request.json | plan request.json plan.json | apply plan.json | status <部署ID> | rollback <部署ID> <新评论ID>');
-  if (action === 'status' || action === 'rollback') {
-    const [name, key] = file.split('.');
-    const target = targetFor(name);
-    check(deploymentId(target, key) === file, '部署 ID 无效');
-    const id = action === 'rollback' ? deploymentId(target, extra) : file;
-    return remote({ action, target, id, original: file });
-  }
-  const saved = read(file);
-  const input = action === 'apply' ? saved.request : saved;
-  check(input?.environment === '96' && Object.keys(input).every(k =>
-    ['environment', 'target', 'requestId', 'buildLogId', 'branch', 'commit', 'transfer'].includes(k)), '仅支持 96 环境及登记字段');
-  check(input.transfer === undefined || ['direct', 'scp'].includes(input.transfer), '不支持的传输方式');
-  const target = targetFor(input.target);
-  const id = deploymentId(target, input.requestId);
-  const { url, info } = await artifact(input, target, query);
-  if (action === 'artifact') return info;
-  const limit = setting('WXP_DOWNLOAD_TIMEOUT_SECONDS', 7200, 86400);
-  const parts = input.transfer === 'scp' ? 1 : setting('WXP_DOWNLOAD_PARTS', 4, 16);
-  if (action === 'plan') {
-    const before = await remote({ action, target, id, info, limit, parts });
-    check(before.status === 'READY', before.error || '服务器预检失败');
-    const plan = { id, request: input, info, before, parts, limit };
-    writeFileSync(extra, JSON.stringify(plan, null, 2), { flag: 'wx', mode: 0o600 });
-    return plan;
-  }
-  check(saved.parts === parts && saved.limit === limit, '下载配置与预演不一致，请重新预演');
-  check(saved.id === id && isDeepStrictEqual(saved.info, info) && saved.before?.status === 'READY',
-    '预演与当前制品不一致，停止部署');
-  const message = { action, target, id, info, url, parts, limit, before: saved.before };
-  return input.transfer === 'scp' ? relay(message, remote, copy) : remote(message);
+async function submit(payload) {
+  const data = await api('deploySelectedPackage', payload);
+  check(data.nodeId === payload.nodeId && data.version === payload.version, '提交响应与请求不一致');
+  return { status: 'SUBMITTED' };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  try {
-    const result = await run(process.argv.slice(2));
-    console.log(JSON.stringify(result, null, 2));
-    if (result.recordWarning || (result.status && result.status !== 'SUCCEEDED')) process.exitCode = 2;
-  } catch (error) {
-    console.error(JSON.stringify({ error: error instanceof SyntaxError ? '输入 JSON 无效' : error.message }));
-    process.exitCode = 1;
-  }
+// 只有新增的明确成功日志、节点新版本、部署时间和运行状态同时匹配才解除阻塞。
+async function status(entry, receipt) {
+  const n = await locate(entry.target);
+  const { before, baseline, info } = entry;
+  check(n.id === before.nodeId && n.id_group === before.groupId, '节点归属变化，禁止继续执行');
+  const version = info.name.slice(0, -4);
+  const added = (await logs(n)).filter(r => !baseline.includes(r.id));
+  const records = added.filter(r => r.version === version);
+  const switched = n.version === version && n.releaseid === before.nextRelease &&
+    n.deploytime > before.deploytime && Number(n.run_status) === 1 &&
+    String(n.check_at || '').slice(0, 19) >= String(n.deploytime).replace(' ', 'T');
+  const success = receipt?.status === 'SUBMITTED' && switched && added.length === 1 &&
+    records.length === 1 && /升级结果[:：]成功/.test(records[0].content);
+  return { id: entry.id, status: success ? 'SUCCEEDED' : 'UNKNOWN', submitted: receipt?.status === 'SUBMITTED',
+    version: n.version, releaseid: n.releaseid, deploytime: n.deploytime, run_status: n.run_status,
+    check_at: n.check_at, recordIds: records.map(r => r.id), switched };
 }
+
+export const wxp = { plan, submit, status };
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main(wxp);
