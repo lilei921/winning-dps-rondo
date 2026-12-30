@@ -143,8 +143,9 @@
       "skills": []
     },
     {
-      "dir": "issue-replay-agent",
-      "name": "Issue Replay Agent",
+      "dir": "rondo-reviewer",
+      "name": "Rondo Reviewer",
+      "previous_name": "Issue Replay Agent",
       "visibility": "workspace",
       "skills": [
         "issue-replay"

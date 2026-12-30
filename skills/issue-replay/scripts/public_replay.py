@@ -154,7 +154,7 @@ def project_run(run, rows, start):
             "paired": len(results), "truncated": truncated, "gaps": gaps, "events": events}
 
 
-def snapshot(runs, read_messages):
+def snapshot(runs, read_messages, *, review=False):
     """跨 Runtime 按时间排列。匿名编号仅在此 Issue 内使用，不导出真实身份。"""
     require(bool(runs), "没有可回放的业务 Run")
     agents, runtimes, sessions = {}, {}, {}
@@ -166,10 +166,16 @@ def snapshot(runs, read_messages):
         return timestamp(run.get("started_at") or run.get("created_at"))
 
     records = []
+    origin = None
     for run in sorted(runs, key=lambda r: (started(r) or 0, r["id"])):
         start = started(run)
         rows = ordered(read_messages(run), run)
         record = project_run(run, rows, start)
+        if review:
+            # 只读复盘需要对齐不同 Run，公开回放格式保持不变。
+            if origin is None:
+                origin = start
+            record["start_offset_ms"] = start - origin if start is not None else None
         end = timestamp(run.get("completed_at"))
         duration = end - start if start is not None and end is not None and end >= start else None
         if duration is None and record["status"] in TERMINAL:
