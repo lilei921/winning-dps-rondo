@@ -78,7 +78,7 @@ function fixture(t, { web = false, stopped = false, entries } = {}) {
       f.calls.push('download');
       await f.onDownload?.();
     }
-    if (f.stall) return;
+    if (f.stall || f.intercept?.(req, res)) return;
     if (!range || f.ignoreRange) return res.end(zip);
     const [start, end] = range.slice(6).split('-').map(Number);
     res.writeHead(206, { 'Content-Range': 'bytes ' + (f.badRange ? start + 1 : start) + '-' + end + '/' + zip.length });
@@ -118,7 +118,7 @@ health() {
 }
 main </dev/null`;
     const script = remoteScript(msg).replace('main </dev/null', f.native ? 'root=$TEST_ROOT\nmain </dev/null' : mocks);
-    const result = await bash(script, root);
+    const result = await bash(script.replace('main </dev/null', () => (f.inject || '') + '\nmain </dev/null'), root, f);
     const log = join(root, 'calls');
     if (fs.existsSync(log)) {
       f.calls.push(...fs.readFileSync(log, 'utf8').trim().split('\n'));
@@ -142,15 +142,16 @@ main </dev/null`;
   return f;
 }
 
-function bash(script, root) {
+function bash(script, root, fixture = {}) {
   return new Promise((resolve, reject) => {
     const child = execFile('bash', ['-s'], {
-      env: { PATH: '/usr/bin:/bin', TEST_ROOT: root, NO_PROXY: '*' }, timeout: 20000,
+      env: { PATH: '/usr/bin:/bin', TEST_ROOT: root, NO_PROXY: '*', TEST_NODE: process.execPath }, timeout: 20000,
     }, (error, stdout, stderr) => {
       if (error) return reject(error);
       try { resolve(JSON.parse(stdout)); }
       catch { reject(new Error(stderr + ' invalid output ' + stdout)); }
     });
+    fixture.child = child;
     child.stdin.on('error', reject);
     child.stdin.end(script);
   });
@@ -449,4 +450,163 @@ test('单连接停滞时遵守下载时限，服务保持原状', async t => {
   assert.match(result.error, /超时/);
   assert.deepEqual(f.calls, ['download']);
   f.checkVersion('old');
+});
+
+for (const [label, options, dest, committed] of [
+  ['停机实例备份后', { stopped: true }, 'backup', false],
+  ['前端备份后', { web: true }, 'backup', false],
+  ['新目录就位后', {}, 'live', false],
+  ['current.json 提交后', {}, 'current', true],
+]) {
+  test(label + '收到 TERM，版本、目录和最终记录一致', async t => {
+    const f = fixture(t, options);
+    const { id } = await f.preview();
+    f.inject = 'mv() { command mv "$@" || return 1; if [[ ${!#} == "$' + dest + '" ]]; then kill -TERM "$$"; fi; }';
+    const result = await f.apply();
+    assert.equal(result.status, committed ? 'SUCCEEDED' : 'FAILED_RESTORED', JSON.stringify(result));
+    f.checkVersion(committed ? 'new' : 'old');
+    const base = join(f.root, '.deploy', f.request.target);
+    assert.ok(!fs.existsSync(join(base, 'active')));
+    assert.deepEqual(await f.cli('status', id), result);
+    if (committed) {
+      const current = JSON.parse(fs.readFileSync(join(base, 'current.json')));
+      assert.equal(current.id, id);
+      assert.equal(current.fingerprint, result.fingerprint);
+    } else assert.ok(!fs.existsSync(join(base, 'current.json')));
+    if (options.stopped) assert.ok(!f.calls.includes('start'));
+  });
+}
+
+test('回滚提交失败时恢复部署版本及其已有记录', async t => {
+  const f = fixture(t);
+  await f.preview();
+  const { id } = await f.apply();
+  const path = join(f.root, '.deploy', f.request.target, 'current.json');
+  const current = fs.readFileSync(path);
+  f.inject = 'mv() { [[ ${!#} != "$current" ]] && command mv "$@"; }';
+  assert.equal((await f.cli('rollback', id, 'comment-2')).status, 'FAILED_RESTORED');
+  assert.deepEqual(fs.readFileSync(path), current);
+  f.checkVersion('new');
+});
+
+test('备份损坏时保留阻塞标记与现场', async t => {
+  const f = fixture(t);
+  const { id } = await f.preview();
+  f.inject = 'mv() { command mv "$@" || return 1; if [[ ${!#} == "$backup" ]]; then echo bad > "$backup/frame.jar"; kill -TERM "$$"; fi; }';
+  assert.equal((await f.apply()).status, 'RECOVERY_FAILED');
+  const base = join(f.root, '.deploy', f.request.target);
+  assert.equal(fs.readFileSync(join(base, 'active'), 'utf8'), id);
+  assert.ok(fs.existsSync(join(base, id, 'backup')));
+});
+
+for (const blocked of [false, true]) {
+  test((blocked ? '最终记录写入' : '临时目录清理') + '失败不撤销已提交版本', async t => {
+    const f = fixture(t);
+    const { id } = await f.preview();
+    f.inject = blocked
+      ? 'mv() { if [[ ${!#} == "$state" && $status == SUCCEEDED ]]; then return 1; fi; command mv "$@"; }'
+      : 'rm() { [[ $1 != -rf ]] && command rm "$@"; }';
+    const result = await f.apply();
+    assert.equal(result.status, 'SUCCEEDED');
+    if (blocked) assert.match(result.recordWarning, /记录/);
+    else assert.match(result.cleanupWarning, /清理/);
+    f.checkVersion('new');
+    assert.equal(fs.existsSync(join(f.root, '.deploy', f.request.target, 'active')), blocked);
+    if (!blocked) assert.deepEqual(await f.cli('status', id), result);
+  });
+}
+
+test('Node 与 Shell 的目录指纹一致，选定 Node 后执行失败不换实现', async t => {
+  const f = fixture(t, { web: true });
+  fs.mkdirSync(join(f.live, '.hidden'));
+  for (const name of ['.hidden/a', '中 文', 'a"b', 'a\\b', 'z']) fs.writeFileSync(join(f.live, name), Buffer.alloc(150000));
+  f.inject = 'node() { return 127; }';
+  const plan = await f.preview();
+  fs.unlinkSync(f.plan);
+  f.inject = 'node() { "$TEST_NODE" "$@"; }';
+  assert.deepEqual(await f.preview(), plan);
+  fs.unlinkSync(f.plan);
+  f.inject = 'node() { [[ $1 == -e ]]; }';
+  await assert.rejects(f.preview(), /程序目录/);
+});
+
+for (const mode of ['stable', 'changed', '412', 'weak', 'missing']) {
+  test('无 SHA-256 时按强 ETag 绑定分段或单连接下载 ' + mode, async t => {
+    const f = fixture(t);
+    delete f.detail.sha256Sum;
+    const matches = [];
+    f.intercept = (req, res) => {
+      const probe = req.headers.range === 'bytes=0-0';
+      if (!probe) matches.push(req.headers['if-match']);
+      if (!probe && mode === '412') { res.writeHead(412).end(); return true; }
+      if (mode !== 'missing') res.setHeader('ETag', mode === 'weak' ? 'W/"a"' : !probe && mode === 'changed' ? '"b"' : '"a"');
+    };
+    await f.preview();
+    const result = await f.apply();
+    if (mode === 'changed' || mode === '412') {
+      assert.equal(result.status, 'FAILED');
+      assert.deepEqual(f.calls, ['download']);
+      f.checkVersion('old');
+    } else assert.equal(result.status, 'SUCCEEDED', JSON.stringify(result));
+    if (mode === 'weak' || mode === 'missing') assert.deepEqual(f.ranges, ['bytes=0-0', undefined]);
+    else {
+      assert.ok(matches.length >= 1 && matches.every(m => m === '"a"'));
+      if (mode === 'stable') assert.equal(matches.length, 4);
+    }
+  });
+}
+
+for (const signal of [false, true]) {
+  test((signal ? '收到 TERM' : '最后一段重试耗尽') + '及时取消其余停滞连接', async t => {
+    const f = fixture(t);
+    process.env.WXP_DOWNLOAD_TIMEOUT_SECONDS = '12';
+    let stalled = 0, failed = 0;
+    f.intercept = (req, res) => {
+      if (req.headers.range === 'bytes=0-0') return;
+      if (!signal && req.headers.range.endsWith('-' + (f.detail.build_pkg_size - 1))) {
+        failed++;
+        res.writeHead(503).end();
+      } else {
+        stalled++;
+        res.on('close', () => stalled--);
+        if (signal && stalled === 4) f.child.kill('SIGTERM');
+      }
+      return true;
+    };
+    await f.preview();
+    const start = Date.now();
+    const result = await f.apply();
+    assert.equal(result.status, 'FAILED');
+    assert.equal(failed, signal ? 0 : 2);
+    assert.ok(Date.now() - start < 8000);
+    assert.equal(stalled, 0);
+    assert.deepEqual(f.calls, ['download']);
+    f.checkVersion('old');
+  });
+}
+
+test('切换期间强杀后保留备份及阻塞标记，后续请求只能查状态', async t => {
+  const f = fixture(t, { stopped: true });
+  const { id } = await f.preview();
+  f.inject = 'mv() { command mv "$@" || return 1; if [[ ${!#} == "$backup" ]]; then kill -KILL "$$"; fi; }';
+  await assert.rejects(f.apply(), { signal: 'SIGKILL' });
+  assert.equal((await f.cli('status', id)).status, 'IN_PROGRESS');
+  const base = join(f.root, '.deploy', f.request.target);
+  assert.equal(fs.readFileSync(join(base, 'active'), 'utf8'), id);
+  assert.ok(fs.existsSync(join(base, id, 'backup', 'frame.jar')));
+  f.request.requestId = 'other';
+  await assert.rejects(f.preview(), /未完成/);
+});
+
+test('提交前版本记录变化时禁止覆盖并保留备份', async t => {
+  const f = fixture(t);
+  const { id } = await f.preview();
+  f.inject = 'health() { echo "{}" > "$current"; health_json="{}"; }';
+  const result = await f.apply();
+  assert.equal(result.status, 'RECOVERY_FAILED');
+  assert.match(result.error, /版本记录已变化/);
+  const base = join(f.root, '.deploy', f.request.target);
+  assert.equal(fs.readFileSync(join(base, 'active'), 'utf8'), id);
+  assert.equal(fs.readFileSync(join(base, 'current.json'), 'utf8').trim(), '{}');
+  assert.ok(fs.existsSync(join(base, id, 'backup')));
 });

@@ -221,11 +221,14 @@ async function relay(message, remote, copy) {
     result = await remote({ action: 'apply', target, id, info, before, upload, parts: 1, limit: message.limit });
     return result;
   } finally {
+    const warnings = [];
     if (upload) {
       const cleanup = await remote({ action: 'cleanup-upload', target, id, upload }).catch(() => null);
-      if (!cleanup?.cleaned && result) result.cleanupWarning = '中转文件待核实';
+      if (!cleanup?.cleaned) warnings.push('远端中转文件待核实');
     }
-    rmSync(dir, { recursive: true, force: true });
+    try { rmSync(dir, { recursive: true, force: true }); }
+    catch { warnings.push('本地中转文件待核实'); }
+    if (result && warnings.length) result.cleanupWarning = [result.cleanupWarning, ...warnings].filter(Boolean).join('，');
   }
 }
 
@@ -270,7 +273,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     const result = await run(process.argv.slice(2));
     console.log(JSON.stringify(result, null, 2));
-    if (result.status && result.status !== 'SUCCEEDED') process.exitCode = 2;
+    if (result.recordWarning || (result.status && result.status !== 'SUCCEEDED')) process.exitCode = 2;
   } catch (error) {
     console.error(JSON.stringify({ error: error instanceof SyntaxError ? '输入 JSON 无效' : error.message }));
     process.exitCode = 1;
