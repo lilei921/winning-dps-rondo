@@ -1,23 +1,29 @@
 {
   "workspace_id": "c1fccaac-915b-4987-9c6c-23a63f669b51",
   "skills": {
-    "analysis-publish": "b203b2f9-67de-4dfc-afbb-fa146dc76e5f",
-    "backend-engineering": "6897f1b8-71af-46f9-bbe5-00b8713f00f0",
+    "analysis-publish": "7d05da4d-36f3-4b96-b49d-65606ac02b83",
+    "auto-dev": "74640511-47ee-4f0f-bf63-64d1886ce62a",
     "bug-analysis": "c82ed823-4a2d-4553-b4ee-4630eb91b9b4",
-    "bug-delivery": "47c9b7e7-74a0-4d12-888b-6a74a8ae27f3",
     "codebase-explorer": "0d964936-68d4-4fc1-8550-7ddcc38c5cfe",
-    "delivery-flow": "2b55eb9c-862e-4dbf-9a22-348fe266be3f",
-    "delivery-gate": "cc642259-69dc-44ff-8bcc-c7f069967bc8",
-    "development-execution": "7c077983-260a-48cf-a7c9-435f2ea1256d",
     "diagnosing-bugs": "9bd19325-3dc9-49cc-8963-ab9a1e3fd631",
-    "finalize-delivery": "cc029fa1-68cc-4689-af03-807a91271f49",
-    "frontend-engineering": "3b39b2b7-91d5-40f7-8620-f6dc3178abf6",
+    "native-workspace": "d4de4b87-38e2-4e48-83e8-5b6acfa06e31",
     "pull-request": "7b1ae763-396d-4260-8c82-f13e1abb6170",
     "requirement-analysis": "a7a3252a-f8e0-4332-b81d-9f7e6d07cd7f",
     "spec-preparation": "43aec02c-0e4c-4738-af10-96123e3cf51e",
-    "workitem-triage": "f5396ca8-9b61-4309-9390-35eb096e5464"
+    "workitem-finalize": "18e66cc5-5d92-4f5b-ad28-8b50f4247a9b"
   },
   "delivery_squad_id": "3b3ed5ff-1dda-4601-b053-c61f20366244",
   "project": "81c43be9-8df9-45bc-bc26-ea8eb8ff639c",
-  "multica_server_url": "http://172.17.1.97:8080"
+  "multica_server_url": "http://172.17.1.97:8080",
+  "mcp_servers": {
+    "remote-codegraph": {
+      "id": "53b00a78-b8a5-459c-a869-e8961cab1fbf"
+    },
+    "remote-filesystem": {
+      "id": "bc38d71b-c32d-45c4-8e09-9145dbd0174b"
+    },
+    "remote-ripgrep": {
+      "id": "2c3f79ea-4b54-44b6-a65e-b196bf11e827"
+    }
+  }
 }
