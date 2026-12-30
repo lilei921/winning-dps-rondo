@@ -24,6 +24,7 @@
     "spec-preparation",
     "native-workspace",
     "auto-dev",
+    "issue-replay",
     "wxp-build",
     "wxp-deploy",
     "ssh-deploy"
@@ -140,6 +141,15 @@
       "name": "TFS Record Agent",
       "visibility": "workspace",
       "skills": []
+    },
+    {
+      "dir": "issue-replay-agent",
+      "name": "Issue Replay Agent",
+      "visibility": "workspace",
+      "skills": [
+        "issue-replay"
+      ],
+      "tfs_env": false
     },
     {
       "dir": "wxp-build-agent",

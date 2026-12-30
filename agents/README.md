@@ -13,6 +13,7 @@
 | Workitem Analyst | 现有功能需求与问题分析、OpenSpec Change 准备 | [README](workitem-analyst/README.md) · [Instructions](workitem-analyst/instructions.md) · [Description](workitem-analyst/description.md) |
 | Feature Agent | 新增功能需求探索、人机协同设计及 OpenSpec Change 准备 | [README](feature-agent/README.md) · [Instructions](feature-agent/instructions.md) · [Description](feature-agent/description.md) |
 | Engineer | 已批准 Change 的完整开发、验证和 PR 交付 | [README](engineer/README.md) · [Instructions](engineer/instructions.md) · [Description](engineer/description.md) |
+| Issue Replay Agent | 按人工提及发布当前 Issue 的跨 Runtime 脱敏回放 | [README](issue-replay-agent/README.md) · [Instructions](issue-replay-agent/instructions.md) · [Description](issue-replay-agent/description.md) |
 | WxP Build Agent | 按 Issue 评论中的 @mention 打包 WxP 工程并回报制品名 | [README](wxp-build-agent/README.md) · [Instructions](wxp-build-agent/instructions.md) · [Description](wxp-build-agent/description.md) |
 | WxP Deploy Agent | 按应用或包名定位配置的测试实例，优先 WxP，提交前按条件降级 SSH | [README](wxp-deploy-agent/README.md) · [Instructions](wxp-deploy-agent/instructions.md) · [Description](wxp-deploy-agent/description.md) |
 | Bug Fix Agent | Bug 诊断、修复、验证与 PR 交付 | [README](bug-fix-agent/README.md) · [Instructions](bug-fix-agent/instructions.md) · [Description](bug-fix-agent/description.md) |
