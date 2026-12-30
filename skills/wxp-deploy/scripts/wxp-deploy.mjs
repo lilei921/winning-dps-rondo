@@ -97,7 +97,9 @@ async function selectPackage(n, { info, url }) {
   let total;
   for (let pageIndex = 0; ; pageIndex++) {
     const page = await api('getPackageListEnhanced', { nodeId: n.id, cloudSelect: false, pageIndex, pageSize: 100 });
-    check(page.appBranch === info.branch && page.pvBranch === 'develop_datafactory', '制品分支不一致');
+    // 产品版本分支由工作区配置，模块源码分支始终独立核对成功构建回执。
+    check(page.appBranch === info.branch && page.pvBranch === (process.env.WXP_PRODUCT_BRANCH || 'develop_datafactory'),
+      '制品分支不一致');
     check(/^\d+$/.test(String(page.total)), '制品总数无效');
     total ??= Number(page.total);
     check(Number.isSafeInteger(total) && total >= 0 && total <= 10000 && total === Number(page.total) &&

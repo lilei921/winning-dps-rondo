@@ -121,3 +121,6 @@ wiki/dashboard/data/
 # tfs凭证
 tools/archive/tfs-cli/config/tfs.config.json
 
+# WxP 会话注册表仅限本机，仓内只保留空模板
+/.claude/skills/rondo-sync/config/wxp.yaml
+

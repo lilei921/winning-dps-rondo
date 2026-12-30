@@ -7,6 +7,12 @@ import { run } from '../skills/wxp-build/scripts/wxp-build.mjs';
 
 // 模拟 WxP 页面接口。每条测试独占临时工作目录，绝不向真实 WxP 发送请求。
 function fixture(t, options = {}) {
+  const env = process.env;
+  process.env = { ...env };
+  for (const key of ['WXP_PRODUCT_NAME', 'WXP_PRODUCT_BRANCH', 'WXP_ITERATION', 'WXP_MODULE_BRANCH', 'WXP_APP_PREFIX']) {
+    delete process.env[key];
+  }
+  t.after(() => { process.env = env; });
   const old = process.cwd();
   const dir = mkdtempSync(join(tmpdir(), 'wxp-build-'));
   process.chdir(dir);
@@ -26,7 +32,7 @@ function fixture(t, options = {}) {
       case 'queryIneratorListByVersionId': return { data: [{ iteration_name: '版本一', id: 'i' }] };
       case 'queryTenantListByIterationId': return { data: [] };
       case 'queryProductAppListByVersionId':
-        return { data: [{ typeshow: '框架', type: 'frame', id_app: 'a' }] };
+        return { data: state.apps ?? [{ typeshow: '框架', type: 'frame', id_app: 'a' }] };
       case 'queryDefBuildToolByPverionId': return { data: 'tekton' };
       case 'queryDefBuildLightPackageByPversionId': return { data: '0' };
       case 'querySubAppListByProductAppId': {
@@ -82,6 +88,42 @@ test('catalog 未指定版本时只读返回实时版本清单', async t => {
   const result = await run(['catalog', 'catalog.json'], f.api);
   assert.deepEqual(result, { productName: '平台', versions: ['develop'] });
   assert.deepEqual(f.calls, ['queryProductWiNEXList', 'queryProductVersionListById']);
+  assert.equal(f.writes.length, 0);
+});
+
+test('默认产品与分支可用于空清单和后端简称，正式计划保存完整范围', async t => {
+  const f = fixture(t);
+  Object.assign(process.env, { WXP_PRODUCT_NAME: '平台', WXP_PRODUCT_BRANCH: 'develop',
+    WXP_ITERATION: '-1', WXP_APP_PREFIX: 'winning-dps-df-', WXP_MODULE_BRANCH: 'dev' });
+  f.apps = [
+    { typeshow: 'DF-数据集成', type: 'winning-dps-df-datatransfer', id_app: 'other' },
+    { typeshow: 'DF-集成调度-Web', type: 'winning-dps-df-dataintegration-web', id_app: 'web' },
+    { typeshow: 'DF-集成调度', type: 'winning-dps-df-dataintegration', id_app: 'a' },
+  ];
+  writeFileSync('input.json', '{}');
+  const list = await run(['catalog', 'input.json'], f.api);
+  assert.equal(list.apps.length, 3);
+  writeFileSync('input.json', JSON.stringify({ app: 'dataintegration' }));
+  const p = await f.inspect();
+  assert.deepEqual([p.productName, p.version, p.iteration, p.app, p.mode],
+    ['平台', 'develop', '-1', 'winning-dps-df-dataintegration', 'normal']);
+  assert.equal(f.writes.length, 0);
+});
+
+test('显式产品不继承其他产品的默认版本，显式版本、迭代和源码分支优先', async t => {
+  const f = fixture(t, { iteration: '版本一', moduleBranch: 'dev' });
+  Object.assign(process.env, { WXP_PRODUCT_NAME: '其他产品', WXP_PRODUCT_BRANCH: 'other',
+    WXP_ITERATION: 'other', WXP_MODULE_BRANCH: 'other' });
+  writeFileSync('catalog.json', JSON.stringify({ productName: '平台' }));
+  assert.equal((await run(['catalog', 'catalog.json'], f.api)).version, undefined);
+  assert.equal((await f.inspect()).iteration, '版本一');
+  assert.equal(f.writes.length, 0);
+});
+
+test('默认源码分支不匹配时不生成计划，禁止自动切分支', async t => {
+  const f = fixture(t);
+  Object.assign(process.env, { WXP_PRODUCT_NAME: '平台', WXP_PRODUCT_BRANCH: 'develop', WXP_MODULE_BRANCH: 'main' });
+  await assert.rejects(f.inspect(), /实际模块分支/);
   assert.equal(f.writes.length, 0);
 });
 

@@ -1,0 +1,12 @@
+# 复制为同目录 wxp.yaml，仅在受信本机维护。winning-<owner> 只读取对应 owner。
+owners:
+  example:
+    workspace_id: ""
+    # 填写原始会话值，或删除此键并使用 session_source: wxp-mcp 从本机 Claude 配置读取。
+    WXP_TENANTSESSION: ""
+    WXP_API_HOST: "https://wxpcpp.winning.com.cn:2443"
+    WXP_PRODUCT_NAME: "WiNEX数据平台"
+    WXP_PRODUCT_BRANCH: "develop_datafactory"
+    WXP_ITERATION: "-1"
+    WXP_APP_PREFIX: "winning-dps-df-"
+    WXP_MODULE_BRANCH: "dev"

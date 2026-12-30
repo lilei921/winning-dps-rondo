@@ -246,7 +246,8 @@ class WorkspaceSyncTests(unittest.TestCase):
             for agent in ("Mika", "Yaki", "Mika-wsl"):
                 self.assertIn(f"{agent}:ego-browser", command)
 
-    def run_pipeline(self, dry_run=False, fail=False, disable_runtime_skills=False, skip_labels=True, skip_resources=True):
+    def run_pipeline(self, dry_run=False, fail=False, disable_runtime_skills=False, skip_labels=True, skip_resources=True,
+                     wxp_script=None):
         before = self.manifest.read_bytes()
         calls = []
 
@@ -268,9 +269,15 @@ class WorkspaceSyncTests(unittest.TestCase):
                 Path("disable.py"), dry_run, False, 1, disable_runtime_skills, "测试跳过", True,
                 Path("tfs.py"), True, Path("repos.py"), True,
                 Path("resources.py"), skip_resources,
-                Path("labels.py"), skip_labels,
+                Path("labels.py"), skip_labels, wxp_script=wxp_script,
             )
         return code, calls
+
+    def test_wxp_step_is_independent_of_tfs_and_uses_target_id(self):
+        for preview in (True, False):
+            code, calls = self.run_pipeline(dry_run=preview, wxp_script=Path("wxp.py"))
+            self.assertEqual(code, 0)
+            self.assertEqual(calls[-1], [sys.executable, "wxp.py", "ws-bi"] + (["--dry-run"] if preview else []))
 
     def test_explicit_empty_group_lists_do_not_fall_back_to_defaults(self):
         manifest = json.loads(self.manifest.read_text(encoding="utf-8"))

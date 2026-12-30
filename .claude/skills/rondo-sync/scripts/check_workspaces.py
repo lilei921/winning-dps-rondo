@@ -114,6 +114,7 @@ class Expectation:
             a["name"] for a in manifest.get("agents", [])
             if a.get("tfs_env") is False and a.get("name")
         }
+        self.wxp_agents = {a["name"] for a in manifest.get("agents", []) if a.get("wxp_env") is True}
         self.policy_keys = {
             a["name"]: a["runtime_policy_key"]
             for a in manifest.get("agents", [])
@@ -265,6 +266,19 @@ def check_workspace(
             if got != exp.agents[name]:
                 add("FAIL", "Agent Skill 绑定",
                     f"{name}: got={got} exp={exp.agents[name]}")
+            if name in exp.wxp_agents:
+                # 掩码回读只证明键存在，不能据此宣称会话仍有效。
+                try:
+                    response = run_json(["multica", "agent", "env", "get", agent["id"],
+                                         "--workspace-id", ws_id, "--output", "json"], ws_id)
+                    env = response.get("custom_env") or {}
+                    absent = [k for k in ("WXP_PRODUCT_NAME", "WXP_PRODUCT_BRANCH") if not env.get(k)]
+                    if not (env.get("WXP_TENANTSESSION") or env.get("WXP_TENANTSESSION_FILE")):
+                        absent.append("WXP_TENANTSESSION 或 WXP_TENANTSESSION_FILE")
+                    if absent:
+                        add("WARN", "Agent WxP 环境变量", f"{name} 缺少 {', '.join(absent)}")
+                except (RuntimeError, json.JSONDecodeError, AttributeError):
+                    add("ERROR", "Agent WxP 环境变量", f"{name} 回读失败")
             if name in exp.no_tfs_env:
                 key = exp.policy_keys.get(name)
                 if key:

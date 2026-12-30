@@ -13,7 +13,8 @@ function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'deploy-agent-'));
   const env = process.env;
   process.env = { ...env, WXP_COOKIE: 'JSESSIONID=a; JSESSIONID=b', WXP_TENANTSESSION: 'tenant',
-    WXP_API_HOST: 'https://build.example', WXP_BASE_URL: 'http://172.16.7.77:8089' };
+    WXP_API_HOST: 'https://build.example', WXP_BASE_URL: 'http://172.16.7.77:8089',
+    WXP_PRODUCT_BRANCH: 'develop_datafactory' };
   t.after(() => { process.env = env; rmSync(root, { recursive: true, force: true }); });
   const request = { environment: '96', target: 'frame-51980', requestId: 'comment-1',
     buildLogId: 'a'.repeat(32), branch: 'dev', commit: 'b'.repeat(40) };
@@ -146,6 +147,7 @@ for (const [reason, change] of [
   ['制品歧义', f => { f.list.push(f.pkg); }],
   ['地址不匹配', f => { f.pkg.links = 'https://other.example/file.zip'; }],
   ['Commit 不匹配', f => { f.detail.commit_id = 'd'.repeat(40); }],
+  ['工作区产品分支不匹配', () => { process.env.WXP_PRODUCT_BRANCH = 'other'; }],
   ['数据库升级', f => { f.pre.dbPatch.total = 1; }],
   ['停机', f => { f.node.run_status = 0; }],
   ['已部署', f => { f.node.releaseid = f.pkg.releaseid; }],

@@ -65,6 +65,29 @@ function select(items, fields, name, label) {
   return hits[0];
 }
 
+// 默认值只用于首次发现和预演。显式切换产品或版本时，不沿用另一范围的迭代和源码分支。
+function withDefaults(input, catalogOnly = false) {
+  const { WXP_PRODUCT_NAME, WXP_PRODUCT_BRANCH, WXP_ITERATION } = process.env;
+  const result = { ...input };
+  if (result.productName === undefined) result.productName = WXP_PRODUCT_NAME;
+  if (!present(WXP_PRODUCT_NAME) || result.productName !== WXP_PRODUCT_NAME) return result;
+  // 保留显式传 productName 时仅列版本的旧用法，空对象则查询默认范围的应用。
+  if (catalogOnly && input.productName !== undefined && input.version === undefined) return result;
+  if (result.version === undefined && present(WXP_PRODUCT_BRANCH)) result.version = WXP_PRODUCT_BRANCH;
+  if (result.iteration === undefined && present(result.version) && result.version === WXP_PRODUCT_BRANCH &&
+      present(WXP_ITERATION)) result.iteration = WXP_ITERATION;
+  return result;
+}
+
+function selectApp(items, name) {
+  const prefix = process.env.WXP_APP_PREFIX;
+  // 先匹配正式名称和编码，简称只允许拼接前缀后精确匹配，禁止模糊匹配前后端。
+  if (present(prefix) && present(name) && !items.some(a => a.type === name || a.typeshow === name)) {
+    return select(items, ['type'], prefix + name, '应用');
+  }
+  return select(items, ['type', 'typeshow'], name, '应用');
+}
+
 // 分页从 0 开始，部分响应将 pageCount 编码为字符串。
 async function modulesFor(api, scope) {
   const all = [];
@@ -133,8 +156,7 @@ async function resolveTarget(api, input) {
   const iteraterId = iteration === '-1' ? '-1' : select(iterations, ['iteration_name'], iteration, '迭代').id;
   check(present(iteraterId), '缺少迭代 ID');
   if (iteraterId !== '-1') await list(build + 'queryTenantListByIterationId', { iteraterId });
-  const a = select(await list(build + 'queryProductAppListByVersionId', { ...ver, iteraterId }),
-    ['type', 'typeshow'], app, '应用');
+  const a = selectApp(await list(build + 'queryProductAppListByVersionId', { ...ver, iteraterId }), app);
   check(present(a.id_app) && present(a.type), '缺少应用 ID 或名称');
   const tool = (await api(build + 'queryDefBuildToolByPverionId', ver)).data;
   const light = (await api(build + 'queryDefBuildLightPackageByPversionId', ver)).data;
@@ -247,12 +269,19 @@ async function follow(api, receipt, wait, timeout, errorMessage) {
 export async function run(args, api = post, wait = sleep, timeout = 15 * 60 * 1000) {
   const [command, file, id] = args;
   if (command === 'detail' && args.length === 2) return { buildLogId: file, details: await detail(api, file) };
-  if (command === 'catalog' && args.length === 2) return catalog(api, read(file));
+  if (command === 'catalog' && args.length === 2) return catalog(api, withDefaults(read(file), true));
   if (command === 'inspect' && args.length === 3) {
-    const input = read(file);
-    check(Object.keys(input).every(k => ['productName', 'version', 'iteration', 'app', 'modules', 'mode'].includes(k)),
+    const input = withDefaults(read(file));
+    check(Object.keys(input).every(k => ['productName', 'version', 'iteration', 'app', 'modules', 'mode', 'moduleBranch'].includes(k)),
       '请求中有不支持的字段，请核实打包范围');
     const { plan } = await resolveTarget(api, input);
+    // 源码分支仅作核对，永不修改 WxP 选定的分支。提交仍逐模块复核计划里的分支和 Commit。
+    const defaultScope = plan.productName === process.env.WXP_PRODUCT_NAME && plan.version === process.env.WXP_PRODUCT_BRANCH;
+    const expected = input.moduleBranch !== undefined ? input.moduleBranch : defaultScope && process.env.WXP_MODULE_BRANCH;
+    if (input.moduleBranch !== undefined || expected) {
+      check(present(expected) && plan.targets.every(t => t.branch === expected),
+        '实际模块分支与预期不一致，请核对 WxP 分支配置');
+    }
     save(id, plan);
     return plan;
   }

@@ -9,6 +9,8 @@ description: WxP Deploy Agent 的 96 测试环境统一部署入口。优先通�
 
 ## Runtime 配置
 
+- 按 `WXP_PRODUCT_NAME` 与构建回执人工核对产品。运维制品清单的 pvBranch 必须匹配 `WXP_PRODUCT_BRANCH`，未设置时沿用 96 的 `develop_datafactory`。模块源码分支始终以指定的成功构建为准。用户指定其他产品或版本范围时不能自动改用工作区默认值部署。
+
 - 构建明细使用 `WXP_TENANTSESSION` 或 `WXP_TENANTSESSION_FILE`。可选 `WXP_API_HOST` 仅允许受信 HTTPS 源。两条路径均要求原始成功构建，校验模块、分支、完整 Commit、包名、地址及大小。跳过或复用记录须追溯原始成功构建。
 - 运维站点 `WXP_BASE_URL` 只允许已登记的 96 站点，默认 `http://172.16.7.77:8089`。站点使用明文 HTTP，限受信内网。运行时注入完整的 `WXP_COOKIE` 或仓库外绝对路径 `WXP_COOKIE_FILE`，前者优先。文件为 UTF-8 单行，限运行账户读取，保留重名 Cookie。MCP 子进程的环境变量不会自动传入 Skill。过期后人工登录更新，不保存密码或动态码。
 - `DEPLOY_STATE_DIR` 为可信持久目录的绝对路径，默认运行账户主目录下的 `.winning-deploy`。同一实例的所有调用必须共享该目录并支持互斥新建和原子改名。多 Runtime 不共享此目录时只能固定单个 Runtime 执行。不要用临时 Task 目录、仓库目录或每次运行变化的路径。

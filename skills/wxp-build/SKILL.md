@@ -11,6 +11,20 @@ description: 在收到明确的 WxP 工程打包请求时，预览整包构建�
 
 优先读取非空环境变量 `WXP_TENANTSESSION`，否则读取 `WXP_TENANTSESSION_FILE` 指向的仓库外密钥文件（绝对路径、UTF-8 单行原始值、限运行账户读取）。两者选一即可。每次接口请求都会重新读取。不要把会话写入命令、请求 JSON、计划、回执或评论。可通过 `WXP_API_HOST` 指定受信的 HTTPS 源。
 
+## 工作区默认值与工程简称
+
+用户只说“构建 dataintegration 后端”时，`dataintegration` 是应用简称，不填入 `productName`。先用 `{}` 运行 catalog 获取默认范围，按实时应用编码核对。预演请求可写为 `{"app":"dataintegration"}`。要求前端时核对清单中相应的前端编码。禁止把名称相近的应用或前后端一起选中。
+
+| 环境变量 | 用途 |
+|---|---|
+| `WXP_PRODUCT_NAME` | 默认产品名，对应 productName |
+| `WXP_PRODUCT_BRANCH` | 默认产品版本分支，对应 version。切换产品时不继承 |
+| `WXP_ITERATION` | 默认产品版本的迭代，`-1` 表示未选迭代 |
+| `WXP_APP_PREFIX` | 应用编码前缀，仅在正式名称或完整编码没有命中时拼接简称精确匹配 |
+| `WXP_MODULE_BRANCH` | 默认范围内预期的模块源码分支。仅用于核对，不能切换分支 |
+
+用户明确指定的字段优先。可用 `moduleBranch` 表达明确要求的源码分支。实际模块分支不符时停止。提交仍复核预演时解析到的完整范围、实际分支和 Commit。环境变量缺失时使用显式输入，不能根据示例猜测。
+
 ## 清单发现
 
 清单通过内部接口实时查询，不把应用、版本或构建工具名称静态固化到 Skill。将 `productName` 写入 UTF-8 JSON 后执行 `node "<script>" catalog request.json`，只读返回产品的版本清单；增加 `version` 后，同时返回该版本的应用和默认构建工具。需要按迭代查看应用时再增加 `iteration`，未选迭代填字符串 `"-1"`，不能只提供迭代。

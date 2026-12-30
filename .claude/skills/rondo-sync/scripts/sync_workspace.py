@@ -12,11 +12,12 @@
   2. sync      —— 渲染仓库映射配置并 upsert Skill 文件
   3. disable   —— 关闭 Agent 继承自 runtime 的本地 Skill
   4. tfs-env   —— 为 Agent 补齐 TFS_URL / TFS_COLLECTION / TFS_PAT（只增不改）
-  5. repos     —— 供给 workspace 级仓库注册表（只增不维护：已存在的 URL 不改动；
+  5. wxp-env   —— 仅为登记的工作区及 wxp_env Agent 补齐会话和默认值
+  6. repos     —— 供给 workspace 级仓库注册表（只增不维护：已存在的 URL 不改动；
                   按 workspace_groups 分组解析，组 workspace_repos 覆盖顶层默认）
-  6. resources —— 按 provisioning.json 的 project.resources 为 Project 补齐仓库 Resource
+  7. resources —— 按 provisioning.json 的 project.resources 为 Project 补齐仓库 Resource
                   （只增不删；组 project.resources 缺省继承顶层，显式 [] 表示不挂）
-  7. labels    —— 按 manifest 的 project.resources[].label 对齐 Project Resource 的 label
+  8. labels    —— 按 manifest 的 project.resources[].label 对齐 Project Resource 的 label
                   （URL 精确匹配，全量对齐，不增不删 Resource）
 
 用法：
@@ -26,6 +27,7 @@
   python sync_workspace.py --runtime-id <uuid>
   python sync_workspace.py --with-workflow      # 服务端支持 workflow API 时恢复检查与状态供给
   python sync_workspace.py --skip-tfs-env       # 跳过默认的 TFS 环境变量补齐
+  python sync_workspace.py --skip-wxp-env       # 跳过 WxP 会话和默认参数补齐
   python sync_workspace.py --skip-repos         # 跳过默认的 workspace 仓库注册表供给
   python sync_workspace.py --skip-project-resources  # 跳过默认的 Project 仓库 Resource 补齐
   python sync_workspace.py --skip-resource-labels  # 跳过默认的 Project Resource label 对齐
@@ -349,6 +351,7 @@ def sync_workspace(
     skip_project_resources: bool,
     labels_script: Path,
     skip_resource_labels: bool,
+    wxp_script: Path | None = None,
 ) -> int:
     provision = cli + [
         "workspace", "provision",
@@ -400,6 +403,12 @@ def sync_workspace(
         if dry_run:
             tfs_command.append("--dry-run")
         steps.append(("补齐 Agent TFS 环境变量", None, tfs_command))
+    if wxp_script:
+        # 用本次解析的 ID 再核对 owner 配置，不复用 TFS 的凭据或兜底规则。
+        command = [sys.executable, str(wxp_script), workspace_id]
+        if dry_run:
+            command.append("--dry-run")
+        steps.append(("补齐 Agent WxP 环境变量", None, command))
     if skip_repos:
         print("[SKIP] 供给 workspace 仓库注册表：按 --skip-repos 跳过", flush=True)
     else:
@@ -485,6 +494,9 @@ def main() -> int:
         help="跳过默认的 Agent TFS 环境变量补齐（TFS_URL / TFS_COLLECTION / TFS_PAT）",
     )
     parser.add_argument(
+        "--skip-wxp-env", action="store_true", help="跳过 WxP 构建会话和默认参数补齐",
+    )
+    parser.add_argument(
         "--skip-repos", action="store_true",
         help="跳过默认的 workspace 仓库注册表供给（只增不维护）",
     )
@@ -510,6 +522,10 @@ def main() -> int:
     tfs_script = Path(__file__).resolve().parent / "provision_agent_tfs_env.py"
     if not args.skip_tfs_env and not tfs_script.is_file():
         print(f"未找到脚本：{tfs_script}", file=sys.stderr)
+        return 1
+    wxp_script = None if args.skip_wxp_env else Path(__file__).with_name("provision_agent_wxp_env.py").resolve()
+    if wxp_script and not wxp_script.is_file():
+        print(f"未找到脚本：{wxp_script}", file=sys.stderr)
         return 1
     repos_script = Path(__file__).resolve().parent / "provision_workspace_repos.py"
     if not args.skip_repos and not repos_script.is_file():
@@ -576,6 +592,7 @@ def main() -> int:
             disable_runtime_skills=disable_allowed, disable_skip_reason=disable_reason,
             skip_workflow=args.skip_workflow,
             tfs_script=tfs_script, skip_tfs_env=args.skip_tfs_env,
+            wxp_script=wxp_script,
             repos_script=repos_script, skip_repos=args.skip_repos,
             resources_script=resources_script, skip_project_resources=args.skip_project_resources,
             labels_script=labels_script, skip_resource_labels=args.skip_resource_labels,

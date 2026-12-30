@@ -148,6 +148,7 @@
       "skills": [
         "wxp-build"
       ],
+      "wxp_env": true,
       "tfs_env": false
     },
     {
@@ -159,6 +160,7 @@
         "wxp-deploy",
         "ssh-deploy"
       ],
+      "wxp_env": true,
       "tfs_env": false
     },
     {
