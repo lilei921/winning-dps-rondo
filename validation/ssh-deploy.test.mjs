@@ -478,12 +478,12 @@ test('下载配置有界，预演后变化须重新核对', async t => {
   assert.deepEqual(f.calls, []);
 });
 
-test('部署查询只用本地会话文件，密钥和 URL 不进入预演与 SSH', async t => {
+test('部署查询仅使用 Multica 直接变量，密钥和 URL 不进入预演与 SSH', async t => {
   const f = fixture(t);
   const file = join(f.root, 'session');
-  process.env.WXP_TENANTSESSION = '';
+  process.env.WXP_TENANTSESSION = 'private-key';
   process.env.WXP_TENANTSESSION_FILE = file;
-  fs.writeFileSync(file, 'private-key\r\n');
+  fs.writeFileSync(file, 'ignored-key\r\n');
   fs.writeFileSync(f.input, JSON.stringify(f.request));
   t.mock.method(globalThis, 'fetch', async (_, options) => {
     assert.equal(options.headers.Cookie, 'TENANTSESSION=private-key');
@@ -494,7 +494,9 @@ test('部署查询只用本地会话文件，密钥和 URL 不进入预演与 SS
     return { status: 'READY' };
   });
   assert.doesNotMatch(JSON.stringify(plan), /private-key|token=secret/);
-  fs.writeFileSync(file, 'bad;key');
+  delete process.env.WXP_TENANTSESSION;
+  await assert.rejects(run(['artifact', f.input]), /WXP_TENANTSESSION/);
+  process.env.WXP_TENANTSESSION = 'bad;key';
   await assert.rejects(run(['artifact', f.input]), /WXP_TENANTSESSION/);
 });
 

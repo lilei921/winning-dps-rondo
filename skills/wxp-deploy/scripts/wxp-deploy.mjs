@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { openWeb, planWeb, statusWeb, submitWeb } from './webclient.mjs';
@@ -18,14 +17,12 @@ function check(condition, message) {
 }
 
 function cookie() {
-  let value = process.env.WXP_COOKIE;
-  if (!value && process.env.WXP_COOKIE_FILE) {
-    check(isAbsolute(process.env.WXP_COOKIE_FILE), 'WXP_COOKIE_FILE 必须是绝对路径');
-    try { value = readFileSync(process.env.WXP_COOKIE_FILE, 'utf8').replace(/^\uFEFF/, '').replace(/\r?\n$/, ''); }
-    catch { throw new Unavailable('无法读取运维会话文件'); }
-  }
-  if (!value?.trim()) throw new Unavailable('未配置 WxP 运维会话');
-  check(!/[^ -~]/.test(value) && value.includes('='), '运维 Cookie 格式无效');
+  // 仅接受 Multica 直接注入的完整 Cookie，不读取运行机器上的本地凭据文件。
+  const value = process.env.WXP_COOKIE;
+  // 旧工作区尚未迁移时停止，避免因升级丢失认证而改走后端 SSH。
+  check(value?.trim() || !process.env.WXP_COOKIE_FILE, '请先将旧运维会话迁移到 Multica 的 WXP_COOKIE');
+  if (!value?.trim()) throw new Unavailable('未在 Multica 配置 WXP_COOKIE');
+  check(!/[^ -~]/.test(value) && /^[^\s=;:/\\]+=/.test(value), '运维 Cookie 格式无效');
   return value;
 }
 

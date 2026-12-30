@@ -11,20 +11,14 @@ description: 按应用类型识别 WxP 前端运维和微服务运维，核对�
 
 | 环境变量 | 用途 |
 |---|---|
-| `WXP_API_HOST` | 必填。构建平台 HTTPS 源，不含路径 |
-| `WXP_TENANTSESSION` / `WXP_TENANTSESSION_FILE` | 构建会话，非空变量优先，文件须为仓库外 UTF-8 单行绝对路径 |
-| `WXP_PRODUCT_NAME` / `WXP_PRODUCT_BRANCH` | 必填。产品名和产品版本分支，与模块源码分支相互独立 |
-| `WXP_ITERATION` | 迭代全名，未选时省略或填 -1 |
-| `WXP_ARTIFACT_ORIGINS` | 受信制品源，多个 HTTP(S) 源用英文逗号分隔，只允许 /release/ 下的对应包 |
-| `WXP_BASE_URL` | auto 和 wxp 必填。运维平台 HTTP(S) 源，不含路径，与构建平台分别配置 |
-| `WXP_COOKIE` / `WXP_COOKIE_FILE` | 运维会话完整 Cookie，保留重名项。文件要求同上，仅向运维源发送 |
-| `WXP_GROUP_NAME` / `DEPLOY_SERVER` | 必填。测试分组全名与目标服务器 IPv4 |
-| `DEPLOY_APP_ROOT` / `DEPLOY_APP_VERSION` | Linux 绝对部署根目录，后端还要配置版本目录段 |
-| `DEPLOY_MODE` | 默认 auto。wxp 禁止降级，ssh 只用登记目标。请求明确指定时使用请求模式 |
-| `DEPLOY_SSH_TARGETS` | 模块和端口或站点 JSON 数组。前端运维也使用其中的 web 站点映射和 DEPLOY_WEB_PORT 核验静态资源。其他参数见 ssh-deploy |
-| `DEPLOY_STATE_DIR` | 可信持久目录绝对路径，默认运行账户主目录下 .winning-deploy。按服务器 IPv4 和实例分目录 |
+| `WXP_TENANTSESSION` | 构建会话原始值 |
+| `WXP_PRODUCT_NAME` / `WXP_PRODUCT_BRANCH` | 产品名与产品版本分支 |
+| `WXP_COOKIE` | 运维完整 Cookie 原值，保留重名项，仅发往对应运维源 |
+| `WXP_GROUP_NAME` / `DEPLOY_SERVER` | 测试分组全名与目标服务器 IPv4 |
 
-MCP 子进程的环境变量不会自动传入 Skill。密钥文件仅允许运行账户读取。切换站点时配套切换对应会话。不得从评论取主机、路径、密钥或下载地址。登录失效时由管理员维护 Runtime。多个 Runtime 必须共享同一持久目录并支持互斥新建和原子改名，否则只能固定单个 Runtime。发现旧版索引时先核实原版本记录，不删锁。
+以上六项由 Multica 直接维护。会话过期时更新相应变量，不读本机凭据文件、不将 Cookie 写入配置、命令或评论。构建和运维站点固定在 ssh-deploy/config/defaults.json，不接受环境变量覆盖。
+
+部署参数由两个入口共用的 ssh-deploy/config/defaults.json 提供。加载完整 ssh-deploy 包，保留 config 与 scripts 的相对位置。其余可选参数可显式覆盖，详见 ssh-deploy。服务器变更后重新核对登记，不能跨主机复用目标。状态目录默认使用运行账户主目录下的 .winning-deploy，多 Runtime 应通过 DEPLOY_STATE_DIR 共享原持久目录。
 
 ## 输入与命令
 

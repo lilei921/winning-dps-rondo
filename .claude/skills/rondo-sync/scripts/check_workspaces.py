@@ -272,11 +272,14 @@ def check_workspace(
                     response = run_json(["multica", "agent", "env", "get", agent["id"],
                                          "--workspace-id", ws_id, "--output", "json"], ws_id)
                     env = response.get("custom_env") or {}
-                    absent = [k for k in ("WXP_PRODUCT_NAME", "WXP_PRODUCT_BRANCH") if not env.get(k)]
-                    if not (env.get("WXP_TENANTSESSION") or env.get("WXP_TENANTSESSION_FILE")):
-                        absent.append("WXP_TENANTSESSION 或 WXP_TENANTSESSION_FILE")
+                    required = ["WXP_PRODUCT_NAME", "WXP_PRODUCT_BRANCH", "WXP_TENANTSESSION"]
+                    if "wxp-deploy" in exp.agents[name]:
+                        required.extend(["WXP_GROUP_NAME", "DEPLOY_SERVER", "WXP_COOKIE"])
+                    absent = [k for k in required if not env.get(k)]
                     if absent:
                         add("WARN", "Agent WxP 环境变量", f"{name} 缺少 {', '.join(absent)}")
+                    if "WXP_COOKIE_FILE" in env or "WXP_TENANTSESSION_FILE" in env:
+                        add("WARN", "Agent WxP 环境变量", f"{name} 仍有旧会话文件变量，请迁移至 Multica 直接变量")
                 except (RuntimeError, json.JSONDecodeError, AttributeError):
                     add("ERROR", "Agent WxP 环境变量", f"{name} 回读失败")
             if name in exp.no_tfs_env:

@@ -239,7 +239,8 @@ test('HTTP 200 仍需校验认证和业务码，不将原始响应写入错误',
   const cli = await import('../skills/wxp-build/scripts/wxp-build.mjs?mock');
   let body = { success: false, code: 'AUTH_EXPIRED', message: 'private' };
   t.mock.method(globalThis, 'fetch', async (url, options) => {
-    assert.equal(url, 'https://wxp.invalid/api/v1/ops/productbuildlog/queryBuildDetailLog');
+    // 即使继承了旧地址，构建会话也只能发往 Skill 内固定的站点。
+    assert.equal(url, 'https://wxpcpp.winning.com.cn:2443/api/v1/ops/productbuildlog/queryBuildDetailLog');
     assert.equal(options.headers.Cookie, 'TENANTSESSION=mock-key');
     assert.equal(options.redirect, 'error');
     assert.equal(options.method, 'POST');
@@ -336,7 +337,7 @@ for (const [status, pkg, expected] of [
   });
 }
 
-test('构建只读查询支持外部会话文件，环境变量优先且不泄露密钥', async t => {
+test('构建只认直接会话，不回退至本机文件', async t => {
   const env = process.env;
   const dir = mkdtempSync(join(tmpdir(), 'wxp-auth-'));
   t.after(() => { process.env = env; rmSync(dir, { recursive: true }); });
@@ -350,10 +351,28 @@ test('构建只读查询支持外部会话文件，环境变量优先且不泄�
   const detail = () => run(['detail', 'sample']);
   await detail();
   delete process.env.WXP_TENANTSESSION;
-  await assert.rejects(detail(), /无法读取/);
   writeFileSync(file, '\uFEFFfile-key\r\n');
-  assert.doesNotMatch(JSON.stringify(await detail()), /file-key/);
-  writeFileSync(file, 'key\r\nother');
   await assert.rejects(detail(), /WXP_TENANTSESSION/);
-  assert.deepEqual(cookies, ['TENANTSESSION=env-key', 'TENANTSESSION=file-key']);
+  process.env.WXP_TENANTSESSION = 'key\r\nother';
+  await assert.rejects(detail(), /WXP_TENANTSESSION/);
+  assert.deepEqual(cookies, ['TENANTSESSION=env-key']);
+});
+
+test('从 Skill 读取当前产品的默认前缀、源码分支和迭代，显式覆盖优先', async t => {
+  const f = fixture(t);
+  Object.assign(process.env, { WXP_PRODUCT_NAME: 'WiNEX数据平台', WXP_PRODUCT_BRANCH: 'develop_datafactory' });
+  const api = async (path, body) => {
+    if (path.endsWith('/queryProductWiNEXList')) return { data: [{ name: 'WiNEX数据平台', product_id: 'p' }] };
+    if (path.endsWith('/queryProductVersionListById')) return { data: [{ pv_branch: 'develop_datafactory', version_id: 'v' }] };
+    return f.api(path, body);
+  };
+  f.apps = [{ typeshow: '框架', type: 'winning-dps-df-frame', id_app: 'a' }];
+  writeFileSync('input.json', JSON.stringify({ app: 'frame' }));
+  const plan = await run(['inspect', 'input.json', 'plan.json'], api);
+  assert.equal(plan.app, 'winning-dps-df-frame');
+  assert.equal(plan.iteration, '-1');
+  assert.equal(plan.mode, 'normal');
+  process.env.WXP_MODULE_BRANCH = 'release';
+  await assert.rejects(run(['inspect', 'input.json', 'other.json'], api), /实际模块分支/);
+  assert.equal(f.writes.length, 0);
 });

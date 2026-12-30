@@ -13,16 +13,16 @@ WxP Deploy Agent 通过 wxp-deploy 的统一入口选择通道。此处直连 CL
 
 ## 范围与条件
 
-仅信任 Runtime 登记的测试服务器，不能由请求指定服务器或新建目标。生产环境禁止使用。配置项如下。
+两个部署入口共用 [默认配置](config/defaults.json)，由脚本按安装目录读取。工作区非敏感参数和直接会话与 wxp-deploy 共用。以下目录、端口、制品源、SSH 登记和下载参数仅在需要覆盖时设置。禁止从评论指定主机或新增目标。
 
-- `WXP_PRODUCT_NAME`、`WXP_PRODUCT_BRANCH`、`WXP_GROUP_NAME`、`WXP_API_HOST`、`WXP_ARTIFACT_ORIGINS` 与 wxp-deploy 共用。构建平台只接受 HTTPS 源，受信制品源使用英文逗号分隔。可选 `WXP_ITERATION`，不选填 -1。
-- `DEPLOY_SERVER` 是服务器 IPv4，`DEPLOY_SSH_USER` 是普通用户。可选 `DEPLOY_SSH_PORT`，默认使用 OpenSSH 配置。SSH 与 SCP 复用已验证的主机指纹和身份。
+- `WXP_PRODUCT_NAME`、`WXP_PRODUCT_BRANCH`、`WXP_GROUP_NAME`、`WXP_ARTIFACT_ORIGINS` 与 wxp-deploy 共用。构建和运维站点由 `apiHost` 和 `opsBaseUrl` 固定，不接受环境变量覆盖。构建平台只接受 HTTPS 源，受信制品源使用英文逗号分隔。可选 `WXP_ITERATION`，不选填 -1。
+- `DEPLOY_SERVER` 是服务器 IPv4，`DEPLOY_SSH_USER` 是普通用户。可选 `DEPLOY_SSH_PORT`，默认 22。SSH 与 SCP 复用已验证的主机指纹和身份。
 - `DEPLOY_APP_ROOT` 是 Linux 绝对部署根目录。后端使用 `<根目录>/<模块>/<DEPLOY_APP_VERSION>/<端口>/boot`，另配日志根目录 `DEPLOY_LOG_ROOT`。前端使用 `<根目录>/html/<web>`，健康检查使用 `DEPLOY_WEB_PORT`。
-- `DEPLOY_SSH_TARGETS` 是 JSON 数组，每项提供完整 module 和 port 或 web 二选一。示例值为 `[{"module":"winning-dps-df-frame","port":51980},{"module":"winning-dps-df-dataintegration-web","web":"webui-integration"}]`。同一端口或目录只能登记一次。未登记时不得尝试 SSH。切换服务器时核实所有登记项。
-- Runtime 需要 Node.js 20+、OpenSSH。构建和部署使用相同的构建会话配置规则。优先读取非空环境变量 `WXP_TENANTSESSION`，否则读取 `WXP_TENANTSESSION_FILE` 指向的仓库外密钥文件（绝对路径、UTF-8 单行原始值、限运行账户读取）。只配置一项即可。不要写入请求、计划、命令、日志或评论。会话只用于本地查询，不传递给服务器。
+- 默认读取 targets 中与 DEPLOY_SERVER 完全相同的 IPv4 键。其他服务器无默认目标。可用 `DEPLOY_SSH_TARGETS` 整体覆盖当前主机的登记，值为 JSON 数组，每项提供完整 module 和 port 或 web 二选一。示例值为 `[{"module":"winning-dps-df-frame","port":51980},{"module":"winning-dps-df-dataintegration-web","web":"webui-integration"}]`。同一端口或目录只能登记一次。未登记时不得尝试 SSH。切换服务器时核实所有登记项。
+- Runtime 需要 Node.js 20+、OpenSSH。构建和部署使用相同的构建会话配置规则。构建会话直接从 Multica 的 `WXP_TENANTSESSION` 读取，不查找本机文件。不要写入请求、计划、命令、日志或评论。会话只用于本地查询，不传递给服务器。
 - 远端使用普通账户、Bash 4+、GNU coreutils、`curl`、Info-ZIP `unzip`、`flock`、`find`、`awk`、`grep` 等 Linux 工具，无需 Node.js 或 jq。后端还要能读取进程信息、运行 `sh` 和 `ss`（优先 `/usr/sbin/ss`，其次从补充过 sbin 的 PATH 查找）。切换目录与工作区须可写、位于同一文件系统。
 - 远端仅在计算目录指纹时优先使用 Node.js 20+，不可用时使用 Shell 和系统工具。每次执行前选定实现，执行失败不换实现重试。部署和回滚共用一套 Bash 切换与恢复逻辑。
-- 模块、端口及制品源均从 Runtime 环境变量读取。条件不满足时报告具体阻塞，不改用任意主机、路径或未核实的制品。没有明确成功历史时先取得打包回执，状态 7 要追溯原始成功构建。
+- 显式环境变量优先于默认配置。默认模式为 auto，未选迭代为 -1。条件不满足时报告具体阻塞，不改用任意主机、路径或未核实的制品。没有明确成功历史时先取得打包回执，状态 7 要追溯原始成功构建。
 
 ## 输入与命令
 

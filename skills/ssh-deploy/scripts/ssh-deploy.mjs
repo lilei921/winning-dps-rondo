@@ -227,7 +227,7 @@ export async function deploy(args, {
 
   const saved = read(file);
   const input = action === 'apply' ? saved?.request : saved;
-  const mode = input?.mode ?? (wxp ? process.env.DEPLOY_MODE || 'auto' : 'ssh');
+  const mode = input?.mode ?? (wxp ? required('DEPLOY_MODE') : 'ssh');
   check(['auto', 'wxp', 'ssh'].includes(mode) && (wxp || mode === 'ssh'), '不支持的部署方式');
   if (action === 'apply') {
     check(saved.binding === binding({ name: input?.target }) && saved.mode === mode, '配置已变化，请重新预演');

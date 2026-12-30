@@ -1,0 +1,11 @@
+{
+  "apiHost": "https://wxpcpp.winning.com.cn:2443",
+  "iteration": "-1",
+  "productName": "WiNEX数据平台",
+  "productBranch": "develop_datafactory",
+  "appPrefix": "winning-dps-df-",
+  "moduleBranch": "dev",
+  "buildMode": "normal",
+  "pollIntervalSeconds": 15,
+  "timeoutSeconds": 900
+}

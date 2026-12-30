@@ -9,7 +9,9 @@ description: 在收到明确的 WxP 工程打包请求时，预览整包构建�
 
 ## 会话配置
 
-优先读取非空环境变量 `WXP_TENANTSESSION`，否则读取 `WXP_TENANTSESSION_FILE` 指向的仓库外密钥文件（绝对路径、UTF-8 单行原始值、限运行账户读取）。两者选一即可。每次接口请求都会重新读取。不要把会话写入命令、请求 JSON、计划、回执或评论。可通过 `WXP_API_HOST` 指定受信的 HTTPS 源。
+构建站点使用 `config/defaults.json` 的 `apiHost`，不接受环境变量覆盖。Multica 直接提供 `WXP_PRODUCT_NAME`、`WXP_PRODUCT_BRANCH` 和 `WXP_TENANTSESSION`（单行原始值）。不读本机凭据文件。不要把会话写入命令、请求 JSON、计划、回执或评论。
+
+[默认配置](config/defaults.json) 与脚本一同安装，普通模式、轮询间隔和超时由该文件管理。只在工作区产品和版本与配置中的适用范围一致时，使用内置前缀和预期模块分支。切换产品或版本后须重新核对。以下迭代、前缀和模块分支变量均为可选覆盖。
 
 ## 工作区默认值与工程简称
 

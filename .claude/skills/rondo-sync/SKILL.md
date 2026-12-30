@@ -3,7 +3,7 @@ name: rondo-sync
 description: Use when synchronizing Multica workspace assets — Skill、Agent、Squad、Project、Autopilot、MCP、workspace 仓库注册表、Project 仓库 Resource、Project Resource label — into the winning-* workspaces that the admin user belongs to, or into explicitly named workspaces. 触发词：同步 workspace、同步 agent 和 skill、把 skill 同步到 workspace、Multica 同步、provision workspace、设置 Project Resource label、补齐 Project 仓库资源、配置 Keeper、维护 RONDO_RUNTIME_POLICY、调整 Agent 主备 Runtime。
 metadata:
   author: winning\li_lei
-  version: 1.11.0
+  version: 1.13.0
 ---
 
 # Multica Workspace Sync
@@ -16,7 +16,7 @@ metadata:
 - 需要把上述资产同步到个别指定 workspace。
 - 需要确认某 workspace 的 Skill 文件与 Agent 绑定是否与仓内一致。
 - 需要为 workspace 的 Agent 补齐 TFS 环境变量（TFS_URL / TFS_COLLECTION / TFS_PAT）。
-- 需要按 workspace 补齐 WxP 构建会话和默认参数，或定向轮换 WXP_TENANTSESSION。
+- 需要按工作区分组补齐 WxP 构建和部署参数，独立核对各工作区的会话。
 - 需要为指定 workspace 的 Keeper 查询、配置或调整 `RONDO_RUNTIME_POLICY`（见「Keeper 主备 Runtime 策略维护」，独立操作，不运行全量同步）。
 - 需要为 workspace 供给 workspace 级仓库注册表（`multica repo add`，只增不维护）。
 - 需要按 `provisioning.json` 的 `project.resources[].label` 对齐当前 Project 中仓库 Resource 的 label。
@@ -162,7 +162,7 @@ python .claude/skills/rondo-sync/scripts/sync_workspace.py winning-lfw --repo-ro
 
 - `df`：winning-lilei / lnn / lbs / ydx / dengkai / dangbo / lfw / lwm / lintao。Project `winning-platform-monorepo`，仓库为同名 monorepo（分支 main）。df 即顶层默认值，组内不再重复声明。
 - `bi`：winning-heyan / zqa / hxg / wangyue / lyf5。组内覆盖 Project `winning-base-winex-bi-monorepo` 与同名仓库（分支 main）。
-- 未分组 workspace（如 winning-admin、winning-dps-df）一律回落顶层默认（df）。
+- 未分组 workspace 的 Project 和仓库注册表回落顶层默认（df）。WxP 部署参数仅适用于明确登记的分组。
 
 生效机制：
 
@@ -250,18 +250,21 @@ python .claude/skills/rondo-sync/scripts/provision_agent_tfs_env.py [workspace] 
 
 ## WxP 构建会话与默认值
 
-从 [配置模板](config/wxp.yaml.example) 复制到同目录受 Git 忽略的 `wxp.yaml`，限当前账户读取。按 `owners.<owner>` 配置 `winning-<owner>`，其他工作区使用完整 slug。必须同时提供匹配的 `workspace_id`。未登记时跳过，不写占位符，不借用 TFS 凭据或其他 owner 的会话。
+从 [配置模板](config/wxp.yaml.example) 复制到同目录受 Git 忽略的 `wxp.yaml`。按 Multica 返回的工作区 slug 匹配 `provisioning.json` 的 `workspace_groups.<组名>.workspaces`，再读取 `wxp.yaml` 的同名分组。成员只在清单中维护。未分组或未配置时跳过，重复归组时停止。
 
-- 会话来源二选一。填写 `WXP_TENANTSESSION` 原始值，或仅在已获授权的本机工作区登记 `session_source: wxp-mcp`，从用户目录的 `.claude.json` 中读取 wxp-mcp 环境。源会话更新后使用下方轮换命令。不会自动更新平台已有值。
-- WxP Build Agent 和 WxP Deploy Agent 共享构建会话、`WXP_API_HOST`、`WXP_PRODUCT_NAME`、`WXP_PRODUCT_BRANCH`。仅构建角色补齐 `WXP_ITERATION`、`WXP_APP_PREFIX`、`WXP_MODULE_BRANCH` 和可选 `WXP_BUILD_CREATOR`。运维站点 Cookie 独立维护。
-- 默认只补缺失键，已有值保留，已设 `WXP_TENANTSESSION_FILE` 时不覆盖文件方案。配置和绑定核对后通过 stdin 写入，逐项回读，不打印真实值。验收脚本只检查键是否存在，API 可用性用 catalog 只读验证。
+- `df` 配置为 DF 应用开发 96 环境。`bi` 的产品、版本分支、运维分组和服务器暂时留空。四项均为空时跳过，补齐后启用。部分填写时提示缺项，不继承其他组的配置。
+- 构建站点由 wxp-build 和 ssh-deploy 各自 config/defaults.json 的 apiHost 固定，运维站点由 ssh-deploy 的 opsBaseUrl 固定。两个 apiHost 必须一致。旧地址变量仅用于迁移核对，匹配时可通过 `--prune-defaults` 清理，不再回填。
+- Build 仅需 WXP_PRODUCT_NAME、WXP_PRODUCT_BRANCH、WXP_TENANTSESSION。Deploy 再加 WXP_GROUP_NAME、DEPLOY_SERVER、WXP_COOKIE。两个会话在各工作区的 Multica Agent 中独立维护，严禁写入分组配置。旧版 `owners` 登记仅兼容独立文件，不能与分组混用。
+- 常规同步仅补齐工作区缺失参数，已配置的变量不覆盖。原登记中的 WXP_ITERATION、WXP_APP_PREFIX、WXP_MODULE_BRANCH 不再自动补齐。非敏感默认值由 wxp-build/config/defaults.json 和 ssh-deploy/config/defaults.json 提供，保留显式覆盖。旧登记的构建会话轮换仅用于兼容已单独授权的工作区。
+- 迁移前核实无进行中的任务，先同步默认文件和对应脚本并回读。为 Deploy 设置完整 WXP_COOKIE，也可通过 `--cookie-stdin` 从受控标准输入直接写入。仅限与 Skill 固定运维站点一致的目标。更新后逐键回读，不输出值。禁止从评论取 Cookie 或路径。
+- 仅定向执行 `--prune-defaults` 时清理等价默认值。不同的自定义值、其他环境变量和共享状态路径保留。确认直接会话可用后移除对应旧文件变量。必须先确认 Runtime 与执行账户的默认状态目录一致。常规同步不清理。最后独立执行只读查询/预演核验凭据与目标，避免执行实际构建或部署。
 
 ```powershell
-# 独立执行时必须指定 workspace，不运行全量供给或触发构建
+# 已在 Multica 配置直接会话后，按指定工作区预演并清理
+python .claude/skills/rondo-sync/scripts/provision_agent_wxp_env.py winning-lilei --prune-defaults --dry-run
+python .claude/skills/rondo-sync/scripts/provision_agent_wxp_env.py winning-lilei --prune-defaults
+# 再次预演，确认未回填已清理的默认项
 python .claude/skills/rondo-sync/scripts/provision_agent_wxp_env.py winning-lilei --dry-run
-python .claude/skills/rondo-sync/scripts/provision_agent_wxp_env.py winning-lilei
-# 仅在明确轮换会话时使用，其他已有字段保持原值
-python .claude/skills/rondo-sync/scripts/provision_agent_wxp_env.py winning-lilei --force-wxp-tenantsession
 ```
 
 ## MCP 供给权限
@@ -321,7 +324,7 @@ python .claude/skills/rondo-sync/scripts/check_workspaces.py winning-lfw    # �
 - **仓库注册表**：manifest `workspace_repos` 声明的 URL 均在 `multica repo list` 中；多余项只 `[INFO]`（只增不维护，不视为失败）。
 - **Project**：分组 `project.title` 对应项目存在，且资源命中声明仓库——git URL 精确匹配，或 `local_directory` 的 label / local_path 含仓库名（本地路径资源判 OK，类型不符判 `[WARN]`，无资源判 `[FAIL]`）。
 - **Project Resource label**：命中 manifest `project.resources[].label`（分组覆盖顶层）URL 的 `github_repo` 资源，label 必须与清单一致；不一致判 `[FAIL]`，未命中清单的资源不要求有 label。
-- **Agent**：manifest `agents[]` 齐全、各 Agent Skill 绑定与 manifest 一致；非 `tfs_env: false` 的 Agent 要求 `custom_env_key_count` ≥ 3（TFS 三键），声明 `runtime_policy_key` 的 Agent 改为回读校验该键存在。声明 `wxp_env: true` 的 Agent 独立检查构建会话或会话文件、产品名和产品分支。
+- **Agent**：manifest `agents[]` 齐全、各 Agent Skill 绑定与 manifest 一致；非 `tfs_env: false` 的 Agent 要求 `custom_env_key_count` ≥ 3（TFS 三键），声明 `runtime_policy_key` 的 Agent 改为回读校验该键存在。声明 `wxp_env: true` 的 Agent 按 Build 三项、Deploy 六项独立检查直接环境变量，旧凭据路径会告警。
 - **runtime**：绑定失效（runtime 已不在 workspace）判 `[FAIL]`；绑定 runtime 离线、全部 Agent 未绑定判 `[WARN]`。Agent 分散绑定多个 runtime 属允许状态（主备策略、同事机器），不告警。
 - **Skill**：`managed_skills` 均在册；多余（如历史残留的 `workitem-analysis`）只 `[INFO]`。
 - **Squad**：`Delivery Squad` 存在且成员数 = `squad.members` + leader。

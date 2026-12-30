@@ -99,7 +99,7 @@ export async function discover(input, mode = 'auto') {
     .filter(x => x.pv_branch === branch), '产品版本');
   check(validId(version.version_id), '产品版本 ID 无效');
   const scope = { product_version_id: version.version_id, iteraterId: '-1' };
-  const iteration = process.env.WXP_ITERATION || '-1';
+  const iteration = required('WXP_ITERATION');
   if (iteration !== '-1') {
     const iterations = await list(build + 'queryIneratorListByVersionId', { product_version_id: version.version_id });
     const selected = one(iterations.filter(r => r.iteration_name === iteration), '迭代');

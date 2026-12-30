@@ -1,4 +1,3 @@
-import { isAbsolute } from 'node:path';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { pathToFileURL } from 'node:url';
@@ -7,21 +6,17 @@ import { setTimeout as sleep } from 'node:timers/promises';
 const product = '/api/v1/pub/product/';
 const build = '/api/v1/ops/productbuild/';
 const logs = '/api/v1/ops/productbuildlog/';
-const host = process.env.WXP_API_HOST || 'https://wxpcpp.winning.com.cn:2443';
+const defaults = JSON.parse(readFileSync(new URL('../config/defaults.json', import.meta.url), 'utf8'));
+// 预演、回执和实际请求使用同一固定站点，不读取旧地址变量。
+const host = defaults.apiHost;
+// 强制构建只允许显式请求，配置文件不能放大授权范围。
+check(defaults.buildMode === 'normal' && [defaults.pollIntervalSeconds, defaults.timeoutSeconds]
+  .every(n => Number.isSafeInteger(n) && n > 0), '构建默认模式或轮询时限无效');
 
 // 两个 Skill 独立分发。只读 Runtime 配置，不接受请求中的密钥或文件路径。
 function tenantSession() {
-  let key = process.env.WXP_TENANTSESSION;
-  const file = process.env.WXP_TENANTSESSION_FILE;
-  if (!key && file) {
-    check(isAbsolute(file), 'WXP_TENANTSESSION_FILE 必须是绝对路径');
-    try {
-      key = readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replace(/\r?\n$/, '');
-    } catch {
-      throw new Error('无法读取 WXP_TENANTSESSION_FILE，请检查 Runtime 权限');
-    }
-  }
-  check(key && !/[^!-~]|;/.test(key), '请配置有效的 WXP_TENANTSESSION 或 WXP_TENANTSESSION_FILE');
+  const key = process.env.WXP_TENANTSESSION;
+  check(key && key !== '****' && !/[^!-~]|;/.test(key), '请在 Multica 配置有效的 WXP_TENANTSESSION');
   return key;
 }
 
@@ -36,7 +31,7 @@ const save = (file, data) => writeFileSync(file, JSON.stringify(data, null, 2), 
 async function post(path, body) {
   const session = tenantSession();
   const url = new URL(host);
-  check(url.protocol === 'https:' && url.href === url.origin + '/', 'WXP_API_HOST 必须是 HTTPS 源');
+  check(url.protocol === 'https:' && url.href === url.origin + '/', 'Skill 构建站点必须是 HTTPS 源');
   const response = await fetch(url.origin + path, {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20000),
     headers: { Cookie: 'TENANTSESSION=' + session, Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -67,7 +62,7 @@ function select(items, fields, name, label) {
 
 // 默认值只用于首次发现和预演。显式切换产品或版本时，不沿用另一范围的迭代和源码分支。
 function withDefaults(input, catalogOnly = false) {
-  const { WXP_PRODUCT_NAME, WXP_PRODUCT_BRANCH, WXP_ITERATION } = process.env;
+  const { WXP_PRODUCT_NAME, WXP_PRODUCT_BRANCH, WXP_ITERATION = defaults.iteration } = process.env;
   const result = { ...input };
   if (result.productName === undefined) result.productName = WXP_PRODUCT_NAME;
   if (!present(WXP_PRODUCT_NAME) || result.productName !== WXP_PRODUCT_NAME) return result;
@@ -79,8 +74,14 @@ function withDefaults(input, catalogOnly = false) {
   return result;
 }
 
-function selectApp(items, name) {
-  const prefix = process.env.WXP_APP_PREFIX;
+// 仅在已登记产品和版本使用内置工程前缀、源码分支，显式切换产品时不继承。
+function projectDefault(input, key, value) {
+  if (input.productName !== process.env.WXP_PRODUCT_NAME || input.version !== process.env.WXP_PRODUCT_BRANCH) return;
+  return process.env[key] ?? (input.productName === defaults.productName && input.version === defaults.productBranch ? value : undefined);
+}
+
+function selectApp(items, name, input) {
+  const prefix = projectDefault(input, 'WXP_APP_PREFIX', defaults.appPrefix);
   // 先匹配正式名称和编码，简称只允许拼接前缀后精确匹配，禁止模糊匹配前后端。
   if (present(prefix) && present(name) && !items.some(a => a.type === name || a.typeshow === name)) {
     return select(items, ['type'], prefix + name, '应用');
@@ -143,7 +144,7 @@ async function catalog(api, input) {
 }
 
 async function resolveTarget(api, input) {
-  const { productName, version, iteration, app, mode = 'normal', modules } = input;
+  const { productName, version, iteration, app, mode = defaults.buildMode, modules } = input;
   check(['normal', 'force'].includes(mode), '模式仅支持 normal / force');
   const list = async (path, body) => rows(await api(path, body));
   const p = select(await list(product + 'queryProductWiNEXList', {}), ['name'], productName, '产品');
@@ -156,7 +157,7 @@ async function resolveTarget(api, input) {
   const iteraterId = iteration === '-1' ? '-1' : select(iterations, ['iteration_name'], iteration, '迭代').id;
   check(present(iteraterId), '缺少迭代 ID');
   if (iteraterId !== '-1') await list(build + 'queryTenantListByIterationId', { iteraterId });
-  const a = selectApp(await list(build + 'queryProductAppListByVersionId', { ...ver, iteraterId }), app);
+  const a = selectApp(await list(build + 'queryProductAppListByVersionId', { ...ver, iteraterId }), app, input);
   check(present(a.id_app) && present(a.type), '缺少应用 ID 或名称');
   const tool = (await api(build + 'queryDefBuildToolByPverionId', ver)).data;
   const light = (await api(build + 'queryDefBuildLightPackageByPversionId', ver)).data;
@@ -296,12 +297,12 @@ async function follow(api, receipt, wait, timeout, errorMessage) {
     }
     if (!last.pending) return { plan: receipt.plan, submitted, ...last };
     if (Date.now() >= deadline) return { plan: receipt.plan, submitted, ...last, timedOut: true };
-    await wait(Math.min(15000, deadline - Date.now()));
+    await wait(Math.min(defaults.pollIntervalSeconds * 1000, deadline - Date.now()));
   }
 }
 
 // 只允许 build 写 WxP。以触发评论 ID 独占创建本地回执，网络中断后可只读恢复。
-export async function run(args, api = post, wait = sleep, timeout = 15 * 60 * 1000) {
+export async function run(args, api = post, wait = sleep, timeout = defaults.timeoutSeconds * 1000) {
   const [command, file, id] = args;
   if (command === 'detail' && args.length === 2) return { buildLogId: file, details: await detail(api, file) };
   if (command === 'catalog' && args.length === 2) return catalog(api, withDefaults(read(file), true));
@@ -311,8 +312,7 @@ export async function run(args, api = post, wait = sleep, timeout = 15 * 60 * 10
       '请求中有不支持的字段，请核实打包范围');
     const { plan } = await resolveTarget(api, input);
     // 源码分支仅作核对，永不修改 WxP 选定的分支。提交仍逐模块复核计划里的分支和 Commit。
-    const defaultScope = plan.productName === process.env.WXP_PRODUCT_NAME && plan.version === process.env.WXP_PRODUCT_BRANCH;
-    const expected = input.moduleBranch !== undefined ? input.moduleBranch : defaultScope && process.env.WXP_MODULE_BRANCH;
+    const expected = input.moduleBranch ?? projectDefault(plan, 'WXP_MODULE_BRANCH', defaults.moduleBranch);
     if (input.moduleBranch !== undefined || expected) {
       check(present(expected) && plan.targets.every(t => t.branch === expected),
         '实际模块分支与预期不一致，请核对 WxP 分支配置');

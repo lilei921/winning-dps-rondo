@@ -1,12 +1,16 @@
-# 复制为同目录 wxp.yaml，仅在受信本机维护。winning-<owner> 只读取对应 owner。
-owners:
-  example:
-    workspace_id: ""
-    # 填写原始会话值，或删除此键并使用 session_source: wxp-mcp 从本机 Claude 配置读取。
-    WXP_TENANTSESSION: ""
-    WXP_API_HOST: "https://wxpcpp.winning.com.cn:2443"
+# 分组成员只维护在 workspace-config/provisioning.json 的 workspace_groups。
+# WXP_TENANTSESSION 和 WXP_COOKIE 在各工作区的 Multica Agent 中独立维护。
+workspace_groups:
+  df:
     WXP_PRODUCT_NAME: "WiNEX数据平台"
     WXP_PRODUCT_BRANCH: "develop_datafactory"
-    WXP_ITERATION: "-1"
-    WXP_APP_PREFIX: "winning-dps-df-"
-    WXP_MODULE_BRANCH: "dev"
+    # 以下两项仅用于部署。平台地址由 Skill 固定。
+    WXP_GROUP_NAME: "WiNEX数据平台_DF_应用开发96"
+    DEPLOY_SERVER: "172.17.1.96"
+
+  # 四项留空时整组跳过。
+  bi:
+    WXP_PRODUCT_NAME: ""
+    WXP_PRODUCT_BRANCH: ""
+    WXP_GROUP_NAME: ""
+    DEPLOY_SERVER: ""

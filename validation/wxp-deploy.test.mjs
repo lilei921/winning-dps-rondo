@@ -1,4 +1,5 @@
 import { deployEnv } from './deploy-env.mjs';
+import { binding, registered, sshSettings, artifactOrigins } from '../skills/ssh-deploy/scripts/config.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync, readdirSync } from 'node:fs';
@@ -40,7 +41,7 @@ function fixture(t) {
     f.calls.push(key);
     if (f.web && (url.pathname.startsWith('/cluster/') || url.pathname.startsWith('/webui-'))) return f.web(url, options);
     const body = options.body && JSON.parse(options.body);
-    if (url.origin === 'https://build.example') {
+    if (url.origin === 'https://wxpcpp.winning.com.cn:2443') {
       assert.equal(options.headers.Cookie, 'TENANTSESSION=tenant');
       assert.equal(options.redirect, 'error');
       const app = f.app ?? module;
@@ -62,7 +63,7 @@ function fixture(t) {
       assert.equal(options.headers, undefined);
       return new Response(null, { headers: { 'Content-Length': '1024' } });
     }
-    assert.equal(url.origin, deployEnv.WXP_BASE_URL);
+    assert.equal(url.origin, 'http://172.16.7.77:8089');
     assert.equal(options.redirect, 'manual');
     assert.equal(options.headers.Cookie, 'JSESSIONID=a; JSESSIONID=b');
     switch (key) {
@@ -416,10 +417,8 @@ for (const [name, change] of [
   ['同名应用', f => { f.apps = [1, 2].map(() => ({ type: f.node.code, id_app: 'app' })); }],
   ['伪造主机', f => { f.request.server = '192.0.2.5'; }],
   ['包名错误', f => { f.request.packageName = f.node.code + '-20260101010101.zip'; }],
-  ['缺少运维基址', () => { delete process.env.WXP_BASE_URL; }],
-  ['非法运维基址', () => { process.env.WXP_BASE_URL = 'https://user@ops.example/'; }],
   ['非法 SSH 目录', () => { process.env.DEPLOY_APP_ROOT = '/tmp/../other'; }],
-  ['缺少制品源', () => { delete process.env.WXP_ARTIFACT_ORIGINS; }],
+  ['显式制品源为空', () => { process.env.WXP_ARTIFACT_ORIGINS = ''; }],
 ]) {
   test(name + ' 不得写入或降级 SSH', async t => {
     const f = fixture(t);
@@ -442,6 +441,52 @@ test('跨服务器切换不能复用旧计划，独立实例互不阻塞', async
   const other = await f.plan(join(f.root, 'new.json'));
   assert.equal(other.previous, null);
   assert.equal(other.scope.server, '192.0.2.22');
+});
+
+for (const key of ['WXP_API_HOST', 'WXP_BASE_URL']) {
+  test(key + ' 旧变量不能改变请求站点或历史摘要', async t => {
+    const f = fixture(t);
+    const target = targetFor('frame-51980'), hash = binding(target);
+    process.env[key] = 'https://untrusted.invalid';
+    assert.equal(binding(target), hash);
+    assert.equal((await f.plan()).channel, 'wxp');
+  });
+}
+
+test('Deploy 六个直接变量即可预演，默认配置迁移保持旧实例摘要，其他服务器无默认目标', async t => {
+  const f = fixture(t);
+  const { WXP_PRODUCT_NAME, WXP_PRODUCT_BRANCH, WXP_GROUP_NAME,
+    DEPLOY_SERVER, WXP_TENANTSESSION, WXP_COOKIE } = process.env;
+  process.env = { WXP_PRODUCT_NAME, WXP_PRODUCT_BRANCH, WXP_GROUP_NAME,
+    DEPLOY_SERVER, WXP_TENANTSESSION, WXP_COOKIE };
+  const target = targetFor('frame-51980');
+  const hash = binding(target);
+  assert.equal(registered().length, 4);
+  assert.equal(sshSettings(target).sshPort, 22);
+  assert.equal(sshSettings(targetFor('dataintegration-web')).webPort, 8888);
+  assert.equal(artifactOrigins().length, 2);
+  assert.equal((await f.plan()).channel, 'wxp');
+  Object.assign(process.env, { DEPLOY_MODE: 'auto', DEPLOY_APP_VERSION: '1.0.1', WXP_ITERATION: '-1',
+    DEPLOY_SSH_TARGETS: JSON.stringify(registered().map(({ name, ...rest }) => rest)) });
+  assert.equal(binding(target), hash);
+  process.env.DEPLOY_WEB_PORT = '9000';
+  assert.notEqual(binding(target), hash);
+  delete process.env.DEPLOY_SSH_TARGETS;
+  process.env.DEPLOY_SERVER = '192.0.2.11';
+  assert.deepEqual(registered(), []);
+});
+
+test('仅有旧运维 Cookie 路径不能通过平台认证', async t => {
+  const f = fixture(t);
+  const path = join(f.root, 'old-cookie');
+  writeFileSync(path, 'JSESSIONID=a; JSESSIONID=b');
+  process.env.WXP_COOKIE_FILE = path;
+  delete process.env.WXP_COOKIE;
+  f.request.mode = 'auto';
+  await assert.rejects(f.plan(), /WXP_COOKIE/);
+  f.request.mode = 'wxp';
+  await assert.rejects(f.plan(), /WXP_COOKIE/);
+  assert.ok(!f.calls.includes('getGroupTree'));
 });
 
 test('检测到旧版索引必须先核清未决记录', async t => {

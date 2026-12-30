@@ -45,7 +45,7 @@ class RuntimeBindingCheckTests(unittest.TestCase):
         with patch.object(check, "run_json", side_effect=fake_run_json):
             return check.check_workspace("winning-lilei", "ws-1", exp, {})
 
-    def test_wxp_key_check_is_independent_of_tfs_and_accepts_file(self):
+    def test_wxp_key_check_requires_direct_variables_per_role(self):
         spec = {"name": "A", "skills": ["wxp-build"], "tfs_env": False, "wxp_env": True}
         manifest = {**MANIFEST, "agents": [spec]}
         agents = [{**spec, "id": "a1", "runtime_id": "r1"}]
@@ -54,8 +54,14 @@ class RuntimeBindingCheckTests(unittest.TestCase):
             return [msg for level, dim, msg in self.findings(agents, runtimes, manifest, env)
                     if level == "WARN" and dim == "Agent WxP 环境变量"]
         self.assertIn("WXP_PRODUCT_BRANCH", warnings({})[0])
-        for key in ("WXP_TENANTSESSION", "WXP_TENANTSESSION_FILE"):
-            self.assertFalse(warnings({key: "****", "WXP_PRODUCT_NAME": "****", "WXP_PRODUCT_BRANCH": "****"}))
+        env = dict.fromkeys(["WXP_PRODUCT_NAME", "WXP_PRODUCT_BRANCH", "WXP_TENANTSESSION"], "****")
+        self.assertFalse(warnings(env))
+        self.assertTrue(warnings({**env, "WXP_TENANTSESSION_FILE": "****"}))
+        spec["skills"] = agents[0]["skills"] = ["wxp-deploy", "ssh-deploy"]
+        self.assertIn("WXP_COOKIE", warnings(env)[0])
+        env.update(dict.fromkeys(["WXP_GROUP_NAME", "DEPLOY_SERVER", "WXP_COOKIE"], "****"))
+        self.assertFalse(warnings(env))
+        self.assertTrue(warnings({**env, "WXP_COOKIE_FILE": "****"}))
 
     def test_multiple_online_runtimes_are_allowed(self):
         agents = [

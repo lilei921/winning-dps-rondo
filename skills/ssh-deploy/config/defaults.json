@@ -1,0 +1,32 @@
+{
+  "apiHost": "https://wxpcpp.winning.com.cn:2443",
+  "opsBaseUrl": "http://172.16.7.77:8089",
+  "deploy": {
+    "mode": "auto",
+    "iteration": "-1",
+    "appRoot": "/winning/app",
+    "appVersion": "1.0.1",
+    "logRoot": "/winning/log",
+    "webPort": 8888
+  },
+  "ssh": {
+    "user": "winning",
+    "port": 22
+  },
+  "artifact": {
+    "allowedOrigins": [
+      "http://172.16.7.77:18081",
+      "http://172.16.0.198:2200"
+    ],
+    "downloadParts": 4,
+    "downloadTimeoutSeconds": 7200
+  },
+  "targets": {
+    "172.17.1.96": [
+      { "module": "winning-dps-df-frame", "port": 51980 },
+      { "module": "winning-dps-df-dataintegration", "port": 6810 },
+      { "module": "winning-dps-df-dataintegration", "port": 6820 },
+      { "module": "winning-dps-df-dataintegration-web", "web": "webui-integration" }
+    ]
+  }
+}

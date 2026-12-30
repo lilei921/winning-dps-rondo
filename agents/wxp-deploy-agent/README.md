@@ -21,27 +21,18 @@
 
 ## Runtime 配置示例
 
-以下是该工作区的示例值，脚本没有内置这些地址或应用。每个 Runtime 使用同一套经核实的配置。WxP 平台站点、构建站点和实际应用服务器相互独立。切换站点时同时更换对应会话。仅在受信测试网络使用 HTTP。
+标准工作区配置共六项。以下四项为非敏感值，另在 Multica Agent 环境变量中直接维护构建会话 `WXP_TENANTSESSION` 和完整运维 Cookie `WXP_COOKIE`，不填文件路径。构建和运维站点由 Skill 固定。仅在受信内网使用 HTTP。
 
 ```dotenv
-WXP_API_HOST=https://wxpcpp.winning.com.cn:2443
-WXP_BASE_URL=http://172.16.7.77:8089
 WXP_PRODUCT_NAME=WiNEX数据平台
 WXP_PRODUCT_BRANCH=develop_datafactory
-WXP_ITERATION=-1
 WXP_GROUP_NAME=WiNEX数据平台_DF_应用开发96
-WXP_ARTIFACT_ORIGINS=http://172.16.7.77:18081,http://172.16.0.198:2200
 DEPLOY_SERVER=172.17.1.96
-DEPLOY_MODE=auto
-DEPLOY_APP_ROOT=/winning/app
-DEPLOY_APP_VERSION=1.0.1
-DEPLOY_LOG_ROOT=/winning/log
-DEPLOY_WEB_PORT=8888
-DEPLOY_SSH_USER=winning
-DEPLOY_SSH_TARGETS=[{"module":"winning-dps-df-frame","port":51980},{"module":"winning-dps-df-dataintegration","port":6810},{"module":"winning-dps-df-dataintegration","port":6820},{"module":"winning-dps-df-dataintegration-web","web":"webui-integration"}]
 ```
 
-另通过 Runtime 密钥配置注入 `WXP_TENANTSESSION` 和 `WXP_COOKIE`，或使用对应后缀为 `_FILE` 的绝对路径变量。SSH 登记只列实际允许的备用目标。若不允许更新 6820，应从登记中移除该项。前端即使使用平台也要保留 web 站点映射和 DEPLOY_WEB_PORT，供部署后验证。仅使用平台微服务的工作区可不配置 SSH 登记。参数边界见两个 Skill。
+[共享默认配置](../../skills/ssh-deploy/config/defaults.json) 管理模式、迭代、目录、端口、SSH 账户、制品源和传输参数。目标按服务器 IPv4 分组，未登记时不继承其他主机目标。前端运维同样使用 web 映射进行健康检查。特殊工作区按需用同名环境变量覆盖，详见 [SSH Skill](../../skills/ssh-deploy/SKILL.md)。
+
+切换到默认配置前先确认新文件已发布、直接会话已注入，核对状态目录和有效配置摘要。默认状态目录是运行账户的 `.winning-deploy`。使用其他账户或多 Runtime 的工作区保留原来的共享目录。
 
 ## 供给和迁移
 

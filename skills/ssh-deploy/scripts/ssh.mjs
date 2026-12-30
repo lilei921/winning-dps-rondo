@@ -1,6 +1,6 @@
 import { createWriteStream, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawn } from 'node:child_process';
-import { join, isAbsolute } from 'node:path';
+import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pipeline } from 'node:stream/promises';
 import { createHash } from 'node:crypto';
@@ -18,17 +18,8 @@ function connection(target, scp = false) {
 
 // 两个 Skill 独立分发。只读 Runtime 配置，不接受请求中的密钥或文件路径。
 function tenantSession() {
-  let key = process.env.WXP_TENANTSESSION;
-  const file = process.env.WXP_TENANTSESSION_FILE;
-  if (!key && file) {
-    check(isAbsolute(file), 'WXP_TENANTSESSION_FILE 必须是绝对路径');
-    try {
-      key = readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replace(/\r?\n$/, '');
-    } catch {
-      throw new Error('无法读取 WXP_TENANTSESSION_FILE，请检查 Runtime 权限');
-    }
-  }
-  check(key && !/[^!-~]|;/.test(key), '请配置有效的 WXP_TENANTSESSION 或 WXP_TENANTSESSION_FILE');
+  const key = process.env.WXP_TENANTSESSION;
+  check(key && key !== '****' && !/[^!-~]|;/.test(key), '请在 Multica 配置有效的 WXP_TENANTSESSION');
   return key;
 }
 
@@ -143,8 +134,8 @@ export async function orchestrate(message, send = ssh) {
   return send({ ...message, current, prior });
 }
 
-function setting(name, fallback, max) {
-  const n = Number(process.env[name] || fallback);
+function setting(name, max) {
+  const n = Number(required(name));
   check(Number.isInteger(n) && n >= 1 && n <= max, name + ' 超出允许范围 1..' + max);
   return n;
 }
@@ -273,8 +264,8 @@ export async function run(args, remote = orchestrate, query = queryDetail, copy 
   const target = targetFor(input.target);
   check(!resolved || target.module === resolved.target.module, 'SSH 登记与模块不匹配');
   if (action === 'artifact') return info;
-  const limit = setting('WXP_DOWNLOAD_TIMEOUT_SECONDS', 7200, 86400);
-  const parts = input.transfer === 'scp' ? 1 : setting('WXP_DOWNLOAD_PARTS', 4, 16);
+  const limit = setting('WXP_DOWNLOAD_TIMEOUT_SECONDS', 86400);
+  const parts = input.transfer === 'scp' ? 1 : setting('WXP_DOWNLOAD_PARTS', 16);
   if (action === 'plan') {
     const before = await remote({ action, target, id, info, limit, parts });
     check(before.status === 'READY', before.error || '服务器预检失败');
