@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="598" viewBox="0 0 1600 598" role="img" aria-labelledby="title desc">
+  <title id="title">DF 增量发布与平台稳定发布的半年试点示意</title>
+  <desc id="desc">以 2612 为起点，DF 持续研发。2 月和 4 月分别评估增量发布，6 月平台评估稳定组合。假设验证通过，急需项目可在 2 月单独升级 DF，常规项目可留在 2612，6 月一次累计升级。月份和版本号均为示例。</desc>
+  <rect width="1600" height="598" fill="#ffffff"/>
+  <g font-family="'Noto Sans CJK SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="27" text-anchor="middle" fill="#14354e">
+  <rect x="8" y="8" width="1584" height="92" rx="12" fill="#15344e"/>
+  <g fill="#ffffff" font-weight="700" font-size="31">
+    <text x="123" y="65" font-size="26">试点示意</text>
+    <text x="380" y="65">2612 · 起点</text>
+    <text x="727" y="65">2702 · 2 月</text>
+    <text x="1074" y="65">2704 · 4 月</text>
+    <text x="1421" y="65">2706 · 6 月</text>
+  </g>
+  <rect x="8" y="112" width="1584" height="263" rx="12" fill="#f1f6fb"/>
+  <rect x="8" y="389" width="1584" height="200" rx="12" fill="#eff8f6"/>
+  <path d="M224 119V368 M224 396V582 M28 200H1572 M28 288H1572 M28 488H1572" stroke="#cfdee5" stroke-width="2"/>
+  <g font-weight="700">
+    <text x="116" y="166">研发迭代</text>
+    <text x="116" y="254">DF 发布</text>
+    <text x="116" y="342">平台发布</text>
+    <text x="116" y="449" fill="#09695e">急需项目</text>
+    <text x="116" y="548" fill="#09695e">常规项目</text>
+  </g>
+  <path d="M295 155H1497" stroke="#29629e" stroke-width="4"/>
+  <path d="M1513 155l-22 -11v22z" fill="#29629e"/>
+  <rect x="678" y="127" width="445" height="55" fill="#f1f6fb"/>
+  <text x="901" y="165" fill="#225489" font-weight="700">按需求持续研发、集成和验证</text>
+  <text x="380" y="254">DF 2612</text>
+  <g fill="#e1edfc" stroke="#4375a7" stroke-width="2" stroke-dasharray="8 5">
+    <rect x="584" y="215" width="286" height="58" rx="10"/>
+    <rect x="931" y="215" width="286" height="58" rx="10"/>
+  </g>
+  <g fill="#184e88" font-weight="700">
+    <text x="727" y="254">评估增量发布</text>
+    <text x="1074" y="254">评估增量发布</text>
+  </g>
+  <text x="1421" y="254">核对改进与补丁</text>
+  <text x="380" y="342" font-weight="700">平台稳定版</text>
+  <path d="M505 332H1280" stroke="#95adc4" stroke-width="3"/>
+  <rect x="704" y="306" width="394" height="51" fill="#f1f6fb"/>
+  <text x="901" y="342" fill="#45617a">沿用平台稳定组合</text>
+  <text x="1421" y="342" font-weight="700">评估新稳定组合</text>
+  <text x="380" y="449">部署 2612</text>
+  <text x="380" y="548">部署 2612</text>
+  <path d="M503 439H582 M870 439H1283 M503 538H1283" stroke="#339587" stroke-width="3"/>
+  <path d="M590 439l-17 -9v18z M1290 439l-17 -9v18z M1290 538l-17 -9v18z" fill="#168475"/>
+  <rect x="598" y="408" width="258" height="62" rx="10" fill="#087568"/>
+  <rect x="1298" y="507" width="246" height="62" rx="10" fill="#087568"/>
+  <g fill="#ffffff" font-weight="700">
+    <text x="727" y="449">单独升级 DF</text>
+    <text x="1421" y="548">一次累计升级</text>
+  </g>
+  <rect x="967" y="413" width="214" height="50" fill="#eff8f6"/>
+  <rect x="710" y="513" width="382" height="50" fill="#eff8f6"/>
+  <text x="1074" y="449" fill="#23665f">保持现状</text>
+  <text x="1421" y="449" fill="#125e53">按需升级</text>
+  <text x="901" y="548" fill="#23665f">继续使用 2612</text>
+  </g>
+</svg>
